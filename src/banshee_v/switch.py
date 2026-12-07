@@ -6,6 +6,7 @@ import asyncio
 import inspect
 import logging
 import math
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
@@ -81,6 +82,9 @@ class VirtualRadio:
         self._last_rssi: int | None = None
         self._last_snr: float | None = None
         self.last_rx_local = False
+        self.packets_in = 0
+        self.packets_out = 0
+        self.last_activity = switch.clock()
         self._tasks: set[asyncio.Future[Any]] = set()
 
     def begin(self) -> bool:
@@ -106,6 +110,8 @@ class VirtualRadio:
         result = await self._switch.transmit(self.role, data)
         if not result.sent:
             return None
+        self.packets_out += 1
+        self.last_activity = self._switch.clock()
         return result.metadata or {}
 
     def _deliver(self, data: bytes, rssi: int | None, snr: float | None, *, local: bool) -> None:
@@ -113,6 +119,8 @@ class VirtualRadio:
         if callback is None:
             return
         self._last_rssi, self._last_snr, self.last_rx_local = rssi, snr, local
+        self.packets_in += 1
+        self.last_activity = self._switch.clock()
         outcome = callback(data, rssi, snr)
         if inspect.isawaitable(outcome):
             task = asyncio.ensure_future(outcome)
@@ -130,6 +138,7 @@ class RadioSwitch:
         lora: LoraSettings,
         *,
         max_queue: int = DEFAULT_MAX_QUEUE,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if max_queue < 1:
             raise ValueError("the queue must hold at least one packet")
@@ -137,6 +146,7 @@ class RadioSwitch:
         self.budget = budget
         self._lora = lora
         self._max_queue = max_queue
+        self.clock = clock
         self._ports: dict[str, VirtualRadio] = {}
         self._queue: asyncio.Queue[_Pending | None] | None = None
         self._worker: asyncio.Task[None] | None = None
