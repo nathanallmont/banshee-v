@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import contextlib
 import json
 import logging
@@ -124,7 +125,7 @@ def _guest(settings: Settings, spec: RoleSettings) -> tuple[Role, bytes, bytes]:
     token = load_or_create_token(spec.token_file)
     values = {
         "identity_key": meshcore_private_key(seed).hex(),
-        "host_identity_key": meshcore_private_key(host_seed).hex(),
+        "host_identity_key": base64.b64encode(meshcore_private_key(host_seed)).decode(),
         "token": token,
         "port": str(spec.port),
         "config_file": str(spec.config_file),
