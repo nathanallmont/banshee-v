@@ -117,6 +117,7 @@ def test_two_new_keys_differ(tmp_path: Path) -> None:
 def test_a_key_file_of_the_wrong_size_is_refused_and_kept(tmp_path: Path, size: int) -> None:
     path = tmp_path / "role.key"
     path.write_bytes(b"\x01" * size)
+    os.chmod(path, 0o600)
     with pytest.raises(ValueError, match="32"):
         load_or_create_seed(path)
     assert path.read_bytes() == b"\x01" * size
