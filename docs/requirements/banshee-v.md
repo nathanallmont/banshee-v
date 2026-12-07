@@ -90,3 +90,23 @@ Slice 3 is split: **3a** (this) is the code that manages roles; **3b** is the se
 | Start a running role, stop a stopped one          | No change                                  |
 | Unknown role name                                 | Refused                                    |
 | Role silent past the stale limit                  | Flagged stale in health                    |
+
+## Slice 3b: the service and the room-server guest
+
+| Part          | Rule                                                                                                                                         |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3b-1 Service  | `banshee-v --settings PATH`: loads settings, keys and roles, opens the real modem (USB or network), starts the switch and every role         |
+| 3b-1 Radio    | Frequency and transmit power are required settings (no defaults), checked for range; the modem's own setting is used as written              |
+| 3b-1 Watchdog | systemd `Type=notify`, `WatchdogSec`; the watchdog is fed only while the switch's sender is alive and the modem answers                       |
+| 3b-1 Health   | Written atomically to a file in RAM (e.g. `/run/banshee-v/health.json`) at a set interval: roles, airtime, modem state                     |
+| 3b-1 Stop     | SIGTERM stops roles, then the switch, then releases the modem                                                                                 |
+| 3b-2 Guests   | Virtual modem per guest (ADR 0002); room server as an openhop_repeater guest                                                                   |
+
+## Slice 4: easy setup (agreed with the first user, 2026-12-07)
+
+| Part      | Rule                                                                                                                                                     |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Container | Main install: one image for arm64 and amd64; the radio reached over USB (Linux) or the network (any OS, the modem on Wi-Fi)                              |
+| Native    | A scripted install (Python package plus systemd) for hosts that should not run Docker                                                                    |
+| Wizard    | In the browser: a one-time setup code printed to the log, home network only, sign-in; find the radio, tick roles, a short wizard per role (name, airtime share capped at the total, passwords), keys made and never shown |
+| Console   | Per role: state, stale, packets, airtime; start, stop, restart                                                                                           |

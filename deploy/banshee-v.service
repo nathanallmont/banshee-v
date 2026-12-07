@@ -1,0 +1,27 @@
+# banshee-v: one LoRa radio shared by several MeshCore roles.
+[Unit]
+Description=banshee-v MeshCore hypervisor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/opt/banshee-v/venv/bin/banshee-v --settings /etc/banshee-v/banshee-v.toml
+Restart=always
+RestartSec=5
+WatchdogSec=90
+User=banshee-v
+Group=banshee-v
+SupplementaryGroups=dialout plugdev
+RuntimeDirectory=banshee-v
+StateDirectory=banshee-v
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/etc/banshee-v
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
