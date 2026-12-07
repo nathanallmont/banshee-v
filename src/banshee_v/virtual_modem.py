@@ -1,0 +1,264 @@
+"""A virtual openHop modem: a guest openHop process uses it as its radio, through the switch."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import hmac
+import logging
+import struct
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from banshee_v.airtime import MAX_PAYLOAD_BYTES, LoraSettings, time_on_air_s
+from banshee_v.switch import VirtualRadio
+
+log = logging.getLogger(__name__)
+
+SYNC = 0xAA
+MAX_FRAME_PAYLOAD = 287
+CONFIG = struct.Struct("<IIBBbHB")
+STATUS = struct.Struct("<IIIIhhhbB")
+# Commands (openHop modem protocol); replies share the request's number where noted.
+AUTH, AUTH_OK = 0x50, 0x51
+PING = 0xFF  # The reply, PONG, is also 0xFF.
+SET_CONFIG, GET_CONFIG, CONFIG_RESP = 0x10, 0x11, 0x12
+TX_REQUEST, TX_DONE, TX_FAIL = 0x01, 0x02, 0x03
+RX_PACKET = 0x04
+STATUS_REQ, STATUS_RESP = 0x20, 0x21
+NOISE_REQ, NOISE_RESP = 0x22, 0x23
+CAD_REQUEST, CAD_RESP = 0x30, 0x32
+RX_START, RX_STARTED = 0x31, 0x33
+SET_CAD_PARAMS, CAD_PARAMS_RESP = 0x34, 0x35
+GET_RF_CAPS, RF_CAPS_RESP = 0x14, 0x15
+RF_CONTROLS = frozenset({0x16, 0x17, 0x19, 0x1A, 0x1C, 0x1D})
+GET_VERSION, VERSION_RESP = 0x70, 0x71
+ERROR = 0xFE
+ERR_INVALID_CMD, ERR_INVALID_CONFIG, ERR_UNAUTHORIZED, ERR_UNSUPPORTED = 0x02, 0x06, 0x09, 0x0F
+# Reported when no reading exists; the real modem's noise floor is not shared with guests.
+NOISE_UNKNOWN_X10 = -1200
+VERSION = b"banshee-v"
+
+
+def crc16(data: bytes) -> int:
+    """CRC-16/CCITT-FALSE, as the openHop modem protocol uses."""
+    crc = 0xFFFF
+    for byte in data:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) if crc & 0x8000 else crc << 1
+            crc &= 0xFFFF
+    return crc
+
+
+def frame(cmd: int, payload: bytes = b"") -> bytes:
+    header = struct.pack("<BH", cmd, len(payload))
+    return bytes([SYNC]) + header + payload + struct.pack("<H", crc16(header + payload))
+
+
+@dataclass(frozen=True)
+class ModemConfig:
+    """What the real radio is set to; guests must ask for exactly this."""
+
+    lora: LoraSettings
+    frequency_hz: int
+    tx_power_dbm: int
+    sync_word: int
+
+    def packed(self) -> bytes:
+        return CONFIG.pack(
+            self.frequency_hz,
+            int(self.lora.bandwidth_hz),
+            self.lora.spreading_factor,
+            self.lora.coding_rate,
+            self.tx_power_dbm,
+            self.sync_word,
+            self.lora.preamble_symbols,
+        )
+
+    def matches(self, payload: bytes) -> bool:
+        if len(payload) < CONFIG.size:
+            return False
+        freq, bw, sf, cr, _power, sync, preamble = CONFIG.unpack_from(payload)
+        lora = self.lora
+        return (freq, bw, sf, cr, sync, preamble) == (
+            self.frequency_hz,
+            int(lora.bandwidth_hz),
+            lora.spreading_factor,
+            lora.coding_rate,
+            self.sync_word,
+            lora.preamble_symbols,
+        )
+
+
+class VirtualModem:
+    """Serves one guest on 127.0.0.1; a new connection replaces the old one."""
+
+    def __init__(
+        self,
+        radio: VirtualRadio,
+        config: ModemConfig,
+        *,
+        token: str,
+        port: int,
+        tx_filter: Callable[[bytes], bool] | None = None,
+    ) -> None:
+        if not token:
+            raise ValueError("a virtual modem needs a token")
+        self._radio = radio
+        self._config = config
+        self._token = token.encode()
+        self._port = port
+        self._tx_filter = tx_filter
+        self._server: asyncio.Server | None = None
+        self._writer: asyncio.StreamWriter | None = None
+        self._authed = False
+        self._configured = False
+        self._started = time.monotonic()
+        self.refused = 0
+        self.address: tuple[str, int] = ("127.0.0.1", port)
+
+    @property
+    def ready(self) -> bool:
+        """True once a guest has signed in and asked for the right radio settings."""
+        return self._authed and self._configured and self._writer is not None
+
+    async def start(self) -> None:
+        self._radio.set_rx_callback(self._on_rx)
+        self._server = await asyncio.start_server(self._serve, "127.0.0.1", self._port)
+
+    async def stop(self) -> None:
+        self._radio.set_rx_callback(None)
+        if self._writer is not None:
+            self._writer.close()
+        if self._server is not None:
+            self._server.close()
+            await self._server.wait_closed()
+        self._server = self._writer = None
+
+    def _on_rx(self, data: bytes, rssi: int | None = None, snr: float | None = None) -> None:
+        if not self.ready or self._writer is None:
+            return
+        r = rssi if rssi is not None else 0
+        s = round((snr if snr is not None else 0.0) * 10)
+        self._writer.write(frame(RX_PACKET, struct.pack("<hhh", r, s, r) + data))
+
+    async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if self._writer is not None:
+            self._writer.close()
+        self._writer, self._authed, self._configured = writer, False, False
+        buffer = bytearray()
+        try:
+            while chunk := await reader.read(4096):
+                buffer += chunk
+                for cmd, payload in _parse(buffer):
+                    reply = await self._handle(cmd, payload)
+                    if reply is not None:
+                        writer.write(reply)
+                        await writer.drain()
+        except (ConnectionError, OSError):
+            pass
+        finally:
+            if self._writer is writer:
+                self._writer, self._authed, self._configured = None, False, False
+            writer.close()
+            with contextlib.suppress(ConnectionError, OSError):
+                await writer.wait_closed()
+
+    async def _handle(self, cmd: int, payload: bytes) -> bytes | None:
+        if cmd == AUTH:
+            self._authed = hmac.compare_digest(payload, self._token)
+            if not self._authed:
+                log.warning("guest on port %d gave a wrong token", self._port)
+            return frame(AUTH_OK) if self._authed else frame(ERROR, bytes([ERR_UNAUTHORIZED]))
+        if not self._authed:
+            return frame(ERROR, bytes([ERR_UNAUTHORIZED]))
+        if cmd == PING:
+            return frame(PING)
+        if cmd == SET_CONFIG:
+            self._configured = self._config.matches(payload)
+            if not self._configured:
+                log.warning("guest on port %d asked for other radio settings", self._port)
+                return frame(ERROR, bytes([ERR_INVALID_CONFIG]))
+            return frame(CONFIG_RESP, self._config.packed())
+        if cmd == GET_CONFIG:
+            return frame(CONFIG_RESP, self._config.packed())
+        if not self._configured:
+            return frame(ERROR, bytes([ERR_INVALID_CONFIG]))
+        return await self._handle_running(cmd, payload)
+
+    async def _handle_running(self, cmd: int, payload: bytes) -> bytes | None:
+        if cmd == TX_REQUEST:
+            return await self._transmit(payload)
+        if cmd == CAD_REQUEST:
+            return frame(CAD_RESP, b"\x00")  # The real modem listens before it talks.
+        if cmd == RX_START:
+            return frame(RX_STARTED)
+        if cmd == STATUS_REQ:
+            return frame(STATUS_RESP, self._status())
+        if cmd == NOISE_REQ:
+            return frame(NOISE_RESP, struct.pack("<h", NOISE_UNKNOWN_X10))
+        if cmd == SET_CAD_PARAMS:
+            return frame(CAD_PARAMS_RESP, payload[:4])
+        if cmd == GET_RF_CAPS:
+            return frame(RF_CAPS_RESP, struct.pack("<I", 0))
+        if cmd == GET_VERSION:
+            return frame(VERSION_RESP, VERSION)
+        if cmd in RF_CONTROLS:
+            return frame(ERROR, bytes([ERR_UNSUPPORTED]))
+        return frame(ERROR, bytes([ERR_INVALID_CMD]))
+
+    async def _transmit(self, packet: bytes) -> bytes:
+        if not 1 <= len(packet) <= MAX_PAYLOAD_BYTES:
+            return frame(TX_FAIL)
+        if self._tx_filter is not None and not self._tx_filter(packet):
+            self.refused += 1
+            log.warning("guest on port %d: packet refused by its send rule", self._port)
+            return frame(TX_FAIL)
+        if await self._radio.send(packet) is None:
+            return frame(TX_FAIL)
+        airtime_us = round(time_on_air_s(self._config.lora, len(packet)) * 1_000_000)
+        return frame(TX_DONE, struct.pack("<I", airtime_us))
+
+    def _status(self) -> bytes:
+        radio: Any = self._radio
+        return STATUS.pack(
+            int(time.monotonic() - self._started),
+            radio.packets_in,
+            radio.packets_out,
+            0,
+            radio.get_last_rssi(),
+            round(radio.get_last_snr() * 10),
+            NOISE_UNKNOWN_X10,
+            0,
+            0,
+        )
+
+
+def _parse(buffer: bytearray) -> list[tuple[int, bytes]]:
+    """Take every complete, valid frame off the front of the buffer."""
+    frames: list[tuple[int, bytes]] = []
+    while True:
+        start = buffer.find(SYNC)
+        if start < 0:
+            buffer.clear()
+            return frames
+        del buffer[:start]
+        if len(buffer) < 6:
+            return frames
+        cmd, length = struct.unpack_from("<BH", buffer, 1)
+        if length > MAX_FRAME_PAYLOAD:
+            del buffer[:1]
+            continue
+        end = 4 + length + 2
+        if len(buffer) < end:
+            return frames
+        body = bytes(buffer[1 : 4 + length])
+        (crc,) = struct.unpack_from("<H", buffer, 4 + length)
+        if crc == crc16(body):
+            frames.append((cmd, bytes(buffer[4 : 4 + length])))
+            del buffer[:end]
+        else:
+            del buffer[:1]

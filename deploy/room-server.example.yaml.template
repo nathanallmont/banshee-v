@@ -1,0 +1,37 @@
+# openhop_repeater as a banshee-v room-server guest (ADR 0002). banshee-v fills the
+# {{...}} values; set the names and passwords yourself and keep this file private.
+repeater:
+  node_name: "guest-host"
+  mode: monitor                  # never repeats
+  identity_key: "{{host_identity_key}}"
+  send_advert_interval_hours: 0  # the host identity never adverts
+  direct_advert_interval_hours: 0
+radio_type: modem_tcp
+radio:
+  frequency: 869618000
+  bandwidth: 62500
+  spreading_factor: 8
+  coding_rate: 8
+  tx_power: 10                   # banshee-v reports its own power; this is ignored
+  preamble_length: 16
+  sync_word: 0x12
+modem_tcp:
+  host: "127.0.0.1"
+  port: {{port}}
+  token: "{{token}}"
+identities:
+  room_servers:
+    - name: "room"
+      identity_key: "{{identity_key}}"
+      type: "room_server"
+      settings:
+        node_name: "My Room"
+        flood_advert_interval_hours: 12
+        direct_advert_interval_hours: 0
+        admin_password: "set-me"
+        guest_password: "set-me-too"
+  companions: []
+storage:
+  storage_dir: "/var/lib/banshee-v/room"
+http:
+  enabled: false

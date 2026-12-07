@@ -16,10 +16,13 @@ from pathlib import Path
 from typing import Any
 
 from banshee_v.budget import AirtimeBudget
-from banshee_v.keys import load_or_create_seed
+from banshee_v.guest import GuestRole, render_config
+from banshee_v.keys import load_or_create_seed, load_or_create_token
 from banshee_v.roles import CompanionRole, Role, RoleManager, check_unique_first_bytes
-from banshee_v.settings import Settings, load_settings
+from banshee_v.send_rules import room_server_rule
+from banshee_v.settings import RoleSettings, Settings, load_settings
 from banshee_v.switch import PhysicalRadio, RadioSwitch
+from banshee_v.virtual_modem import ModemConfig
 
 log = logging.getLogger("banshee_v")
 
@@ -77,16 +80,59 @@ def build_roles(settings: Settings) -> dict[str, Role]:
     roles: dict[str, Role] = {}
     keys: dict[str, bytes] = {}
     for spec in settings.roles:
-        role = CompanionRole(
-            seed=load_or_create_seed(spec.key_file),
-            node_name=spec.node_name,
-            bind=spec.bind,
-            port=spec.port,
-        )
-        roles[spec.name] = role
-        keys[spec.name] = role.public_key()
+        if spec.kind == "companion":
+            companion = CompanionRole(
+                seed=load_or_create_seed(spec.key_file),
+                node_name=spec.node_name,
+                bind=spec.bind,
+                port=spec.port,
+            )
+            roles[spec.name] = companion
+            keys[spec.name] = companion.public_key()
+        else:
+            roles[spec.name], keys[spec.name], keys[f"{spec.name} (host)"] = _guest(settings, spec)
     check_unique_first_bytes(keys)
     return roles
+
+
+def _public_key(seed: bytes) -> bytes:
+    from openhop_core.protocol.identity import LocalIdentity
+
+    key: bytes = LocalIdentity(seed).get_public_key()
+    return key
+
+
+def _guest(settings: Settings, spec: RoleSettings) -> tuple[Role, bytes, bytes]:
+    """A guest, its identity's public key and its host identity's public key."""
+    if not (spec.host_key_file and spec.token_file and spec.config_template and spec.config_file):
+        raise ValueError(f"guest {spec.name} is missing its files")
+    seed = load_or_create_seed(spec.key_file)
+    host_seed = load_or_create_seed(spec.host_key_file)
+    token = load_or_create_token(spec.token_file)
+    values = {
+        "identity_key": seed.hex(),
+        "host_identity_key": host_seed.hex(),
+        "token": token,
+        "port": str(spec.port),
+        "config_file": str(spec.config_file),
+    }
+    template, out = spec.config_template, spec.config_file
+    command = [part.replace("{{config_file}}", str(out)) for part in spec.command]
+    public = _public_key(seed)
+    role = GuestRole(
+        command=command,
+        config=ModemConfig(
+            lora=settings.lora,
+            frequency_hz=settings.frequency_hz,
+            tx_power_dbm=settings.tx_power_dbm,
+            sync_word=SYNC_WORD,
+        ),
+        token=token,
+        port=spec.port,
+        tx_filter=room_server_rule(public),
+        prepare=lambda: render_config(template, out, values),
+    )
+    return role, public, _public_key(host_seed)
 
 
 async def run_service(

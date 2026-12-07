@@ -171,3 +171,34 @@ def test_the_example_settings_in_the_repo_load() -> None:
     settings = load_settings(example)
     assert [role.name for role in settings.roles] == ["companion"]
     assert all(role.bind == "127.0.0.1" for role in settings.roles)
+
+
+GUEST = """
+[[roles]]
+name = "room"
+kind = "guest"
+share = 0.02
+port = 5055
+key_file = "keys/room.key"
+host_key_file = "keys/room-host.key"
+token_file = "keys/room.token"
+command = ["openhop-repeater", "--config", "{{config_file}}"]
+config_template = "room.yaml.template"
+config_file = "state/room.yaml"
+send_rule = "room_server"
+"""
+
+
+def test_a_guest_role_loads(tmp_path: Path) -> None:
+    settings = load_settings(write(tmp_path, GOOD.replace("share = 0.04", "share = 0.03") + GUEST))
+    room = settings.roles[-1]
+    assert room.kind == "guest"
+    assert room.command == ("openhop-repeater", "--config", "{{config_file}}")
+    assert room.config_file == tmp_path / "state" / "room.yaml"
+    assert room.send_rule == "room_server"
+
+
+def test_a_guest_with_an_unknown_send_rule_is_refused(tmp_path: Path) -> None:
+    text = GOOD.replace("share = 0.04", "share = 0.03") + GUEST.replace("room_server", "anything")
+    with pytest.raises(ValueError, match="send_rule"):
+        load_settings(write(tmp_path, text))

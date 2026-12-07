@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import tomllib
 from collections.abc import Mapping, Set
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from banshee_v.airtime import LoraSettings
 from banshee_v.budget import AirtimeBudget
 
-ROLE_KINDS = frozenset({"companion"})
+ROLE_KINDS = frozenset({"companion", "guest"})
+SEND_RULES = frozenset({"room_server"})
 MODEM_KINDS = frozenset({"usb", "tcp"})
 LOOPBACK = "127.0.0.1"
 # The SX1262's own range; the legal limit is the deployment's to set within it.
@@ -34,9 +35,16 @@ class RoleSettings:
     kind: str
     share: float
     key_file: Path
-    node_name: str
     port: int
+    node_name: str = ""
     bind: str = LOOPBACK
+    # Guests only (ADR 0002).
+    host_key_file: Path | None = None
+    token_file: Path | None = None
+    command: tuple[str, ...] = ()
+    config_template: Path | None = None
+    config_file: Path | None = None
+    send_rule: str = ""
 
 
 @dataclass(frozen=True)
@@ -145,22 +153,45 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
     where = f"roles[{index}]"
     if not isinstance(entry, dict):
         raise ValueError(f"{where} must be a table")
-    _table(entry, where, {"name", "kind", "share", "key_file", "node_name", "port"}, {"bind"})
-    kind = _get(entry, "kind", str, where)
+    kind = entry.get("kind")
     if kind not in ROLE_KINDS:
         raise ValueError(f"{where}.kind must be one of {', '.join(sorted(ROLE_KINDS))}")
-    port = _get(entry, "port", int, where)
-    if not 1024 <= port <= 65_535:
-        raise ValueError(f"{where}.port must be 1024 to 65535")
-    key_file = _path(_get(entry, "key_file", str, where), base)
-    return RoleSettings(
+    common = {"name", "kind", "share", "key_file", "port"}
+    if kind == "companion":
+        _table(entry, where, common | {"node_name"}, {"bind"})
+    else:
+        _table(
+            entry,
+            where,
+            common
+            | {"host_key_file", "token_file", "command", "config_template", "config_file"}
+            | {"send_rule"},
+        )
+    port = _in_range(entry, "port", (1024, 65_535), where)
+    role = RoleSettings(
         name=_get(entry, "name", str, where),
         kind=kind,
         share=float(_get(entry, "share", (int, float), where)),
-        key_file=key_file,
-        node_name=_get(entry, "node_name", str, where),
+        key_file=_path(_get(entry, "key_file", str, where), base),
         port=port,
-        bind=_get(entry, "bind", str, where) if "bind" in entry else LOOPBACK,
+    )
+    if kind == "companion":
+        bind = _get(entry, "bind", str, where) if "bind" in entry else LOOPBACK
+        return replace(role, node_name=_get(entry, "node_name", str, where), bind=bind)
+    command = _get(entry, "command", list, where)
+    if not command or not all(isinstance(part, str) for part in command):
+        raise ValueError(f"{where}.command must be a list of strings")
+    rule = _get(entry, "send_rule", str, where)
+    if rule not in SEND_RULES:
+        raise ValueError(f"{where}.send_rule must be one of {', '.join(sorted(SEND_RULES))}")
+    return replace(
+        role,
+        host_key_file=_path(_get(entry, "host_key_file", str, where), base),
+        token_file=_path(_get(entry, "token_file", str, where), base),
+        command=tuple(command),
+        config_template=_path(_get(entry, "config_template", str, where), base),
+        config_file=_path(_get(entry, "config_file", str, where), base),
+        send_rule=rule,
     )
 
 
