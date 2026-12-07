@@ -1,0 +1,37 @@
+# banshee-v settings. Keep this file on the host only (mode 600); never commit a real one.
+
+[radio]
+# Must match the mesh you join. Shown: the EU/UK narrow preset.
+spreading_factor = 8
+bandwidth_hz = 62500
+coding_rate = 8
+preamble_symbols = 16
+frequency_hz = 869618000
+# The modem's own power setting. Check what your board really radiates (some add an
+# amplifier) and stay within your legal limit.
+tx_power_dbm = 10
+
+[modem]
+# "usb" with device, or "tcp" with host, port and token_file.
+kind = "usb"
+device = "/dev/ttyACM0"
+
+[service]
+health_file = "/run/banshee-v/health.json"
+health_interval_s = 30
+
+[airtime]
+# Every role together stays under this fraction of any rolling window.
+total_fraction = 0.10
+window_s = 3600
+
+[health]
+stale_after_s = 600
+
+[[roles]]
+name = "companion"
+kind = "companion"
+share = 0.04
+key_file = "/etc/banshee-v/keys/companion.key"
+node_name = "my-companion"
+port = 5000

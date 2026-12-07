@@ -152,6 +152,11 @@ class RadioSwitch:
         self._worker: asyncio.Task[None] | None = None
         self._running = False
 
+    @property
+    def sender_alive(self) -> bool:
+        """True while the transmit worker is running."""
+        return self._running and self._worker is not None and not self._worker.done()
+
     def attach(self, role: str) -> VirtualRadio:
         """Give a role its virtual radio; one per role, and only roles with a budget share."""
         if role in self._ports:

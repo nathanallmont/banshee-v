@@ -9,7 +9,10 @@ description = "A hypervisor for MeshCore: several MeshCore roles on one LoRa rad
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["openhop-core==1.1.4", "pyserial==3.5"]
+
+[project.scripts]
+banshee-v = "banshee_v.service:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

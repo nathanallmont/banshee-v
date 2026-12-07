@@ -18,6 +18,16 @@ spreading_factor = 8
 bandwidth_hz = 62500
 coding_rate = 8
 preamble_symbols = 16
+frequency_hz = 869618000
+tx_power_dbm = 10
+
+[modem]
+kind = "usb"
+device = "/dev/ttyACM0"
+
+[service]
+health_file = "run/health.json"
+health_interval_s = 30
 
 [airtime]
 total_fraction = 0.10
@@ -60,6 +70,12 @@ def test_good_settings_load_with_defaults_and_paths_beside_the_file(tmp_path: Pa
     assert second.bind == "192.0.2.1"
     assert first.key_file == tmp_path / "keys" / "companion.key"
     assert settings.stale_after_s == 600
+    assert settings.frequency_hz == 869_618_000
+    assert settings.tx_power_dbm == 10
+    assert settings.modem.kind == "usb"
+    assert settings.modem.device == "/dev/ttyACM0"
+    assert settings.health_file == tmp_path / "run" / "health.json"
+    assert settings.health_interval_s == 30
 
 
 @pytest.mark.parametrize(
@@ -83,6 +99,12 @@ def test_good_settings_load_with_defaults_and_paths_beside_the_file(tmp_path: Pa
             "share",
         ),
         (("[airtime]", "[extra]\n[airtime]"), "extra"),
+        (("tx_power_dbm = 10", "tx_power_dbm = 23"), "tx_power_dbm"),
+        (("tx_power_dbm = 10\n", ""), "tx_power_dbm"),
+        (("frequency_hz = 869618000", "frequency_hz = 2400000000"), "frequency_hz"),
+        (('kind = "usb"', 'kind = "serial"'), "modem.kind"),
+        (('device = "/dev/ttyACM0"', 'host = "x"'), "device"),
+        (("health_interval_s = 30", "health_interval_s = 0"), "health_interval_s"),
     ],
 )
 def test_bad_settings_are_refused_naming_the_problem(
@@ -130,3 +152,22 @@ def test_a_key_file_open_to_others_is_refused(tmp_path: Path) -> None:
     os.chmod(path, 0o644)
     with pytest.raises(PermissionError):
         load_or_create_seed(path)
+
+
+def test_a_network_modem_reads_its_token_from_a_file(tmp_path: Path) -> None:
+    text = GOOD.replace(
+        'kind = "usb"\ndevice = "/dev/ttyACM0"',
+        'kind = "tcp"\nhost = "192.0.2.5"\nport = 5055\ntoken_file = "modem.token"',
+    )
+    settings = load_settings(write(tmp_path, text))
+    assert settings.modem.kind == "tcp"
+    assert settings.modem.host == "192.0.2.5"
+    assert settings.modem.port == 5055
+    assert settings.modem.token_file == tmp_path / "modem.token"
+
+
+def test_the_example_settings_in_the_repo_load() -> None:
+    example = Path(__file__).parent.parent / "deploy" / "banshee-v.example.toml"
+    settings = load_settings(example)
+    assert [role.name for role in settings.roles] == ["companion"]
+    assert all(role.bind == "127.0.0.1" for role in settings.roles)

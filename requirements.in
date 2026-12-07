@@ -1,0 +1,3 @@
+# Runtime: the pinned engine and the serial port library; compiled to requirements.lock with hashes.
+openhop-core==1.1.4
+pyserial==3.5
