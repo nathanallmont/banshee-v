@@ -31,7 +31,12 @@ strict = true
 mypy_path = "src"
 files = ["src", "tests"]
 
+[[tool.mypy.overrides]]
+module = ["openhop_core.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "tests"]
 addopts = "-q --strict-markers"
