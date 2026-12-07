@@ -163,6 +163,7 @@ def test_the_companion_role_serves_meshcore_clients_on_localhost_only(tmp_path: 
             bind="127.0.0.1",
             port=port,
             state_file=tmp_path / "companion.json",
+            radio_config={"frequency": 869618000},
         )
         manager = RoleManager(switch, {"c": role}, stale_after_s=600)
         await switch.start()

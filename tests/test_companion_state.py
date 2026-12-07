@@ -231,3 +231,46 @@ def test_a_damaged_state_file_stops_the_start(tmp_path: Path) -> None:
     write_state(path, {"prefs": {}, "contacts": {}, "channels": []})
     with pytest.raises(ValueError, match="no valid contacts"):
         PersistentCompanion(FakeRadio(), LocalIdentity(), node_name="n", state_file=path)
+
+
+def test_a_companion_reports_banshee_v_radio_settings_and_cannot_retune_them(
+    tmp_path: Path,
+) -> None:
+    from openhop_core.protocol.identity import LocalIdentity
+
+    from banshee_v.service import radio_config
+    from banshee_v.settings import load_settings
+    from test_settings_keys import GOOD
+
+    path = tmp_path / "banshee-v.toml"
+    path.write_text(GOOD, encoding="utf-8")
+    config = radio_config(load_settings(path))
+    assert config == {
+        "frequency": 869618000,
+        "bandwidth": 62500,
+        "spreading_factor": 8,
+        "coding_rate": 8,
+        "tx_power": 10,
+    }
+
+    async def body() -> None:
+        companion = PersistentCompanion(
+            FakeRadio(),
+            LocalIdentity(),
+            node_name="n",
+            state_file=tmp_path / "c.json",
+            radio_config=config,
+        )
+        prefs = companion.prefs
+        assert (prefs.frequency_hz, prefs.bandwidth_hz, prefs.spreading_factor) == (
+            869618000,
+            62500,
+            8,
+        )
+        assert (prefs.coding_rate, prefs.tx_power_dbm) == (8, 10)
+        assert companion.set_radio_params(915000000, 250000, 10, 5) is False
+        assert companion.set_tx_power(22) is False
+        assert prefs.frequency_hz == 869618000
+        assert prefs.tx_power_dbm == 10
+
+    run(body)

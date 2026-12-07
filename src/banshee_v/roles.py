@@ -128,9 +128,18 @@ class CompanionRole:
     """openHop's companion, served to MeshCore clients by its frame server."""
 
     def __init__(
-        self, *, seed: bytes, node_name: str, bind: str, port: int, state_file: Path
+        self,
+        *,
+        seed: bytes,
+        node_name: str,
+        bind: str,
+        port: int,
+        state_file: Path,
+        radio_config: Mapping[str, int],
     ) -> None:
         self._seed = seed
+        # What the companion reports to apps; the shared radio itself cannot be retuned through it.
+        self.radio_config = dict(radio_config)
         self._node_name = node_name
         self._bind = bind
         self._port = port
@@ -150,7 +159,11 @@ class CompanionRole:
 
         identity = LocalIdentity(self._seed)
         companion = PersistentCompanion(
-            radio, identity, node_name=self._node_name, state_file=self._state_file
+            radio,
+            identity,
+            node_name=self._node_name,
+            state_file=self._state_file,
+            radio_config=self.radio_config,
         )
         server = PersistentFrameServer(
             companion, identity.get_public_key()[:1].hex(), port=self._port, bind_address=self._bind

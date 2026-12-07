@@ -93,6 +93,7 @@ def build_roles(settings: Settings) -> dict[str, Role]:
                 bind=spec.bind,
                 port=spec.port,
                 state_file=_state_file(spec),
+                radio_config=radio_config(settings),
             )
             roles[spec.name] = companion
             keys[spec.name] = companion.public_key()
@@ -100,6 +101,18 @@ def build_roles(settings: Settings) -> dict[str, Role]:
             roles[spec.name], keys[spec.name], keys[f"{spec.name} (host)"] = _guest(settings, spec)
     check_unique_first_bytes(keys)
     return roles
+
+
+def radio_config(settings: Settings) -> dict[str, int]:
+    """The radio settings a companion reports, in openHop's names; the settings file owns them."""
+    lora = settings.lora
+    return {
+        "frequency": settings.frequency_hz,
+        "bandwidth": int(lora.bandwidth_hz),
+        "spreading_factor": lora.spreading_factor,
+        "coding_rate": lora.coding_rate,
+        "tx_power": settings.tx_power_dbm,
+    }
 
 
 def _state_file(spec: RoleSettings) -> Path:
