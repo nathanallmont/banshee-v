@@ -1,0 +1,35 @@
+name: modem-firmware
+
+on:
+  pull_request:
+    paths:
+      - "firmware/**"
+      - ".github/workflows/modem-firmware.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-6.2.0-openhop-modem-v1.4.2
+      - name: Install PlatformIO
+        run: python -m pip install platformio==6.2.0
+      - name: Build Banshee's modem firmware with Wi-Fi off
+        run: bash firmware/build-usb-only.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modem-usb-only-v1.4.2
+          path: build/modem-usb-only/
+          if-no-files-found: error
+          retention-days: 90
