@@ -38,6 +38,8 @@ class RoleSettings:
     port: int
     node_name: str = ""
     bind: str = LOOPBACK
+    # Companions only: contacts, channels, name and settings across restarts.
+    state_file: Path | None = None
     # Guests only (ADR 0002).
     host_key_file: Path | None = None
     token_file: Path | None = None
@@ -158,7 +160,7 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
         raise ValueError(f"{where}.kind must be one of {', '.join(sorted(ROLE_KINDS))}")
     common = {"name", "kind", "share", "key_file", "port"}
     if kind == "companion":
-        _table(entry, where, common | {"node_name"}, {"bind"})
+        _table(entry, where, common | {"node_name", "state_file"}, {"bind"})
     else:
         _table(
             entry,
@@ -177,7 +179,12 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
     )
     if kind == "companion":
         bind = _get(entry, "bind", str, where) if "bind" in entry else LOOPBACK
-        return replace(role, node_name=_get(entry, "node_name", str, where), bind=bind)
+        return replace(
+            role,
+            node_name=_get(entry, "node_name", str, where),
+            bind=bind,
+            state_file=_path(_get(entry, "state_file", str, where), base),
+        )
     command = _get(entry, "command", list, where)
     if not command or not all(isinstance(part, str) for part in command):
         raise ValueError(f"{where}.command must be a list of strings")

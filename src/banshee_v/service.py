@@ -92,6 +92,7 @@ def build_roles(settings: Settings) -> dict[str, Role]:
                 node_name=spec.node_name,
                 bind=spec.bind,
                 port=spec.port,
+                state_file=_state_file(spec),
             )
             roles[spec.name] = companion
             keys[spec.name] = companion.public_key()
@@ -99,6 +100,12 @@ def build_roles(settings: Settings) -> dict[str, Role]:
             roles[spec.name], keys[spec.name], keys[f"{spec.name} (host)"] = _guest(settings, spec)
     check_unique_first_bytes(keys)
     return roles
+
+
+def _state_file(spec: RoleSettings) -> Path:
+    if spec.state_file is None:
+        raise ValueError(f"role {spec.name} needs a state_file")
+    return spec.state_file
 
 
 def _seed(path: Path) -> bytes:

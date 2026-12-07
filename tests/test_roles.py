@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Coroutine
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -143,7 +144,7 @@ def test_first_public_key_bytes_must_be_unique() -> None:
         check_unique_first_bytes({"a": b"\x01" + bytes(31), "b": b"\x01" + b"\xff" * 31})
 
 
-def test_the_companion_role_serves_meshcore_clients_on_localhost_only() -> None:
+def test_the_companion_role_serves_meshcore_clients_on_localhost_only(tmp_path: Path) -> None:
     import socket
 
     from banshee_v.roles import CompanionRole
@@ -156,7 +157,13 @@ def test_the_companion_role_serves_meshcore_clients_on_localhost_only() -> None:
         radio = FakeRadio()
         budget = AirtimeBudget(total_fraction=0.10, window_s=3600.0, shares={"c": 0.04})
         switch = RadioSwitch(radio, budget, LORA)
-        role = CompanionRole(seed=bytes(range(32)), node_name="node", bind="127.0.0.1", port=port)
+        role = CompanionRole(
+            seed=bytes(range(32)),
+            node_name="node",
+            bind="127.0.0.1",
+            port=port,
+            state_file=tmp_path / "companion.json",
+        )
         manager = RoleManager(switch, {"c": role}, stale_after_s=600)
         await switch.start()
         await manager.start("c")
