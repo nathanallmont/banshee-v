@@ -85,8 +85,11 @@ def test_a_guest_process_sends_through_the_switch_and_stops_with_its_role() -> N
         radio, switch, manager, role = make(advert, "wait")
         await switch.start()
         await manager.start("room")
-        assert await wait_for(lambda: radio.sent == [advert], timeout=20)
-        assert manager.health()["room"]["packets_out"] == 1
+        # The fake radio records a send before the switch counts it, so wait for both.
+        assert await wait_for(
+            lambda: radio.sent == [advert] and manager.health()["room"]["packets_out"] == 1,
+            timeout=20,
+        )
         await manager.stop("room")
         assert role.modem is None
         await switch.stop()
