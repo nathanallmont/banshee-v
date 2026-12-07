@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import time
 from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from banshee_v.switch import RadioSwitch, VirtualRadio
@@ -125,11 +127,23 @@ class RoleManager:
 class CompanionRole:
     """openHop's companion, served to MeshCore clients by its frame server."""
 
-    def __init__(self, *, seed: bytes, node_name: str, bind: str, port: int) -> None:
+    def __init__(
+        self,
+        *,
+        seed: bytes,
+        node_name: str,
+        bind: str,
+        port: int,
+        state_file: Path,
+        radio_config: Mapping[str, int],
+    ) -> None:
         self._seed = seed
+        # What the companion reports to apps; the shared radio itself cannot be retuned through it.
+        self.radio_config = dict(radio_config)
         self._node_name = node_name
         self._bind = bind
         self._port = port
+        self._state_file = state_file
         self.listening: tuple[str, int] | None = None
 
     def public_key(self) -> bytes:
@@ -139,16 +153,23 @@ class CompanionRole:
         return key
 
     async def run(self, radio: VirtualRadio) -> None:
-        from openhop_core.companion.companion_radio import CompanionRadio
-        from openhop_core.companion.frame_server.server import CompanionFrameServer
         from openhop_core.protocol.identity import LocalIdentity
 
+        from banshee_v.companion_state import PersistentCompanion, PersistentFrameServer
+
         identity = LocalIdentity(self._seed)
-        companion = CompanionRadio(radio, identity, node_name=self._node_name)
-        server = CompanionFrameServer(
+        companion = PersistentCompanion(
+            radio,
+            identity,
+            node_name=self._node_name,
+            state_file=self._state_file,
+            radio_config=self.radio_config,
+        )
+        server = PersistentFrameServer(
             companion, identity.get_public_key()[:1].hex(), port=self._port, bind_address=self._bind
         )
         await companion.start()
+        saving = asyncio.create_task(companion.keep_saved())
         try:
             await server.start()
             self.listening = (self._bind, self._port)
@@ -156,4 +177,7 @@ class CompanionRole:
         finally:
             self.listening = None
             await server.stop()
+            saving.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await saving
             await companion.stop()

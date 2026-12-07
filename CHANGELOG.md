@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Companion keeps its contacts, channels, name and settings in a private state file across restarts (written at most once a minute); companions need `state_file`. Key files may hold MeshCore's 64-byte key. `banshee-v-import-meshcore` moves a MeshCore radio's identity and state into a companion once, from High Charity's backup on standard input.
 - Repo standards: ruff, mypy strict, pytest, hashed dev lockfile, pre-commit hook, CI on Python 3.11 and 3.12.
 - Time on air for a LoRa packet (Semtech formula).
 - Airtime budget: one rolling-window limit for all roles, with a share per role.

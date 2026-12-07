@@ -41,6 +41,7 @@ name = "companion"
 kind = "companion"
 share = 0.04
 key_file = "keys/companion.key"
+state_file = "state/companion.json"
 node_name = "node"
 port = 5000
 
@@ -49,6 +50,7 @@ name = "second"
 kind = "companion"
 share = 0.04
 key_file = "keys/second.key"
+state_file = "state/second.json"
 node_name = "node2"
 port = 5001
 bind = "192.0.2.1"
@@ -105,6 +107,7 @@ def test_good_settings_load_with_defaults_and_paths_beside_the_file(tmp_path: Pa
         (('kind = "usb"', 'kind = "serial"'), "modem.kind"),
         (('device = "/dev/ttyACM0"', 'host = "x"'), "device"),
         (("health_interval_s = 30", "health_interval_s = 0"), "health_interval_s"),
+        (('state_file = "state/second.json"\n', ""), "state_file"),
     ],
 )
 def test_bad_settings_are_refused_naming_the_problem(
@@ -135,7 +138,7 @@ def test_two_new_keys_differ(tmp_path: Path) -> None:
     assert load_or_create_seed(tmp_path / "a.key") != load_or_create_seed(tmp_path / "b.key")
 
 
-@pytest.mark.parametrize("size", [0, 31, 33, 64])
+@pytest.mark.parametrize("size", [0, 31, 33, 63, 65])
 def test_a_key_file_of_the_wrong_size_is_refused_and_kept(tmp_path: Path, size: int) -> None:
     path = tmp_path / "role.key"
     path.write_bytes(b"\x01" * size)

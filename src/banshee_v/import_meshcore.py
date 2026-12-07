@@ -1,0 +1,171 @@
+"""Moves a MeshCore radio's identity, contacts, channels and settings into a companion role, once.
+
+Reads High Charity's radio backup (version 2) from standard input, so the backup never lands on
+this machine's disk. Writes the role's key file and state file; refuses if either exists.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from banshee_v.companion_state import write_state
+from banshee_v.keys import MESHCORE_KEY_BYTES, RESERVED_FIRST_BYTES, write_key_file
+from banshee_v.settings import RoleSettings, load_settings
+
+BACKUP_VERSION = 2
+UNKNOWN_PATH = 0xFF
+I32 = 2**31
+
+
+def _hex(value: Any, size: int) -> bool:
+    return isinstance(value, str) and re.fullmatch(f"[0-9a-f]{{{size * 2}}}", value) is not None
+
+
+def _int(value: Any, low: int, high: int) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+
+
+def _check(backup: Any) -> None:
+    """The same rules High Charity's restore applies, so a damaged backup changes nothing."""
+    ok = (
+        isinstance(backup, dict)
+        and backup.get("version") == BACKUP_VERSION
+        and _hex(backup.get("privateKey"), MESHCORE_KEY_BYTES)
+        and _hex(backup.get("publicKey"), 32)
+        and isinstance(backup.get("name"), str)
+        and bool(backup["name"])
+        and _int(backup.get("location", {}).get("lat"), -90_000_000, 90_000_000)
+        and _int(backup.get("location", {}).get("lon"), -180_000_000, 180_000_000)
+        and all(
+            _int(backup.get("other", {}).get(k), 0, 255)
+            for k in ("manualAddContacts", "telemetry", "advertLocPolicy", "multiAcks")
+        )
+        and isinstance(backup.get("channels"), list)
+        and all(
+            isinstance(c, dict)
+            and _int(c.get("index"), 0, 255)
+            and isinstance(c.get("name"), str)
+            and bool(c["name"])
+            and _hex(c.get("secret"), 16)
+            for c in backup["channels"]
+        )
+        and isinstance(backup.get("contacts"), list)
+        and all(
+            isinstance(c, dict)
+            and _hex(c.get("publicKey"), 32)
+            and all(_int(c.get(k), 0, 255) for k in ("type", "flags", "outPathLen"))
+            and _hex(c.get("outPath"), 64)
+            and isinstance(c.get("name"), str)
+            and _int(c.get("lastAdvert"), 0, 2**32 - 1)
+            and all(_int(c.get(k), -I32, I32 - 1) for k in ("lat", "lon"))
+            for c in backup["contacts"]
+        )
+    )
+    if not ok:
+        raise ValueError("the backup is damaged, incomplete or not version 2")
+
+
+def companion_state(backup: dict[str, Any]) -> dict[str, Any]:
+    """The backup in the companion state file's form, as openHop's add-contact command reads it."""
+    from openhop_core.protocol.packet_utils import PathUtils
+
+    other, location = backup["other"], backup["location"]
+    telemetry = other["telemetry"]
+    contacts = []
+    now = int(time.time())
+    for c in backup["contacts"]:
+        length = c["outPathLen"]
+        known = length != UNKNOWN_PATH
+        path = bytes.fromhex(c["outPath"])[: PathUtils.get_path_byte_len(length) if known else 0]
+        contacts.append(
+            {
+                "public_key": c["publicKey"],
+                "name": c["name"],
+                "adv_type": c["type"],
+                "flags": c["flags"],
+                "out_path_len": length if known else -1,
+                "out_path": path.hex(),
+                "last_advert_timestamp": c["lastAdvert"],
+                "lastmod": now,
+                "gps_lat": c["lat"] / 1e6,
+                "gps_lon": c["lon"] / 1e6,
+            }
+        )
+    return {
+        "prefs": {
+            "node_name": backup["name"],
+            "latitude": location["lat"] / 1e6,
+            "longitude": location["lon"] / 1e6,
+            "advert_loc_policy": other["advertLocPolicy"],
+            "multi_acks": other["multiAcks"],
+            "telemetry_mode_base": telemetry & 0x03,
+            "telemetry_mode_location": (telemetry >> 2) & 0x03,
+            "telemetry_mode_environment": (telemetry >> 4) & 0x03,
+            "manual_add_contacts": other["manualAddContacts"],
+        },
+        "contacts": contacts,
+        "channels": [
+            {"index": c["index"], "name": c["name"], "secret": c["secret"]}
+            for c in backup["channels"]
+        ],
+    }
+
+
+def import_backup(role: RoleSettings, backup: Any) -> dict[str, Any]:
+    """Checks everything, then writes the key and state files; the summary holds no secret."""
+    from openhop_core.protocol.identity import LocalIdentity
+
+    if role.kind != "companion" or role.state_file is None:
+        raise ValueError(f"role {role.name} is not a companion")
+    _check(backup)
+    key = bytes.fromhex(backup["privateKey"])
+    public = LocalIdentity(key).get_public_key()
+    if public.hex() != backup["publicKey"]:
+        raise ValueError("the backup's private key does not give its public key")
+    if public[0] in RESERVED_FIRST_BYTES:
+        raise ValueError("the backup's public key starts with a byte MeshCore refuses")
+    for path in (role.key_file, role.state_file):
+        if path.exists():
+            raise FileExistsError(f"{path} already exists; nothing was written")
+    state = companion_state(backup)
+    write_key_file(role.key_file, key)
+    try:
+        write_state(role.state_file, state, exclusive=True)
+    except BaseException:
+        role.key_file.unlink()  # Both or neither.
+        raise
+    return {
+        "role": role.name,
+        "publicKeyStart": public.hex()[:8],
+        "contacts": len(state["contacts"]),
+        "channels": len(state["channels"]),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--settings", type=Path, required=True)
+    parser.add_argument("--role", required=True)
+    args = parser.parse_args(argv)
+    try:
+        settings = load_settings(args.settings)
+        role = next((r for r in settings.roles if r.name == args.role), None)
+        if role is None:
+            raise ValueError(f"no role named {args.role}")
+        backup = json.loads(sys.stdin.read())
+        summary = import_backup(role, backup)
+    except (OSError, ValueError) as err:
+        print(f"import failed: {err}", file=sys.stderr)
+        return 1
+    print(f"import done: {json.dumps(summary)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

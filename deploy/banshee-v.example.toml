@@ -33,5 +33,7 @@ name = "companion"
 kind = "companion"
 share = 0.04
 key_file = "/etc/banshee-v/keys/companion.key"
+# Contacts, channels, name and settings, kept across restarts (written at most once a minute).
+state_file = "/var/lib/banshee-v/companion.json"
 node_name = "my-companion"
 port = 5000
