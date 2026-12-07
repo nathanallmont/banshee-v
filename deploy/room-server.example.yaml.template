@@ -1,9 +1,9 @@
 # openhop_repeater as a banshee-v room-server guest (ADR 0002). banshee-v fills the
-# {{...}} values; set the names and passwords yourself and keep this file private.
+# placeholder values; set the names and passwords yourself and keep this file private.
 repeater:
   node_name: "guest-host"
   mode: monitor                  # never repeats
-  identity_key: "{{host_identity_key}}"
+  identity_key: !!binary "{{host_identity_key}}"  # base64; the repeater needs raw bytes here
   send_advert_interval_hours: 0  # the host identity never adverts
   direct_advert_interval_hours: 0
 radio_type: modem_tcp

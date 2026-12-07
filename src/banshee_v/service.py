@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import contextlib
 import json
 import logging
@@ -17,7 +18,12 @@ from typing import Any
 
 from banshee_v.budget import AirtimeBudget
 from banshee_v.guest import GuestRole, render_config
-from banshee_v.keys import load_or_create_seed, load_or_create_token
+from banshee_v.keys import (
+    RESERVED_FIRST_BYTES,
+    load_or_create_seed,
+    load_or_create_token,
+    meshcore_private_key,
+)
 from banshee_v.roles import CompanionRole, Role, RoleManager, check_unique_first_bytes
 from banshee_v.send_rules import room_server_rule
 from banshee_v.settings import RoleSettings, Settings, load_settings
@@ -82,7 +88,7 @@ def build_roles(settings: Settings) -> dict[str, Role]:
     for spec in settings.roles:
         if spec.kind == "companion":
             companion = CompanionRole(
-                seed=load_or_create_seed(spec.key_file),
+                seed=_seed(spec.key_file),
                 node_name=spec.node_name,
                 bind=spec.bind,
                 port=spec.port,
@@ -93,6 +99,14 @@ def build_roles(settings: Settings) -> dict[str, Role]:
             roles[spec.name], keys[spec.name], keys[f"{spec.name} (host)"] = _guest(settings, spec)
     check_unique_first_bytes(keys)
     return roles
+
+
+def _seed(path: Path) -> bytes:
+    """A role's seed; new ones never give a public key MeshCore refuses."""
+    seed = load_or_create_seed(path, lambda s: _public_key(s)[0] not in RESERVED_FIRST_BYTES)
+    if _public_key(seed)[0] in RESERVED_FIRST_BYTES:
+        raise ValueError(f"key file {path} gives a public key MeshCore refuses; remove it to renew")
+    return seed
 
 
 def _public_key(seed: bytes) -> bytes:
@@ -106,12 +120,12 @@ def _guest(settings: Settings, spec: RoleSettings) -> tuple[Role, bytes, bytes]:
     """A guest, its identity's public key and its host identity's public key."""
     if not (spec.host_key_file and spec.token_file and spec.config_template and spec.config_file):
         raise ValueError(f"guest {spec.name} is missing its files")
-    seed = load_or_create_seed(spec.key_file)
-    host_seed = load_or_create_seed(spec.host_key_file)
+    seed = _seed(spec.key_file)
+    host_seed = _seed(spec.host_key_file)
     token = load_or_create_token(spec.token_file)
     values = {
-        "identity_key": seed.hex(),
-        "host_identity_key": host_seed.hex(),
+        "identity_key": meshcore_private_key(seed).hex(),
+        "host_identity_key": base64.b64encode(meshcore_private_key(host_seed)).decode(),
         "token": token,
         "port": str(spec.port),
         "config_file": str(spec.config_file),
