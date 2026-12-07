@@ -42,4 +42,5 @@ follow_imports = "skip"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "tests"]
+norecursedirs = ["tests/integration"]
 addopts = "-q --strict-markers"

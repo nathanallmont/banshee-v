@@ -1,5 +1,5 @@
 # openhop_repeater as a banshee-v room-server guest (ADR 0002). banshee-v fills the
-# {{...}} values; set the names and passwords yourself and keep this file private.
+# placeholder values; set the names and passwords yourself and keep this file private.
 repeater:
   node_name: "guest-host"
   mode: monitor                  # never repeats
