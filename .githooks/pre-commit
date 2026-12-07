@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Format, lint, types and tests before each commit (enable: git config core.hooksPath .githooks).
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+if [ -x "$root/.venv/Scripts/python" ]; then export PYTHON="$root/.venv/Scripts/python"; fi
+if [ -x "$root/.venv/bin/python" ]; then export PYTHON="$root/.venv/bin/python"; fi
+exec "$root/scripts/check.sh"
