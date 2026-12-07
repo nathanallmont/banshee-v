@@ -2,20 +2,38 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import secrets
 import stat
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 SEED_BYTES = 32
+# MeshCore refuses public keys that start with these bytes.
+RESERVED_FIRST_BYTES = frozenset({0x00, 0xFF})
 
 
-def load_or_create_seed(path: Path) -> bytes:
-    """Read the role's 32-byte seed, creating it on first use."""
+def meshcore_private_key(seed: bytes) -> bytes:
+    """MeshCore's 64-byte form of an Ed25519 seed: clamped scalar, then SHA-512's upper half."""
+    digest = hashlib.sha512(seed).digest()
+    scalar = bytearray(digest[:32])
+    scalar[0] &= 248
+    scalar[31] &= 63
+    scalar[31] |= 64
+    return bytes(scalar) + digest[32:]
+
+
+def load_or_create_seed(
+    path: Path, acceptable: Callable[[bytes], bool] = lambda seed: True
+) -> bytes:
+    """Read the role's 32-byte seed, creating one the caller accepts on first use."""
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         seed = secrets.token_bytes(SEED_BYTES)
+        while not acceptable(seed):
+            seed = secrets.token_bytes(SEED_BYTES)
         # O_EXCL: never replace a key that appeared meanwhile.
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
         with os.fdopen(fd, "wb") as handle:

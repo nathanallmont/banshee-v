@@ -202,3 +202,26 @@ def test_a_guest_with_an_unknown_send_rule_is_refused(tmp_path: Path) -> None:
     text = GOOD.replace("share = 0.04", "share = 0.03") + GUEST.replace("room_server", "anything")
     with pytest.raises(ValueError, match="send_rule"):
         load_settings(write(tmp_path, text))
+
+
+def test_meshcore_private_key_matches_the_public_key() -> None:
+    from nacl.bindings import crypto_scalarmult_ed25519_base_noclamp
+    from openhop_core.protocol.identity import LocalIdentity
+
+    from banshee_v.keys import meshcore_private_key
+
+    seed = bytes(range(32))
+    key = meshcore_private_key(seed)
+    assert len(key) == 64
+    assert crypto_scalarmult_ed25519_base_noclamp(key[:32]) == LocalIdentity(seed).get_public_key()
+
+
+def test_a_new_seed_is_made_until_acceptable(tmp_path: Path) -> None:
+    seen: list[bytes] = []
+
+    def second_try(seed: bytes) -> bool:
+        seen.append(seed)
+        return len(seen) == 2
+
+    seed = load_or_create_seed(tmp_path / "k.key", second_try)
+    assert seed == seen[1]
