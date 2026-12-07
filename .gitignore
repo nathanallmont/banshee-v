@@ -11,3 +11,4 @@ build/
 settings.local.*
 *.key
 keys/
+node_modules/

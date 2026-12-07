@@ -1,0 +1,9 @@
+{
+  "name": "banshee-v-meshcore-js-check",
+  "private": true,
+  "type": "module",
+  "description": "High Charity's radio library, at High Charity's pinned version, talking to banshee-v's companion.",
+  "dependencies": {
+    "@liamcottle/meshcore.js": "1.15.1"
+  }
+}
