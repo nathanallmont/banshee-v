@@ -62,3 +62,31 @@ Run several MeshCore roles as software on one LoRa radio, each with its own iden
 | Two roles send at once                                   | Sent one after the other, in order, never overlapping            |
 | Same role attached twice, or a role with no budget share | Refused                                                          |
 | Detached role                                            | Gets nothing more; its sends are refused                         |
+
+## Slice 3 design: roles, keys, settings and health
+
+Slice 3 is split: **3a** (this) is the code that manages roles; **3b** is the service on the host (systemd, watchdog, the real modem) and the room-server role.
+
+| Part      | Rule                                                                                                                                                                       |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Settings  | One TOML file per deployment, outside the repo. Unknown keys, missing keys, duplicate role names or ports are refused at start (fail closed)                                |
+| Keys      | One 32-byte seed file per role, created on first start with mode 600 and never overwritten; refused if it is the wrong size or readable by group or others; never logged |
+| Identity  | First public-key byte unique across roles (MeshCore routes by it); refused at start otherwise                                                                              |
+| Roles     | Each role runs as its own task on its own virtual radio; start, stop and restart one role at a time; a role that crashes is marked crashed and the others carry on          |
+| Companion | openHop's companion and frame server, bound to `127.0.0.1` unless the settings name another address. The frame server can export the private key, so it must stay local |
+| Health    | Per role: state, packets in and out, last in and out, airtime used, stale when running with nothing in or out for the stale limit                                         |
+
+## Edge cases the tests must cover (slice 3a)
+
+| Case                                              | Expected                                   |
+| ------------------------------------------------- | ------------------------------------------ |
+| Settings: unknown key, missing key, wrong type    | Refused with the key named                 |
+| Two roles with the same name or the same port     | Refused                                    |
+| Shares adding up to more than the total           | Refused (slice 1 rule)                     |
+| Key file missing                                  | Created, mode 600, 32 random bytes         |
+| Key file wrong size or open to others             | Refused; never overwritten                 |
+| Two roles whose public keys share a first byte    | Refused at start                           |
+| Role crashes                                      | Marked crashed; switch and other roles run |
+| Start a running role, stop a stopped one          | No change                                  |
+| Unknown role name                                 | Refused                                    |
+| Role silent past the stale limit                  | Flagged stale in health                    |

@@ -6,4 +6,5 @@
 - Time on air for a LoRa packet (Semtech formula).
 - Airtime budget: one rolling-window limit for all roles, with a share per role.
 - Radio switch: sole owner of the radio, one virtual radio per role (openHop's radio interface), every reception to every role, loopback between local roles, one bounded transmit queue.
+- Roles managed like VMs (start, stop, restart, crash kept inside the role), health per role, strict TOML settings, one private key file per role, unique first public-key byte; companion role on openHop's frame server, local only by default.
 - openHop Core 1.1.4 pinned in the dev lockfile; tested with two unmodified openHop nodes on one radio.
