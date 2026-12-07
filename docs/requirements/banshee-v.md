@@ -36,3 +36,29 @@ Run several MeshCore roles as software on one LoRa radio, each with its own iden
 | Clock goes backwards                                     | Monotonic clock only; a backwards step never frees budget   |
 | LoRa settings out of range (SF, bandwidth, coding rate)  | Refused                                                     |
 | Payload empty or over 255 bytes                          | Refused                                                     |
+
+## Slice 2 design: the radio switch
+
+| Part           | Rule                                                                                                                                                                       |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Real radio     | Any object with openHop's radio interface (`send`, `set_rx_callback`, `get_last_rssi`, `get_last_snr`), e.g. openHop's USB modem radio, which does listen-before-talk itself |
+| Virtual radio  | One per role, with the same interface, so an unmodified openHop node runs on it (a virtual NIC). Received packets are passed with their own RSSI and SNR, never read later |
+| Transmit       | Checked for size, then charged to the role's airtime budget, then queued; one worker sends one packet at a time in arrival order                                         |
+| Budget charge  | Taken when queued and kept even if the send then fails (the air may have been used)                                                                                         |
+| Loopback       | After a successful send, the packet goes to every other attached role, marked local, with RSSI 0 and SNR 0                                                                 |
+| Queue          | Bounded (32 by default); full means refused, never unbounded memory                                                                                                        |
+
+## Edge cases the tests must cover (slice 2)
+
+| Case                                                     | Expected                                                         |
+| -------------------------------------------------------- | ---------------------------------------------------------------- |
+| Role sends an empty or over-255-byte packet              | Refused as invalid; not queued; no budget used                   |
+| Radio delivers an empty or over-255-byte frame           | Dropped with a log line; no role sees it                         |
+| Radio reports NaN or missing RSSI/SNR                    | Delivered with no signal reading, never NaN                      |
+| One role's receive callback raises                       | Logged; every other role still gets the packet                   |
+| Real radio send fails or raises                          | Result failed; no loopback; next packet still sent               |
+| Queue full                                               | Refused as queue full                                            |
+| Switch stopped with packets queued                       | Each ends as stopped; none sent after stop                       |
+| Two roles send at once                                   | Sent one after the other, in order, never overlapping            |
+| Same role attached twice, or a role with no budget share | Refused                                                          |
+| Detached role                                            | Gets nothing more; its sends are refused                         |

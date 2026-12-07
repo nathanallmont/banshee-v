@@ -5,3 +5,5 @@
 - Repo standards: ruff, mypy strict, pytest, hashed dev lockfile, pre-commit hook, CI on Python 3.11 and 3.12.
 - Time on air for a LoRa packet (Semtech formula).
 - Airtime budget: one rolling-window limit for all roles, with a share per role.
+- Radio switch: sole owner of the radio, one virtual radio per role (openHop's radio interface), every reception to every role, loopback between local roles, one bounded transmit queue.
+- openHop Core 1.1.4 pinned in the dev lockfile; tested with two unmodified openHop nodes on one radio.
