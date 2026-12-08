@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `radio.receive_amplifier`: banshee-v sets a Heltec V4.3's front-end receive amplifier at every start and reads it back, or refuses to start. The importer reads its backup as UTF-8 whatever the locale. The install script makes the state and key folders and gives the USB modem to banshee-v by a udev rule.
 - Companion keeps its contacts, channels, name and settings in a private state file across restarts (written at most once a minute); companions need `state_file`. Key files may hold MeshCore's 64-byte key. `banshee-v-import-meshcore` moves a MeshCore radio's identity and state into a companion once, from High Charity's backup on standard input.
 - Repo standards: ruff, mypy strict, pytest, hashed dev lockfile, pre-commit hook, CI on Python 3.11 and 3.12.
 - Time on air for a LoRa packet (Semtech formula).
