@@ -4,6 +4,7 @@
 @font-face { font-family: "JetBrains Mono"; src: url(fonts/jetbrains-mono.woff2) format("woff2"); font-weight: 100 800; font-display: swap; }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; }
 body { font: 400 15px/1.5 "Manrope", system-ui, sans-serif; min-height: 100vh; }
 main { margin: 0 auto; padding: 32px 20px 48px; }
@@ -66,4 +67,27 @@ p { margin: 8px 0; color: var(--hi-text-secondary); }
   main.narrow { padding-top: 8vh; }
   .block .body { padding: 6px 16px 18px; }
   .word { font-size: 26px; }
+}
+
+/* Console. */
+.hero { margin-bottom: 20px; }
+.roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 20px; }
+.figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 14px 18px; }
+.figure { display: flex; flex-direction: column; gap: 4px; }
+.figure .label { font: 500 11px/1.1 "JetBrains Mono", monospace; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--hi-text-dim); }
+.figure .num { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; color: var(--hi-text); overflow-wrap: anywhere; }
+.state { display: inline-block; margin-bottom: 14px; padding: 3px 10px; border-radius: 999px;
+  font: 400 13px/1.3 "Bebas Neue", sans-serif; letter-spacing: 0.14em; text-transform: uppercase; }
+.state.on { color: var(--hi-accent-bright); border: 1px solid #2e948880; background: #2e94881a; }
+.state.off { color: var(--hi-ember); border: 1px solid #e08a5c66; background: var(--hi-panel-warm); }
+.state.stale { color: var(--hi-ember); }
+.actions { display: flex; gap: 10px; margin-top: 6px; }
+.actions form { flex-direction: row; }
+.live { margin-top: 20px; font: 500 11px/1 "JetBrains Mono", monospace; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--hi-accent-soft); }
+.live.lost { color: var(--hi-ember); }
+@media (max-width: 520px) {
+  .roles { grid-template-columns: 1fr; }
+  .figures { grid-template-columns: repeat(2, 1fr); }
 }

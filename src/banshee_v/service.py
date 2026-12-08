@@ -30,6 +30,8 @@ from banshee_v.send_rules import room_server_rule
 from banshee_v.settings import RoleSettings, Settings, load_settings
 from banshee_v.switch import PhysicalRadio, RadioSwitch
 from banshee_v.virtual_modem import ModemConfig
+from banshee_v.web.console import Console
+from banshee_v.web.server import start_admin
 
 log = logging.getLogger("banshee_v")
 
@@ -185,15 +187,20 @@ async def run_service(
     )
     switch = RadioSwitch(radio, budget, settings.lora)
     manager = RoleManager(switch, roles, stale_after_s=settings.stale_after_s)
+    console = Console(manager, settings, airtime_used_s=budget.used_s)
+    admin = None
     try:
         await switch.start()
         if settings.receive_amplifier is not None:
             await set_receive_amplifier(radio, settings.receive_amplifier)
         await manager.start_all()
+        if settings.admin is not None:
+            admin = await start_admin(settings.admin, console)
         notify("READY=1")
         log.info("started with roles %s", ", ".join(roles))
         while not stop.is_set():
             modem_ok = await _modem_ok(radio)
+            console.modem = "ok" if modem_ok else "not answering"
             write_health(
                 settings.health_file,
                 {
@@ -212,6 +219,8 @@ async def run_service(
                 await asyncio.wait_for(stop.wait(), settings.health_interval_s)
     finally:
         notify("STOPPING=1")
+        if admin is not None:
+            await admin.cleanup()
         await manager.stop_all()
         await switch.stop()
         cleanup = getattr(radio, "cleanup", None)

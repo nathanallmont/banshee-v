@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import tomllib
 from collections.abc import Mapping, Set
 from dataclasses import dataclass, replace
@@ -50,6 +51,15 @@ class RoleSettings:
 
 
 @dataclass(frozen=True)
+class AdminSettings:
+    """The admin screen (ADR 0004): off unless [admin] is in the file."""
+
+    listen: str
+    port: int
+    admin_file: Path
+
+
+@dataclass(frozen=True)
 class Settings:
     lora: LoraSettings
     total_fraction: float
@@ -63,6 +73,7 @@ class Settings:
     health_interval_s: float
     # The Heltec V4.3's front-end receive amplifier; None leaves the modem as it is (item 74).
     receive_amplifier: bool | None = None
+    admin: AdminSettings | None = None
 
     @property
     def shares(self) -> dict[str, float]:
@@ -91,7 +102,7 @@ def load_settings(path: Path) -> Settings:
     """Load and check the settings file; relative key paths are taken from the file's folder."""
     with path.open("rb") as handle:
         data = tomllib.load(handle)
-    _table(data, "settings", {"radio", "modem", "service", "airtime", "health", "roles"})
+    _table(data, "settings", {"radio", "modem", "service", "airtime", "health", "roles"}, {"admin"})
     radio, airtime, health = data["radio"], data["airtime"], data["health"]
     _table(
         radio,
@@ -145,6 +156,7 @@ def load_settings(path: Path) -> Settings:
         health_file=_path(_get(service, "health_file", str, "service"), path.parent),
         health_interval_s=health_interval_s,
         receive_amplifier=receive_amplifier,
+        admin=_admin(data["admin"], path.parent, roles) if "admin" in data else None,
     )
     # The budget's own checks cover fractions, the window and shares over the total.
     try:
@@ -230,6 +242,21 @@ def _modem(data: Any, base: Path) -> ModemSettings:
         port=_in_range(data, "port", (1, 65_535), "modem"),
         token_file=_path(_get(data, "token_file", str, "modem"), base),
     )
+
+
+def _admin(data: Any, base: Path, roles: tuple[RoleSettings, ...]) -> AdminSettings:
+    if not isinstance(data, dict):
+        raise ValueError("admin must be a table")
+    _table(data, "admin", {"listen", "port", "admin_file"})
+    listen = _get(data, "listen", str, "admin")
+    try:
+        ipaddress.ip_address(listen)
+    except ValueError:
+        raise ValueError("admin.listen must be an IP address") from None
+    port = _in_range(data, "port", (1024, 65535), "admin")
+    if port in {role.port for role in roles}:
+        raise ValueError("admin.port is already a role's port")
+    return AdminSettings(listen, port, _path(_get(data, "admin_file", str, "admin"), base))
 
 
 def _in_range(data: Mapping[str, Any], key: str, bounds: tuple[int, int], where: str) -> int:

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from banshee_v.web import pages
+from banshee_v.web import events, pages
 from banshee_v.web.auth import (
     AdminStore,
     AuthError,
@@ -20,6 +20,7 @@ from banshee_v.web.auth import (
     WrongCodeError,
     home_network,
 )
+from banshee_v.web.console import Console
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +44,8 @@ STORE = web.AppKey("store", AdminStore)
 SESSIONS = web.AppKey("sessions", Sessions)
 LOCKOUT = web.AppKey("lockout", Lockout)
 CSRF = web.RequestKey("csrf", str)
+CONSOLE = web.AppKey("console", Console)
+CLOSING = web.AppKey("closing", asyncio.Event)
 
 
 @web.middleware
@@ -174,20 +177,53 @@ async def sign_out(request: web.Request) -> web.StreamResponse:
     raise response
 
 
-async def console(request: web.Request) -> web.StreamResponse:
-    return _html(pages.layout("Console", pages.top_bar(request[CSRF]), wide=True))
+async def console_page(request: web.Request) -> web.StreamResponse:
+    snapshot = request.app[CONSOLE].snapshot() if CONSOLE in request.app else None
+    body = pages.top_bar(request[CSRF]) + pages.console_body(snapshot, request[CSRF])
+    return _html(pages.layout("Console", body, wide=True, script="console.js"))
 
 
-def build_app(store: AdminStore, sessions: Sessions, lockout: Lockout) -> web.Application:
+async def role_action(request: web.Request) -> web.StreamResponse:
+    """AC9: start, stop or restart one role; the others and the modem carry on."""
+    if CONSOLE not in request.app:
+        raise web.HTTPNotFound()
+    name, action = request.match_info["name"], request.match_info["action"]
+    try:
+        await request.app[CONSOLE].act(name, action)
+    except KeyError:
+        raise web.HTTPNotFound() from None
+    log.info("admin %s role %s from %s", action, name, request.remote)
+    return web.json_response({"ok": True})
+
+
+async def live(request: web.Request) -> web.StreamResponse:
+    if CONSOLE not in request.app:
+        raise web.HTTPNotFound()
+    return await events.stream(request, request.app[CONSOLE], request.app[CLOSING])
+
+
+async def _closing(app: web.Application) -> None:
+    app[CLOSING].set()  # Ends every open event stream so shutdown does not wait on them.
+
+
+def build_app(
+    store: AdminStore, sessions: Sessions, lockout: Lockout, console: Console | None = None
+) -> web.Application:
     app = web.Application(
         middlewares=[home_only, headers, signed_in], client_max_size=MAX_FORM_BYTES
     )
     app[STORE], app[SESSIONS], app[LOCKOUT] = store, sessions, lockout
+    app[CLOSING] = asyncio.Event()
+    if console is not None:
+        app[CONSOLE] = console
+    app.on_shutdown.append(_closing)
     app.router.add_get("/setup", setup_get)
     app.router.add_post("/setup", setup_post)
     app.router.add_get("/sign-in", sign_in_get)
     app.router.add_post("/sign-in", sign_in_post)
     app.router.add_post("/sign-out", sign_out)
-    app.router.add_get("/", console)
+    app.router.add_get("/", console_page)
+    app.router.add_get("/events", live)
+    app.router.add_post("/roles/{name}/{action}", role_action)
     app.router.add_static("/static/", STATIC, follow_symlinks=False, append_version=False)
     return app
