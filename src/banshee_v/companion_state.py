@@ -131,7 +131,19 @@ class PersistentCompanion(CompanionRadio):  # type: ignore[misc]
 
 
 class PersistentFrameServer(CompanionFrameServer):  # type: ignore[misc]
-    """The frame server's contact and channel save hooks, routed to the companion's state file."""
+    """Save hooks routed to the state file, plus MeshCore's raw-packet log push."""
+
+    # openHop leaves this push to the host; MeshCore sends it and the Live feed needs it.
+    def _setup_push_callbacks(self) -> None:
+        super()._setup_push_callbacks()
+        self.bridge.add_push_callback("rx_log_data", self._on_rx_log_data)
+
+    def _teardown_push_callbacks(self) -> None:
+        super()._teardown_push_callbacks()
+        self.bridge.remove_push_callback("rx_log_data", self._on_rx_log_data)
+
+    def _on_rx_log_data(self, snr: float, rssi: int, raw: bytes) -> None:
+        self.push_rx_raw(snr, rssi, raw)
 
     async def _persist_contact(self, contact: Any) -> None:
         self.bridge.mark_changed()

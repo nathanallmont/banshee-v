@@ -39,10 +39,13 @@ def free_port() -> int:
         return port
 
 
-def test_meshcore_js_reads_node_info_contacts_channels_messages_and_adverts(tmp_path: Path) -> None:
+def test_meshcore_js_reads_node_info_contacts_channels_messages_adverts_and_packet_logs(
+    tmp_path: Path,
+) -> None:
     role = companion_role(tmp_path)
     import_backup(role, backup())
     port = free_port()
+    visitor = PacketBuilder.create_self_advert(LocalIdentity(), "Visitor").write_to()
 
     async def body() -> dict[str, object]:
         radio = FakeRadio()
@@ -78,8 +81,7 @@ def test_meshcore_js_reads_node_info_contacts_channels_messages_and_adverts(tmp_
             assert client.stdout is not None
             first = await asyncio.wait_for(client.stdout.readline(), 30)
             assert first.strip() == b"ready", first
-            visitor = PacketBuilder.create_self_advert(LocalIdentity(), "Visitor").write_to()
-            radio.hear(visitor)
+            radio.hear(visitor, rssi=-83, snr=-8.25)
             line = await asyncio.wait_for(client.stdout.readline(), 30)
             code = await asyncio.wait_for(client.wait(), 10)
             assert client.stderr is not None
@@ -102,3 +104,5 @@ def test_meshcore_js_reads_node_info_contacts_channels_messages_and_adverts(tmp_
     assert seen["channels"] == ["Public"]
     assert seen["push"] in {"advert", "new advert"}
     assert "Visitor" in seen["contactsAfter"]  # type: ignore[operator]
+    # hc-radio's Live feed: the raw packet with its signal, as MeshCore's firmware sends it.
+    assert seen["rxLog"] == {"snr": -8.25, "rssi": -83, "bytes": len(visitor)}
