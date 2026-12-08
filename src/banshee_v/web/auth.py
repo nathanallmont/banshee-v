@@ -35,6 +35,10 @@ class AuthError(Exception):
     """A refused setup or sign-in; the message is safe to show."""
 
 
+class WrongCodeError(AuthError):
+    """The setup code did not match: counts towards the lockout."""
+
+
 def _hash(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
     return hashlib.scrypt(password.encode("utf-8"), salt=salt, n=n, r=r, p=p, dklen=32)
 
@@ -88,7 +92,7 @@ class AdminStore:
     def complete_setup(self, code: str, password: str) -> None:
         expected = self.setup_code()
         if expected is None or not hmac.compare_digest(code.encode(), expected.encode()):
-            raise AuthError("That setup code is not right.")
+            raise WrongCodeError("That setup code is not right.")
         if not _strong_enough(password):
             raise AuthError(
                 f"The password needs {MIN_PASSWORD} to {MAX_PASSWORD} printable characters."

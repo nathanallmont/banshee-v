@@ -1,0 +1,193 @@
+"""The admin screen's routes: thin handlers over auth and the console; checks live in middleware."""
+
+from __future__ import annotations
+
+import asyncio
+import hmac
+import logging
+import secrets
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+from aiohttp import web
+
+from banshee_v.web import pages
+from banshee_v.web.auth import (
+    AdminStore,
+    AuthError,
+    Lockout,
+    Sessions,
+    WrongCodeError,
+    home_network,
+)
+
+log = logging.getLogger(__name__)
+
+COOKIE = "bv_session"
+FORM_COOKIE = "bv_form"  # Double-submit token for the two forms used before signing in.
+STATIC = Path(__file__).with_name("static")
+PUBLIC = frozenset({"/setup", "/sign-in"})
+MAX_FORM_BYTES = 64 * 1024
+HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; "
+        "form-action 'self'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+}
+
+Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
+STORE = web.AppKey("store", AdminStore)
+SESSIONS = web.AppKey("sessions", Sessions)
+LOCKOUT = web.AppKey("lockout", Lockout)
+CSRF = web.RequestKey("csrf", str)
+
+
+@web.middleware
+async def home_only(request: web.Request, handler: Handler) -> web.StreamResponse:
+    """AC3: loopback and private addresses only; anything else is refused and logged."""
+    if not home_network(request.remote):
+        log.warning(
+            "admin screen refused %s %s from %s", request.method, request.path, request.remote
+        )
+        return web.Response(status=403, text="Home network only.")
+    return await handler(request)
+
+
+@web.middleware
+async def headers(request: web.Request, handler: Handler) -> web.StreamResponse:
+    response = await handler(request)
+    response.headers.update(HEADERS)
+    if not request.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@web.middleware
+async def signed_in(request: web.Request, handler: Handler) -> web.StreamResponse:
+    """AC2: all but setup, sign-in and assets need a live session; posts need its CSRF."""
+    if request.path in PUBLIC or request.path.startswith("/static/"):
+        return await handler(request)
+    store = request.app[STORE]
+    csrf = request.app[SESSIONS].get(request.cookies.get(COOKIE, ""))
+    if csrf is None:
+        if request.method != "GET":
+            return web.Response(status=401, text="Signed out.")
+        raise web.HTTPSeeOther("/sign-in" if store.is_set_up() else "/setup")
+    if request.method != "GET":
+        sent = request.headers.get("X-CSRF") or str((await request.post()).get("csrf", ""))
+        if not hmac.compare_digest(sent.encode(), csrf.encode()):
+            return web.Response(status=403, text="Stale page: reload and try again.")
+    request[CSRF] = csrf
+    return await handler(request)
+
+
+def _html(text: str, status: int = 200) -> web.Response:
+    return web.Response(text=text, status=status, content_type="text/html")
+
+
+def _form_page(
+    render: Callable[..., str], error: str | None = None, status: int = 200
+) -> web.Response:
+    token = secrets.token_urlsafe(32)
+    response = _html(render(token, error), status)
+    response.set_cookie(FORM_COOKIE, token, httponly=True, samesite="Strict", path="/")
+    return response
+
+
+async def _checked_form(request: web.Request) -> dict[str, str] | None:
+    form = await request.post()
+    cookie, sent = request.cookies.get(FORM_COOKIE, ""), str(form.get("csrf", ""))
+    if not cookie or not hmac.compare_digest(cookie.encode(), sent.encode()):
+        return None
+    return {key: str(value) for key, value in form.items()}
+
+
+async def setup_get(request: web.Request) -> web.StreamResponse:
+    if request.app[STORE].is_set_up():
+        raise web.HTTPSeeOther("/sign-in")
+    return _form_page(pages.setup_page)
+
+
+async def setup_post(request: web.Request) -> web.StreamResponse:
+    store, lockout = request.app[STORE], request.app[LOCKOUT]
+    if store.is_set_up():
+        raise web.HTTPSeeOther("/sign-in")
+    form = await _checked_form(request)
+    if form is None:
+        return _form_page(pages.setup_page, "That page had gone stale; try again.", 403)
+    if lockout.locked_for():
+        return _form_page(pages.setup_page, _locked(lockout), 429)
+    if form.get("password") != form.get("confirm"):
+        return _form_page(pages.setup_page, "The two passwords differ.", 400)
+    try:
+        await asyncio.to_thread(
+            store.complete_setup, form.get("code", ""), form.get("password", "")
+        )
+    except AuthError as error:
+        if isinstance(error, WrongCodeError):
+            lockout.failed()
+        return _form_page(pages.setup_page, str(error), 400)
+    log.info("admin password set from %s", request.remote)
+    raise web.HTTPSeeOther("/sign-in")
+
+
+def _locked(lockout: Lockout) -> str:
+    minutes = (lockout.locked_for() + 59) // 60
+    return f"Too many wrong tries. Sign-in is locked for {minutes} more minutes."
+
+
+async def sign_in_get(request: web.Request) -> web.StreamResponse:
+    if not request.app[STORE].is_set_up():
+        raise web.HTTPSeeOther("/setup")
+    return _form_page(pages.sign_in_page)
+
+
+async def sign_in_post(request: web.Request) -> web.StreamResponse:
+    store, lockout = request.app[STORE], request.app[LOCKOUT]
+    if not store.is_set_up():
+        raise web.HTTPSeeOther("/setup")
+    form = await _checked_form(request)
+    if form is None:
+        return _form_page(pages.sign_in_page, "That page had gone stale; try again.", 403)
+    if lockout.locked_for():
+        return _form_page(pages.sign_in_page, _locked(lockout), 429)
+    if not await asyncio.to_thread(store.check_password, form.get("password", "")):
+        lockout.failed()
+        log.warning("admin sign-in failed from %s", request.remote)
+        return _form_page(pages.sign_in_page, "That password is not right.", 401)
+    lockout.succeeded()
+    token, _ = request.app[SESSIONS].create()
+    log.info("admin signed in from %s", request.remote)
+    response = web.HTTPSeeOther("/")
+    response.set_cookie(COOKIE, token, httponly=True, samesite="Strict", path="/")
+    response.del_cookie(FORM_COOKIE, path="/")
+    raise response
+
+
+async def sign_out(request: web.Request) -> web.StreamResponse:
+    request.app[SESSIONS].end(request.cookies.get(COOKIE, ""))
+    response = web.HTTPSeeOther("/sign-in")
+    response.del_cookie(COOKIE, path="/")
+    raise response
+
+
+async def console(request: web.Request) -> web.StreamResponse:
+    return _html(pages.layout("Console", pages.top_bar(request[CSRF]), wide=True))
+
+
+def build_app(store: AdminStore, sessions: Sessions, lockout: Lockout) -> web.Application:
+    app = web.Application(
+        middlewares=[home_only, headers, signed_in], client_max_size=MAX_FORM_BYTES
+    )
+    app[STORE], app[SESSIONS], app[LOCKOUT] = store, sessions, lockout
+    app.router.add_get("/setup", setup_get)
+    app.router.add_post("/setup", setup_post)
+    app.router.add_get("/sign-in", sign_in_get)
+    app.router.add_post("/sign-in", sign_in_post)
+    app.router.add_post("/sign-out", sign_out)
+    app.router.add_get("/", console)
+    app.router.add_static("/static/", STATIC, follow_symlinks=False, append_version=False)
+    return app

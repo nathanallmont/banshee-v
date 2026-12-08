@@ -1,0 +1,69 @@
+/* banshee-v admin screen, in harbour-ink's house style. Fonts are bundled (SIL OFL, see fonts/). */
+@font-face { font-family: "Bebas Neue"; src: url(fonts/bebas-neue.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Manrope"; src: url(fonts/manrope.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url(fonts/jetbrains-mono.woff2) format("woff2"); font-weight: 100 800; font-display: swap; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font: 400 15px/1.5 "Manrope", system-ui, sans-serif; min-height: 100vh; }
+main { margin: 0 auto; padding: 32px 20px 48px; }
+main.narrow { max-width: 440px; padding-top: 12vh; }
+main.wide { max-width: 1180px; }
+code, .num { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0.9em; }
+code { color: var(--hi-accent-bright); overflow-wrap: anywhere; }
+
+/* Brand: the V-and-arcs mark beside the wordmark. */
+.brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+.mark { width: 34px; height: 34px; }
+.mark-v { stroke: var(--hi-accent); stroke-width: 1.6; }
+.mark-a1 { stroke: var(--hi-accent-bright); stroke-width: 1.4; }
+.mark-a2 { stroke: var(--hi-accent-soft); stroke-width: 1.4; }
+.mark-a3 { stroke: var(--hi-accent); stroke-width: 1.4; }
+.mark-dot { fill: var(--hi-accent-bright); }
+.sending .mark-dot { fill: var(--hi-ember); }
+.word { font: 400 30px/1 "Bebas Neue", sans-serif; letter-spacing: 0.08em; color: var(--hi-text); }
+.word b { font-weight: 400; color: var(--hi-accent-bright); }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+.top .brand { margin: 0; }
+
+/* Block: harbour-ink's panel with a corner bracket, a calm caption and a hairline rule. */
+.block { background: var(--hi-panel); border: 1px solid var(--hi-border); border-radius: 8px;
+  box-shadow: inset 0 1px 0 #ffffff0a; overflow: hidden; }
+.block header { display: flex; align-items: center; gap: 10px; padding: 13px 16px 11px; }
+.block h2 { margin: 0; font: 400 14px/1 "Bebas Neue", sans-serif; letter-spacing: 0.12em;
+  color: var(--hi-text-secondary); }
+.block .rule { flex: 1; height: 1px; background: var(--hi-rule); }
+.block .tag { font: 400 10px/1 "Bebas Neue", sans-serif; letter-spacing: 0.1em; color: var(--hi-text-dim); }
+.block .bracket { width: 7px; height: 7px; border-left: 1px solid var(--hi-ember); border-top: 1px solid var(--hi-ember); }
+.block .body { padding: 8px 24px 24px; }
+.block.raised { background: var(--hi-panel-raised); border-color: var(--hi-border-active); box-shadow: inset 0 1px 0 #ffffff0f; }
+.block.raised header { background: #2e94880f; }
+.block.raised h2 { font-size: 16px; letter-spacing: 0.14em; color: var(--hi-accent-bright); }
+.block.raised .rule { background: #2e948826; }
+.block .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--hi-accent); box-shadow: 0 0 8px #2e94888a; }
+
+/* Forms. */
+form { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.top form { flex-direction: row; }
+label { font: 500 11px/1.2 "JetBrains Mono", monospace; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--hi-text-secondary); margin-top: 10px; }
+input, select { font: 400 15px "Manrope", sans-serif; color: var(--hi-text); background: var(--hi-bg);
+  border: 1px solid var(--hi-border); border-radius: 6px; padding: 10px 12px; min-height: 44px; }
+input:focus, select:focus, button:focus-visible { outline: 2px solid var(--hi-accent-bright); outline-offset: 1px; }
+button { font: 400 16px/1 "Bebas Neue", sans-serif; letter-spacing: 0.12em; color: var(--hi-on-accent);
+  background: var(--hi-accent-deep); border: 1px solid var(--hi-accent); border-radius: 6px;
+  padding: 12px 18px; min-height: 44px; cursor: pointer; margin-top: 16px; }
+button:hover { background: var(--hi-accent); }
+button.quiet { background: transparent; border-color: var(--hi-border); color: var(--hi-text-secondary); margin: 0; }
+button.quiet:hover { border-color: var(--hi-border-active); color: var(--hi-text); }
+button.warn { background: transparent; border-color: #e08a5c80; color: var(--hi-ember); }
+.error { margin: 8px 0 0; padding: 10px 12px; border: 1px solid #d9584b66; border-radius: 6px;
+  background: var(--hi-panel-critical); color: var(--hi-critical-text); }
+p { margin: 8px 0; color: var(--hi-text-secondary); }
+
+@media (max-width: 520px) {
+  main { padding: 20px 14px 32px; }
+  main.narrow { padding-top: 8vh; }
+  .block .body { padding: 6px 16px 18px; }
+  .word { font-size: 26px; }
+}
