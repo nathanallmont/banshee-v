@@ -5,10 +5,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-import os
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from banshee_v.files import write_atomic
 from banshee_v.switch import VirtualRadio
 from banshee_v.virtual_modem import ModemConfig, VirtualModem
 
@@ -23,12 +23,7 @@ def render_config(template: Path, out: Path, values: dict[str, str]) -> None:
         text = text.replace("{{" + name + "}}", value)
     if "{{" in text:
         raise ValueError(f"{template} has a placeholder banshee-v does not fill")
-    out.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    temporary = out.with_name(f".{out.name}.tmp")
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        handle.write(text)
-    os.replace(temporary, out)
+    write_atomic(out, text)
 
 
 class GuestRole:

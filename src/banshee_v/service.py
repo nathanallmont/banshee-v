@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from banshee_v.budget import AirtimeBudget
+from banshee_v.files import write_atomic
 from banshee_v.guest import GuestRole, render_config
 from banshee_v.keys import (
     RESERVED_FIRST_BYTES,
@@ -49,10 +50,8 @@ def sd_notify(message: str) -> None:
 
 def write_health(path: Path, report: dict[str, Any]) -> None:
     """Replace the health file in one step, so a reader never sees half of it."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.tmp")
-    temporary.write_text(json.dumps(report, indent=1, sort_keys=True), encoding="utf-8")
-    os.replace(temporary, path)
+    # Rewritten often: no fsync, to spare the SD card; a lost update is replaced moments later.
+    write_atomic(path, json.dumps(report, indent=1, sort_keys=True), mode=0o644, fsync=False)
 
 
 def build_radio(settings: Settings) -> PhysicalRadio:

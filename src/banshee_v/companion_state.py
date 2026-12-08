@@ -9,13 +9,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-import os
 from pathlib import Path
 from typing import Any
 
 from openhop_core.companion.companion_radio import CompanionRadio
 from openhop_core.companion.frame_server.server import CompanionFrameServer
 from openhop_core.companion.models import Channel
+
+from banshee_v.files import write_atomic
 
 VERSION = 1
 # Writes wait this long after a change, so a busy mesh costs the SD card one write a minute at most.
@@ -55,17 +56,9 @@ def read_state(path: Path) -> dict[str, Any] | None:
 
 def write_state(path: Path, state: dict[str, Any], *, exclusive: bool = False) -> None:
     """Replace the file in one step, owner-only; with exclusive, never replace one that exists."""
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if exclusive and path.exists():
         raise FileExistsError(f"companion state {path} already exists")
-    temporary = path.with_name(f".{path.name}.tmp")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
-    fd = os.open(temporary, flags, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        json.dump({"version": VERSION, **state}, handle, indent=1)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(temporary, path)
+    write_atomic(path, json.dumps({"version": VERSION, **state}, indent=1))
 
 
 class PersistentCompanion(CompanionRadio):  # type: ignore[misc]
