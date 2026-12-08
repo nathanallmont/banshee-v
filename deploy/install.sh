@@ -4,7 +4,7 @@ set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 id banshee-v >/dev/null 2>&1 || useradd --system --home /var/lib/banshee-v --shell /usr/sbin/nologin banshee-v
 install -d -m 0755 /opt/banshee-v
-install -d -m 0700 -o banshee-v -g banshee-v /etc/banshee-v
+install -d -m 0700 -o banshee-v -g banshee-v /etc/banshee-v /etc/banshee-v/keys /var/lib/banshee-v
 python3 -m venv /opt/banshee-v/venv
 /opt/banshee-v/venv/bin/pip install --require-hashes --no-deps -r "$repo/requirements.lock"
 /opt/banshee-v/venv/bin/pip install --no-deps "$repo"
@@ -14,3 +14,27 @@ if [ ! -f /etc/banshee-v/banshee-v.toml ]; then
   echo "Edit /etc/banshee-v/banshee-v.toml (frequency, transmit power, modem, roles), then: systemctl enable --now banshee-v"
 fi
 systemctl daemon-reload
+
+# A USB modem belongs to banshee-v only (matched by serial number), and ModemManager keeps off it.
+# Named to sort before 99-high-charity.rules, so hc-radio's own rule wins whenever it exists (rollback).
+device=$(python3 -c 'import sys, tomllib
+m = tomllib.load(open(sys.argv[1], "rb"))["modem"]
+print(m.get("device", "") if m["kind"] == "usb" else "")' /etc/banshee-v/banshee-v.toml)
+if [ -n "$device" ] && [ -e "$device" ]; then
+  dev=$(readlink -f "$device")
+  prop() { udevadm info -q property -n "$dev" | sed -n "s/^$1=//p"; }
+  vendor=$(prop ID_VENDOR_ID); model=$(prop ID_MODEL_ID); serial=$(prop ID_SERIAL_SHORT)
+  if [ -z "$vendor" ] || [ -z "$model" ] || [ -z "$serial" ]; then
+    echo "cannot identify the modem at $device" >&2
+    exit 1
+  fi
+  cat > /etc/udev/rules.d/99-banshee-v.rules <<RULE
+# Written by banshee-v's deploy/install.sh: the modem belongs to banshee-v only; ModemManager must not probe it.
+SUBSYSTEM=="tty", ENV{ID_VENDOR_ID}=="$vendor", ENV{ID_MODEL_ID}=="$model", ENV{ID_SERIAL_SHORT}=="$serial", GROUP="banshee-v", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"
+RULE
+  udevadm control --reload
+  udevadm trigger --action=change "$dev"
+  udevadm settle
+  group=$(stat -c %G "$dev")
+  [ "$group" = "banshee-v" ] || echo "the modem's group is $group: another rule (High Charity's in serial mode?) still owns it" >&2
+fi

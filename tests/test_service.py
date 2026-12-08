@@ -150,3 +150,96 @@ def test_sd_notify_sends_to_systemd(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         monkeypatch.setenv("NOTIFY_SOCKET", path)
         sd_notify("WATCHDOG=1")
         assert server.recv(64) == b"WATCHDOG=1"
+
+
+class AmplifierRadio(ServiceRadio):
+    """A modem with openHop's V4.3 receive-amplifier control."""
+
+    def __init__(self, *, control: bool = True, sticks: bool = True) -> None:
+        super().__init__()
+        self.control = control
+        self.sticks = sticks
+        self.rx_gain = False
+        self.set_while_listening: list[bool] = []
+
+    def get_rf_caps(self) -> int:
+        return 0xB if self.control else 0
+
+    def supports_fem_rx_gain(self) -> bool:
+        return self.control
+
+    def set_fem_rx_gain(self, enabled: bool) -> bool:
+        self.set_while_listening.append(self.rx_callback is not None)
+        if self.sticks:
+            self.rx_gain = enabled
+        return True
+
+    def get_fem_state(self) -> dict[str, bool | None]:
+        return {"rx_gain": self.rx_gain, "tx_gain": None}
+
+
+def amplifier_settings(tmp_path: Path, line: str) -> Settings:
+    text = GOOD.replace("tx_power_dbm = 10\n", f"tx_power_dbm = 10\n{line}")
+    text = text.replace('bind = "192.0.2.1"\n', "")
+    path = tmp_path / "s.toml"
+    path.write_text(text, encoding="utf-8")
+    return load_settings(path)
+
+
+def start_and_stop(settings: Settings, radio: ServiceRadio) -> None:
+    async def body() -> None:
+        stop = asyncio.Event()
+        notes: list[str] = []
+        task = asyncio.create_task(
+            run_service(settings, radio_factory=lambda _: radio, stop=stop, notify=notes.append)
+        )
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            if "READY=1" in notes or task.done():
+                break
+        stop.set()
+        await task
+
+    asyncio.run(body())
+
+
+def test_item_74_the_receive_amplifier_is_set_at_every_start_once_the_modem_listens(
+    tmp_path: Path,
+) -> None:
+    radio = AmplifierRadio()
+    start_and_stop(amplifier_settings(tmp_path, "receive_amplifier = true\n"), radio)
+    assert radio.rx_gain is True
+    assert radio.set_while_listening == [True]
+
+
+def test_item_74_without_the_setting_the_amplifier_is_left_alone(tmp_path: Path) -> None:
+    radio = AmplifierRadio()
+    start_and_stop(settings_for(tmp_path), radio)
+    assert radio.set_while_listening == []
+
+
+def test_item_74_a_modem_without_amplifier_control_stops_the_start(tmp_path: Path) -> None:
+    radio = AmplifierRadio(control=False)
+    with pytest.raises(RuntimeError, match="receive amplifier"):
+        start_and_stop(amplifier_settings(tmp_path, "receive_amplifier = true\n"), radio)
+    assert radio.cleaned
+
+
+def test_item_74_an_amplifier_that_does_not_take_the_setting_stops_the_start(
+    tmp_path: Path,
+) -> None:
+    radio = AmplifierRadio(sticks=False)
+    with pytest.raises(RuntimeError, match="receive amplifier"):
+        start_and_stop(amplifier_settings(tmp_path, "receive_amplifier = true\n"), radio)
+
+
+def test_item_74_the_amplifier_setting_must_be_true_or_false(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="receive_amplifier"):
+        amplifier_settings(tmp_path, 'receive_amplifier = "on"\n')
+
+
+def test_item_74_openhops_usb_modem_has_the_amplifier_calls_banshee_v_uses() -> None:
+    from openhop_core.hardware.usb_radio import USBLoRaRadio
+
+    for name in ("get_rf_caps", "supports_fem_rx_gain", "set_fem_rx_gain", "get_fem_state"):
+        assert callable(getattr(USBLoRaRadio, name, None)), name

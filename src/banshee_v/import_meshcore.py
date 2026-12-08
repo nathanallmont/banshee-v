@@ -158,9 +158,10 @@ def main(argv: list[str] | None = None) -> int:
         role = next((r for r in settings.roles if r.name == args.role), None)
         if role is None:
             raise ValueError(f"no role named {args.role}")
-        backup = json.loads(sys.stdin.read())
+        # The backup is UTF-8 JSON whatever the locale says (the Pi's en_GB is Latin-1).
+        backup = json.loads(sys.stdin.buffer.read().decode("utf-8"))
         summary = import_backup(role, backup)
-    except (OSError, ValueError) as err:
+    except (OSError, ValueError) as err:  # UnicodeDecodeError is a ValueError
         print(f"import failed: {err}", file=sys.stderr)
         return 1
     print(f"import done: {json.dumps(summary)}")
