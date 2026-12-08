@@ -10,6 +10,9 @@ frequency_hz = 869618000
 # The modem's own power setting. Check what your board really radiates (some add an
 # amplifier) and stay within your legal limit.
 tx_power_dbm = 10
+# Heltec V4.3 only: its front-end receive amplifier. MeshCore's firmware reads like "true" on Banshee;
+# leave it out to keep the modem's own setting. A modem without this control stops the start.
+# receive_amplifier = true
 
 [modem]
 # "usb" with device, or "tcp" with host, port and token_file.

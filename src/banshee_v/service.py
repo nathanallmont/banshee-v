@@ -188,6 +188,8 @@ async def run_service(
     manager = RoleManager(switch, roles, stale_after_s=settings.stale_after_s)
     try:
         await switch.start()
+        if settings.receive_amplifier is not None:
+            await set_receive_amplifier(radio, settings.receive_amplifier)
         await manager.start_all()
         notify("READY=1")
         log.info("started with roles %s", ", ".join(roles))
@@ -217,6 +219,20 @@ async def run_service(
         if cleanup is not None:
             await asyncio.to_thread(cleanup)
         log.info("stopped")
+
+
+async def set_receive_amplifier(radio: Any, enabled: bool) -> None:
+    """Set the front-end receive amplifier and read it back; fail the start if it does not take."""
+    # openHop only accepts RF control once the modem is listening (it needs the event loop).
+    await asyncio.to_thread(getattr(radio, "get_rf_caps", lambda: 0))
+    supported = getattr(radio, "supports_fem_rx_gain", None)
+    if supported is None or not supported():
+        raise RuntimeError("this modem has no receive amplifier control")
+    await asyncio.to_thread(radio.set_fem_rx_gain, enabled)
+    state = await asyncio.to_thread(radio.get_fem_state)
+    if not state or state.get("rx_gain") is not enabled:
+        raise RuntimeError(f"the receive amplifier did not turn {'on' if enabled else 'off'}")
+    log.info("receive amplifier %s", "on" if enabled else "off")
 
 
 async def _modem_ok(radio: Any) -> bool:

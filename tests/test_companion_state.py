@@ -78,6 +78,11 @@ def backup() -> dict[str, Any]:
     }
 
 
+def stdin_bytes(raw: bytes) -> io.TextIOWrapper:
+    """Standard input as the command sees it: bytes under a text wrapper."""
+    return io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8")
+
+
 def state_path(tmp_path: Path) -> Path:
     return tmp_path / "state" / "companion.json"
 
@@ -174,12 +179,27 @@ def test_the_import_command_reads_the_backup_from_standard_input(
 
     settings = tmp_path / "banshee-v.toml"
     settings.write_text(GOOD, encoding="utf-8")
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(backup())))
+    monkeypatch.setattr(sys, "stdin", stdin_bytes(json.dumps(backup()).encode("utf-8")))
     assert main(["--settings", str(settings), "--role", "companion"]) == 0
     assert "import done" in capsys.readouterr().out
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(backup())))
+    monkeypatch.setattr(sys, "stdin", stdin_bytes(json.dumps(backup()).encode("utf-8")))
     assert main(["--settings", str(settings), "--role", "companion"]) == 1
     assert "already exists" in capsys.readouterr().err
+
+
+def test_item_75_the_import_command_reads_utf8_whatever_the_locale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from test_settings_keys import GOOD
+
+    settings = tmp_path / "banshee-v.toml"
+    settings.write_text(GOOD, encoding="utf-8")
+    data = {**backup(), "name": "Banshee⚡"}
+    raw = io.BytesIO(json.dumps(data, ensure_ascii=False).encode("utf-8"))
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(raw, encoding="latin-1"))
+    assert main(["--settings", str(settings), "--role", "companion"]) == 0
+    state = json.loads(state_path(tmp_path).read_text(encoding="utf-8"))
+    assert state["prefs"]["node_name"] == "Banshee⚡"
 
 
 def test_a_companion_starts_from_its_state_and_keeps_changes_across_a_restart(

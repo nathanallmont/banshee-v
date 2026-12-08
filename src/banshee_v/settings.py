@@ -61,6 +61,8 @@ class Settings:
     modem: ModemSettings
     health_file: Path
     health_interval_s: float
+    # The Heltec V4.3's front-end receive amplifier; None leaves the modem as it is (item 74).
+    receive_amplifier: bool | None = None
 
     @property
     def shares(self) -> dict[str, float]:
@@ -102,7 +104,11 @@ def load_settings(path: Path) -> Settings:
             "frequency_hz",
             "tx_power_dbm",
         },
+        {"receive_amplifier"},
     )
+    receive_amplifier = radio.get("receive_amplifier")
+    if receive_amplifier is not None and not isinstance(receive_amplifier, bool):
+        raise ValueError("radio.receive_amplifier must be true or false")
     _table(airtime, "airtime", {"total_fraction", "window_s"})
     _table(health, "health", {"stale_after_s"})
     lora = LoraSettings(
@@ -138,6 +144,7 @@ def load_settings(path: Path) -> Settings:
         modem=_modem(data["modem"], path.parent),
         health_file=_path(_get(service, "health_file", str, "service"), path.parent),
         health_interval_s=health_interval_s,
+        receive_amplifier=receive_amplifier,
     )
     # The budget's own checks cover fractions, the window and shares over the total.
     try:
