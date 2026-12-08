@@ -15,12 +15,15 @@ const self = await within(conn.getSelfInfo(), 5_000, "self info");
 const before = await within(conn.getContacts(), 5_000, "contacts");
 const channels = await within(conn.getChannels(), 10_000, "channels");
 const waiting = await within(conn.syncNextMessage(), 5_000, "message sync");
+// What hc-radio records for the Live feed: every packet heard, with its signal (LogRxData, 0x88).
+const rxLog = new Promise((resolve) => conn.on(0x88, (rx) => resolve({ snr: rx.lastSnr, rssi: rx.lastRssi, bytes: rx.raw.length })));
 const advert = new Promise((resolve) => {
   conn.on(0x80, () => resolve("advert"));
   conn.on(0x8a, () => resolve("new advert"));
 });
 process.stdout.write("ready\n");
 const push = await within(advert, 10_000, "advert push");
+const heard = await within(rxLog, 10_000, "packet log push");
 const after = await within(conn.getContacts(), 5_000, "contacts after advert");
 process.stdout.write(
   JSON.stringify({
@@ -33,6 +36,7 @@ process.stdout.write(
     channels: channels.filter((c) => c.name).map((c) => c.name),
     messageWaiting: waiting ?? null,
     push,
+    rxLog: heard,
     contactsAfter: after.map((c) => c.advName),
   }) + "\n",
 );
