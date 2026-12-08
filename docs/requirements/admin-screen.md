@@ -1,6 +1,6 @@
 # Requirement: the admin screen (slice 4, wizard and console)
 
-Status: draft for the owner's agreement, 2026-12-08.
+Status: agreed with the owner 2026-12-08 (AC1 to AC14). The screen uses Amber Clad's theme (harbour-ink) with banshee-v's own branding.
 
 ## Purpose
 
