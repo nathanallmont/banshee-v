@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from banshee_v.regions import REGIONS
+from banshee_v.presets import CUSTOM, PRESETS
 from banshee_v.settings import Settings
 
 Raw = dict[str, Any]
@@ -131,24 +132,46 @@ def _config_file(model: Path | None, name: str) -> Path:
     return model.parent / f"{name}{model.suffix}"
 
 
+@dataclass(frozen=True)
+class Custom:
+    """Hand-set LoRa settings, as the MeshCore app allows."""
+
+    frequency_hz: int
+    bandwidth_hz: float
+    spreading_factor: int
+    coding_rate: int
+
+
 def edit_radio(
     *,
-    region: str,
     preset: str,
+    custom: Custom | None,
     tx_power_dbm: int,
     receive_amplifier: bool | None,
 ) -> Edit:
-    """AC5: region and preset set the frequency and LoRa settings together; power is checked."""
-    if region not in REGIONS or preset not in REGIONS[region].presets:
-        raise ValueError("radio.region: pick a region and one of its presets")
-    chosen = REGIONS[region].presets[preset]
+    """AC5: a preset (or custom settings) sets the frequency and LoRa settings together."""
+    if preset == CUSTOM:
+        if custom is None:
+            raise ValueError(
+                "radio: custom needs frequency, bandwidth, spreading factor and coding rate"
+            )
+        chosen = custom
+    elif preset in PRESETS:
+        known = PRESETS[preset]
+        chosen = Custom(
+            known.frequency_hz, known.bandwidth_hz, known.spreading_factor, known.coding_rate
+        )
+    else:
+        raise ValueError("radio.preset: pick one of the presets or custom")
 
     def edit(raw: Raw) -> None:
         radio = raw["radio"]
+        radio.pop("region", None)
+        bandwidth = chosen.bandwidth_hz
         radio.update(
-            region=region,
+            preset=preset,
             frequency_hz=chosen.frequency_hz,
-            bandwidth_hz=chosen.bandwidth_hz,
+            bandwidth_hz=int(bandwidth) if bandwidth.is_integer() else bandwidth,
             spreading_factor=chosen.spreading_factor,
             coding_rate=chosen.coding_rate,
             tx_power_dbm=tx_power_dbm,

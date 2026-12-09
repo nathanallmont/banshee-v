@@ -5,7 +5,15 @@ from __future__ import annotations
 from typing import Any
 
 from banshee_v.advert import NAME_MAX_BYTES
-from banshee_v.regions import REGIONS
+from banshee_v.airtime import BANDWIDTHS_HZ
+from banshee_v.presets import (
+    CODING_RATES,
+    CUSTOM,
+    MAX_TX_POWER_DBM,
+    PRESETS,
+    SPREADING_FACTORS,
+    matching,
+)
 from banshee_v.web.forms import choice, field, form, hidden
 from banshee_v.web.identity_pages import identity_forms
 
@@ -115,12 +123,60 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
     return f'<div class="edit">{"".join(parts)}</div>'
 
 
+def _chosen_preset(snapshot: dict[str, Any]) -> str:
+    """The preset saved, else the one the settings match, else custom."""
+    if snapshot["preset"]:
+        return str(snapshot["preset"])
+    found = matching(
+        snapshot["frequency_hz"],
+        snapshot["bandwidth_hz"],
+        snapshot["spreading_factor"],
+        snapshot["coding_rate"],
+    )
+    return found.key if found else CUSTOM
+
+
+def _khz(bandwidth_hz: float) -> str:
+    return f"{bandwidth_hz / 1000:g}"
+
+
+def custom_fields(snapshot: dict[str, Any]) -> str:
+    """Hand-set LoRa settings, shown only when Custom is the preset."""
+    bandwidths = [(_khz(bw), f"{_khz(bw)} kHz") for bw in sorted(BANDWIDTHS_HZ)]
+    return (
+        '<div class="custom-radio" data-custom>'
+        + field(
+            "frequency_mhz",
+            "Frequency (MHz)",
+            f"{snapshot['frequency_hz'] / 1e6:.3f}",
+            "number",
+            scope="radio",
+            min="863",
+            max="928",
+            step="0.001",
+        )
+        + choice("bandwidth_khz", "Bandwidth", bandwidths, _khz(snapshot["bandwidth_hz"]), "radio")
+        + choice(
+            "spreading_factor",
+            "Spreading factor",
+            [(str(n), str(n)) for n in SPREADING_FACTORS],
+            str(snapshot["spreading_factor"]),
+            "radio",
+        )
+        + choice(
+            "coding_rate",
+            "Coding rate",
+            [(str(n), str(n)) for n in CODING_RATES],
+            str(snapshot["coding_rate"]),
+            "radio",
+        )
+        + "</div>"
+    )
+
+
 def radio_editor(snapshot: dict[str, Any], csrf: str, version: str | None) -> str:
-    """Region preset, power (capped by region), receive amplifier, restart."""
-    region_name = snapshot["region"] or next(iter(REGIONS))
-    region = REGIONS[region_name]
-    regions = [(key, r.label) for key, r in REGIONS.items()]
-    presets = [(key, p.label) for key, p in region.presets.items()]
+    """MeshCore's presets or custom settings, power (capped), receive amplifier, restart."""
+    presets = [(key, p.label) for key, p in PRESETS.items()] + [(CUSTOM, "Custom settings")]
     amp = {True: "on", False: "off", None: "unset"}[snapshot["receive_amplifier"]]
     restart = form(
         "/radio/restart",
@@ -133,16 +189,15 @@ def radio_editor(snapshot: dict[str, Any], csrf: str, version: str | None) -> st
         return f'<div class="edit">{restart}</div>'
     inner = (
         hidden(csrf, version)
-        + choice("region", "Region", regions, region_name, "radio")
-        + choice("preset", "Preset", presets, next(iter(region.presets)), "radio")
+        + choice("preset", "Preset", presets, _chosen_preset(snapshot), "radio")
         + field(
             "tx_power_dbm",
-            f"Power (at most {region.max_tx_power_dbm})",
-            min(snapshot["tx_power_dbm"], region.max_tx_power_dbm),
+            f"Power (at most {MAX_TX_POWER_DBM})",
+            min(snapshot["tx_power_dbm"], MAX_TX_POWER_DBM),
             "number",
             scope="radio",
             min="-9",
-            max=region.max_tx_power_dbm,
+            max=MAX_TX_POWER_DBM,
             step="1",
             required="",
         )
@@ -153,6 +208,7 @@ def radio_editor(snapshot: dict[str, Any], csrf: str, version: str | None) -> st
             amp,
             "radio",
         )
+        + custom_fields(snapshot)
     )
     save = form(
         "/radio",

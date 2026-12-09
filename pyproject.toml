@@ -19,7 +19,7 @@ banshee-v-import-meshcore = "banshee_v.import_meshcore:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-banshee_v = ["py.typed", "web/static/*", "web/static/fonts/*"]
+banshee_v = ["py.typed", "presets.json", "web/static/*", "web/static/fonts/*"]
 
 [tool.ruff]
 line-length = 100

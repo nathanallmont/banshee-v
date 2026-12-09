@@ -18,7 +18,7 @@ from test_control import started
 from test_settings_keys import GOOD, write
 from test_web_console import PASSWORD
 
-REGION = 'tx_power_dbm = 10\nregion = "eu-uk-868"'
+LEGACY = 'tx_power_dbm = 10\nregion = "eu-uk-868"'
 
 
 def run(tmp_path: Path, body: Any) -> None:
@@ -89,22 +89,68 @@ def test_add_and_remove_a_role(tmp_path: Path) -> None:
     run(tmp_path, body)
 
 
-def test_radio_power_is_capped_by_region_and_saving_restarts(tmp_path: Path) -> None:
+def test_radio_preset_power_cap_and_saving_restarts(tmp_path: Path) -> None:
     async def body(client: Any, form: dict[str, str], control: Any) -> None:
-        radio = {"region": "eu-uk-868", "preset": "narrow", "receive_amplifier": "off"}
+        radio = {"preset": "usa", "receive_amplifier": "off"}
         status, reply = await post(client, "/radio", {**form, **radio, "tx_power_dbm": "11"})
         assert status == 400 and "at most 10" in reply["message"]
         assert not control.restart.is_set()
         status, reply = await post(client, "/radio", {**form, **radio, "tx_power_dbm": "8"})
         assert status == 200 and control.restart.is_set()
         saved = load_settings(control.file.path)
-        assert (saved.tx_power_dbm, saved.region, saved.receive_amplifier) == (
-            8,
-            "eu-uk-868",
-            False,
-        )
+        assert (saved.preset, saved.frequency_hz, saved.tx_power_dbm) == ("usa", 910_525_000, 8)
+        assert (saved.lora.bandwidth_hz, saved.lora.spreading_factor) == (62_500, 7)
+        assert (saved.lora.coding_rate, saved.receive_amplifier) == (5, False)
         status, _ = await post(client, "/radio/restart", {"csrf": form["csrf"]})
         assert status == 200
+
+    run(tmp_path, body)
+
+
+def test_radio_custom_settings_are_checked_and_saved(tmp_path: Path) -> None:
+    async def body(client: Any, form: dict[str, str], control: Any) -> None:
+        custom = {
+            "preset": "custom",
+            "frequency_mhz": "915.125",
+            "bandwidth_khz": "125",
+            "spreading_factor": "9",
+            "coding_rate": "6",
+            "tx_power_dbm": "10",
+            "receive_amplifier": "unset",
+        }
+        before = control.file.path.read_text("utf-8")
+        refused = [
+            ({"frequency_mhz": "927.99"}, "863 to 928"),
+            ({"frequency_mhz": "nan"}, "frequency must be a number"),
+            ({"frequency_mhz": ""}, "frequency must be a number"),
+            ({"bandwidth_khz": "100"}, "bandwidth"),
+            ({"spreading_factor": "13"}, "spreading factor"),
+            ({"coding_rate": "4"}, "coding rate"),
+        ]
+        for change, message in refused:
+            status, reply = await post(client, "/radio", {**form, **custom, **change})
+            assert status == 400 and message in reply["message"], (change, reply)
+        assert control.file.path.read_text("utf-8") == before
+        status, reply = await post(client, "/radio", {**form, **custom})
+        assert status == 200, reply
+        saved = load_settings(control.file.path)
+        assert (saved.preset, saved.frequency_hz, saved.lora.bandwidth_hz) == (
+            "custom",
+            915_125_000,
+            125_000,
+        )
+        assert (saved.lora.spreading_factor, saved.lora.coding_rate) == (9, 6)
+
+    run(tmp_path, body)
+
+
+def test_radio_panel_lists_meshcore_presets_and_shows_the_one_in_use(tmp_path: Path) -> None:
+    async def body(client: Any, form: dict[str, str], control: Any) -> None:
+        home = await (await client.get("/")).text()
+        assert '<option value="eu-uk-narrow" selected>EU/UK (Narrow) · 869.618 MHz' in home
+        assert '<option value="usa">USA · 910.525 MHz' in home
+        assert '<option value="custom">Custom settings' in home
+        assert "433." not in home  # The Heltec V4 cannot use 433 MHz.
 
     run(tmp_path, body)
 
@@ -143,15 +189,18 @@ def test_change_password_and_sign_out_everywhere(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        (lambda text: text.replace(REGION, REGION.replace("= 10", "= 12")), "at most 10"),
+        (lambda text: text.replace(LEGACY, LEGACY.replace("= 10", "= 12")), "at most 10"),
         (lambda text: text.replace("869618000", "868000000"), "radio.frequency_hz"),
         (lambda text: text.replace("eu-uk-868", "mars"), "radio.region must be one of"),
+        (lambda text: text.replace('region = "eu-uk-868"', 'preset = "usa"'), "USA preset"),
+        (lambda text: text.replace('region = "eu-uk-868"', 'preset = "mars"'), "radio.preset"),
+        (lambda text: text.replace("eu-uk-868", 'eu-uk-868"\npreset = "usa'), "not both"),
     ],
 )
-def test_a_region_in_the_file_is_checked_at_start(
+def test_a_preset_in_the_file_is_checked_at_start(
     tmp_path: Path, change: Any, message: str
 ) -> None:
-    text = GOOD.replace("tx_power_dbm = 10", REGION)
-    assert load_settings(write(tmp_path, text)).region == "eu-uk-868"
+    text = GOOD.replace("tx_power_dbm = 10", LEGACY)
+    assert load_settings(write(tmp_path, text)).preset == "eu-uk-narrow"
     with pytest.raises(ValueError, match=re.escape(message)):
         load_settings(write(tmp_path, change(text)))

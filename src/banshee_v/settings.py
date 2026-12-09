@@ -13,7 +13,7 @@ from banshee_v.advert import check_node_name
 from banshee_v.airtime import LoraSettings
 from banshee_v.budget import AirtimeBudget
 from banshee_v.network import home_network
-from banshee_v.regions import REGIONS, preset_of
+from banshee_v.presets import CUSTOM, LEGACY_REGIONS, MAX_TX_POWER_DBM, PRESETS, check_custom
 
 ROLE_KINDS = frozenset({"companion", "guest"})
 SEND_RULES = frozenset({"room_server"})
@@ -81,8 +81,8 @@ class Settings:
     # The Heltec V4.3's front-end receive amplifier; None leaves the modem as it is (item 74).
     receive_amplifier: bool | None = None
     admin: AdminSettings | None = None
-    # AC5: when set, only the region's presets and power; None leaves the file's own values.
-    region: str | None = None
+    # AC5: the preset chosen on the admin screen (or "custom"); None leaves the file's own values.
+    preset: str | None = None
 
     @property
     def shares(self) -> dict[str, float]:
@@ -129,7 +129,7 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
             "frequency_hz",
             "tx_power_dbm",
         },
-        {"receive_amplifier", "region"},
+        {"receive_amplifier", "preset", "region"},
     )
     receive_amplifier = radio.get("receive_amplifier")
     if receive_amplifier is not None and not isinstance(receive_amplifier, bool):
@@ -144,7 +144,7 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
     )
     frequency_hz = _in_range(radio, "frequency_hz", FREQUENCY_HZ, "radio")
     tx_power_dbm = _in_range(radio, "tx_power_dbm", TX_POWER_DBM, "radio")
-    region = _region(radio, lora, frequency_hz, tx_power_dbm)
+    preset = _preset(radio, lora, frequency_hz, tx_power_dbm)
     service = data["service"]
     _table(service, "service", {"health_file", "health_interval_s"})
     health_interval_s = float(_get(service, "health_interval_s", (int, float), "service"))
@@ -171,7 +171,7 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
         health_file=_path(_get(service, "health_file", str, "service"), base),
         health_interval_s=health_interval_s,
         receive_amplifier=receive_amplifier,
-        region=region,
+        preset=preset,
         admin=_admin(data["admin"], base, roles) if "admin" in data else None,
     )
     # The budget's own checks cover fractions, the window and shares over the total.
@@ -306,23 +306,34 @@ def _admin(data: Any, base: Path, roles: tuple[RoleSettings, ...]) -> AdminSetti
     return AdminSettings(listen, port, _path(_get(data, "admin_file", str, "admin"), base))
 
 
-def _region(
+def _preset(
     radio: Mapping[str, Any], lora: LoraSettings, frequency_hz: int, power: int
 ) -> str | None:
-    if "region" not in radio:
+    """AC5: a named preset must match the file's settings; any preset caps the power."""
+    if "preset" in radio and "region" in radio:
+        raise ValueError("radio: set preset or the older region, not both")
+    if "region" in radio:
+        name = LEGACY_REGIONS.get(_get(radio, "region", str, "radio"))
+        if name is None:
+            raise ValueError(f"radio.region must be one of {', '.join(sorted(LEGACY_REGIONS))}")
+    elif "preset" in radio:
+        name = _get(radio, "preset", str, "radio")
+        if name != CUSTOM and name not in PRESETS:
+            raise ValueError("radio.preset must be custom or one of MeshCore's presets")
+    else:
         return None
-    name: str = _get(radio, "region", str, "radio")
-    region = REGIONS.get(name)
-    if region is None:
-        raise ValueError(f"radio.region must be one of {', '.join(sorted(REGIONS))}")
-    if power > region.max_tx_power_dbm:
+    if power > MAX_TX_POWER_DBM:
+        raise ValueError(f"radio.tx_power_dbm must be at most {MAX_TX_POWER_DBM}")
+    settings = (frequency_hz, lora.bandwidth_hz, lora.spreading_factor, lora.coding_rate)
+    if name == CUSTOM:
+        try:
+            check_custom(*settings)
+        except ValueError as err:
+            raise ValueError(f"radio: {err}") from None
+    elif not PRESETS[name].matches(*settings):
         raise ValueError(
-            f"radio.tx_power_dbm must be at most {region.max_tx_power_dbm} in {region.label}"
+            f"radio.frequency_hz: radio settings are not the {PRESETS[name].title} preset"
         )
-    try:
-        preset_of(region, frequency_hz, lora.bandwidth_hz, lora.spreading_factor, lora.coding_rate)
-    except ValueError as err:
-        raise ValueError(f"radio.frequency_hz: {err}") from None
     return name
 
 

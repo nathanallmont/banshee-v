@@ -8,7 +8,7 @@ For `docs/requirements/admin-screen.md` (agreed 2026-12-08, AC1 to AC15).
 | --- | --- | --- |
 | Web | `src/banshee_v/web/` (aiohttp, ADR 0004), started by `run_service` when `[admin]` is in the settings | Routes only: one input schema each, no logic |
 | Auth | `web/auth.py`, `network.py` | First-run password (AC1), password hash (scrypt, stdlib), password change, sessions, sign out everywhere, CSRF, lockout (AC2), home-network check (AC3, AC14) |
-| Settings | `settings.py` (rules for file and screen alike), `regions.py`, `settings_file.py` (the one writer) | Validation (AC4, AC5); atomic write, `.previous` copy, version check against a second browser (AC10, AC11) |
+| Settings | `settings.py` (rules for file and screen alike), `presets.py` with `presets.json`, `settings_file.py` (the one writer) | Validation (AC4, AC5); atomic write, `.previous` copy, version check against a second browser (AC10, AC11) |
 | Changes | `edits.py` (what changes), `control.py` (save and apply), `identity.py` (keys and backups) | A role change restarts that role only; a radio change restarts the radio and roles in place, the screen stays up (AC10, AC15); key and backup export and import (AC6, AC7) |
 | Roles | `roles.py` RoleManager, `build.py` | Start, stop, restart, replace, remove (AC9); adverts through the switch and budget, one a minute (AC13); companion phone access with an allow list, checked before openHop evicts a client (AC14) |
 | Live | `web/events.py` | Server-sent events from the health snapshot, on change, at most 1 a second (AC8) |
@@ -47,7 +47,8 @@ Settings validation, RoleManager, RadioSwitch and AirtimeBudget, import_backup (
 
 | Limit | Why |
 | --- | --- |
-| Region presets: EU/UK narrow only (869.618 MHz, 62.5 kHz, SF8, CR8) | The only EU/UK preset confirmed from a primary source; more are added when confirmed |
+| Presets are a copy of MeshCore's community list (`presets.json`, dated), refreshed by `scripts/refresh_presets.py` before a release; 433 MHz presets are left out | The screen loads nothing from the internet (AC12); the Heltec V4 covers 863 to 928 MHz only |
+| Power is capped at 10 in every region; a preset's network settings (path hash size) are not applied | No other region's legal limit has been verified; openHop's support for path hash size has not been checked |
 | Full backup is High Charity's version 2 form, not the MeshCore app's own file | The app's backup format could not be confirmed from a source |
 | Room servers: location not set here; adverts and rename need `node_name` in the settings and `{{node_name}}` in the template | openhop_repeater's location keys not confirmed; the guest owns its own config |
 | No repeater to add | The repeater role is not built yet |

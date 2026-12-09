@@ -114,6 +114,14 @@ for (const opener of document.querySelectorAll("[data-opens]")) {
 }
 
 const live = document.querySelector('[data-f="live"]');
+// Custom radio settings show only when Custom is the chosen preset.
+for (const picker of document.querySelectorAll('select[name="preset"]')) {
+  const custom = picker.form.querySelector("[data-custom]");
+  const sync = () => { if (custom) custom.hidden = picker.value !== "custom"; };
+  picker.addEventListener("change", sync);
+  sync();
+}
+
 const source = new EventSource("/events");
 source.onmessage = (event) => {
   show(JSON.parse(event.data));

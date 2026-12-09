@@ -12,6 +12,7 @@ from aiohttp import web
 
 from banshee_v import edits, identity
 from banshee_v.control import Control
+from banshee_v.presets import CUSTOM
 from banshee_v.settings_file import SettingsConflictError, SettingsDamagedError
 from banshee_v.web.auth import AuthError, WrongCodeError
 from banshee_v.web.keys import CONSOLE, LOCKOUT, STORE
@@ -111,9 +112,20 @@ async def add_role(request: web.Request, control: Control, form: Form) -> str:
 
 async def edit_radio(request: web.Request, control: Control, form: Form) -> str:
     amplifier = {"on": True, "off": False}.get(form.get("receive_amplifier", ""))
+    preset = form.get("preset", "")
+    custom = None
+    if preset == CUSTOM:
+        custom = edits.Custom(
+            frequency_hz=round(
+                edits.number(form.get("frequency_mhz", ""), "frequency") * 1_000_000
+            ),
+            bandwidth_hz=edits.number(form.get("bandwidth_khz", ""), "bandwidth") * 1000,
+            spreading_factor=edits.whole(form.get("spreading_factor", ""), "spreading factor"),
+            coding_rate=edits.whole(form.get("coding_rate", ""), "coding rate"),
+        )
     edit = edits.edit_radio(
-        region=form.get("region", ""),
-        preset=form.get("preset", ""),
+        preset=preset,
+        custom=custom,
         tx_power_dbm=edits.whole(form.get("tx_power_dbm", ""), "power"),
         receive_amplifier=amplifier,
     )

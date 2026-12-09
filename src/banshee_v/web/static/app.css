@@ -170,6 +170,11 @@ button.tile:hover { background: var(--hi-panel-raised); }
 .edit-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); align-items: end; gap: 12px 16px;
   margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--hi-rule); }
 .edit-form button { grid-column: 1; justify-self: start; margin-top: 4px; }
+/* Radio form: four columns; the preset takes two, custom settings fill the next row. */
+.edit-form:has([data-custom]) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.edit-form:has([data-custom]) .field:has([name="preset"]) { grid-column: span 2; }
+.custom-radio { display: contents; }
+.custom-radio[hidden] { display: none; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .field label { margin-top: 0; }
 .panel details.edit { margin-top: 18px; border-top: 1px solid var(--hi-rule); padding-top: 12px; }
@@ -182,6 +187,7 @@ button.tile:hover { background: var(--hi-panel-raised); }
 .key:empty { display: none; }
 
 @media (max-width: 900px) {
+  .edit-form:has([data-custom]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .strip { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .strip > :nth-child(-n+2) { grid-column: span 3; }
   .strip > :nth-child(n+3) { grid-column: span 2; }
@@ -189,6 +195,8 @@ button.tile:hover { background: var(--hi-panel-raised); }
   .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 520px) {
+  .edit-form:has([data-custom]) { grid-template-columns: 1fr; }
+  .edit-form:has([data-custom]) .field:has([name="preset"]) { grid-column: auto; }
   .tile { padding: 12px 12px 10px; }
   .tile-value { font-size: 24px; }
   .tile .dot { display: none; }
