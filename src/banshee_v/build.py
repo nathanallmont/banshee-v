@@ -6,9 +6,9 @@ import base64
 from pathlib import Path
 from typing import Any
 
-from banshee_v import room_passwords
+from banshee_v import guest_config, room_passwords
 from banshee_v.advert import send_built_advert
-from banshee_v.guest import GuestRole, render_config
+from banshee_v.guest import GuestRole
 from banshee_v.keys import (
     RESERVED_FIRST_BYTES,
     load_or_create_seed,
@@ -139,9 +139,7 @@ def _guest(settings: Settings, spec: RoleSettings, taken: set[int]) -> tuple[Rol
         tx_filter=repeater_rule(OWN_PACKETS)
         if spec.send_rule == "repeater"
         else room_server_rule(public),
-        prepare=lambda: render_config(
-            template, out, {**values, **room_passwords.for_config(secrets)}
-        ),
+        prepare=lambda: guest_config.prepare(template, out, values, secrets, spec.send_rule),
         advert=advert,
     )
     return role, public, _public_key(host_seed)

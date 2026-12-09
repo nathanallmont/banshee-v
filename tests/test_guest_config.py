@@ -1,0 +1,112 @@
+"""A guest's config keeps what openHop and the app save; banshee-v refreshes only its own."""
+
+from __future__ import annotations
+
+import base64
+from pathlib import Path
+
+import pytest
+import yaml  # type: ignore[import-untyped]
+
+from banshee_v import guest_config, room_passwords
+
+DEPLOY = Path(__file__).resolve().parents[1] / "deploy"
+KEY = base64.b64encode(bytes(range(64))).decode()
+VALUES = {
+    "identity_key": bytes(range(64)).hex(),
+    "identity_key_base64": KEY,
+    "host_identity_key": KEY,
+    "token": "tok",
+    "port": "5001",
+    "config_file": "x",
+    "name": "relay",
+    "node_name": "Relay",
+    "advert_interval_hours": "12",
+}
+
+
+def setup(tmp_path: Path, rule: str = "repeater") -> tuple[Path, Path, Path]:
+    name = "repeater" if rule == "repeater" else "room-server"
+    template = DEPLOY / f"{name}.example.yaml.template"
+    out = tmp_path / "relay.yaml"
+    secrets = tmp_path / "relay.passwords.json"
+    room_passwords.save(secrets, "adm", "gst")
+    guest_config.prepare(template, out, VALUES, secrets, rule)
+    return template, out, secrets
+
+
+def load(path: Path) -> dict:  # type: ignore[type-arg]
+    return yaml.safe_load(path.read_text("utf-8"))  # type: ignore[no-any-return]
+
+
+def save(path: Path, data: dict) -> None:  # type: ignore[type-arg]
+    path.write_text(yaml.safe_dump(data, allow_unicode=True), "utf-8")
+
+
+def test_the_first_start_writes_the_template(tmp_path: Path) -> None:
+    _, out, _ = setup(tmp_path)
+    data = load(out)
+    assert data["repeater"]["mode"] == "forward"
+    assert data["repeater"]["security"]["admin_password"] == "adm"
+
+
+def test_app_changes_survive_a_restart(tmp_path: Path) -> None:
+    template, out, secrets = setup(tmp_path)
+    data = load(out)
+    data["repeater"]["cache_ttl"] = 99
+    data["repeater"]["security"]["admin_password"] = "set-in-app"
+    data["mesh"] = {"flood_max": 3}
+    save(out, data)
+    guest_config.prepare(template, out, VALUES, secrets, "repeater")
+    kept = load(out)
+    assert kept["repeater"]["cache_ttl"] == 99 and kept["mesh"] == {"flood_max": 3}
+    assert kept["repeater"]["security"]["admin_password"] == "set-in-app"
+    assert room_passwords.read(secrets)["admin_password"] == "set-in-app"  # Mirrored.
+
+
+def test_banshee_vs_own_settings_are_refreshed(tmp_path: Path) -> None:
+    template, out, secrets = setup(tmp_path)
+    data = load(out)
+    data["modem_tcp"]["port"] = 1
+    data["repeater"]["mode"] = "no_tx"
+    data["repeater"]["node_name"] = "Renamed in app"
+    save(out, data)
+    guest_config.prepare(template, out, {**VALUES, "port": "5002"}, secrets, "repeater")
+    kept = load(out)
+    assert kept["modem_tcp"]["port"] == 5002
+    assert kept["repeater"]["mode"] == "forward"
+    assert kept["repeater"]["node_name"] == "Relay"
+
+
+def test_a_password_set_on_the_admin_screen_is_applied_once(tmp_path: Path) -> None:
+    template, out, secrets = setup(tmp_path)
+    room_passwords.save(secrets, "from-screen", None)
+    guest_config.prepare(template, out, VALUES, secrets, "repeater")
+    security = load(out)["repeater"]["security"]
+    assert (security["admin_password"], security["guest_password"]) == ("from-screen", "gst")
+    data = load(out)
+    data["repeater"]["security"]["admin_password"] = "later-in-app"
+    save(out, data)
+    guest_config.prepare(template, out, VALUES, secrets, "repeater")
+    assert load(out)["repeater"]["security"]["admin_password"] == "later-in-app"
+
+
+def test_a_room_server_keeps_its_app_settings_and_never_repeats(tmp_path: Path) -> None:
+    template, out, secrets = setup(tmp_path, "room_server")
+    data = load(out)
+    data["identities"]["room_servers"][0]["settings"]["max_clients"] = 9
+    data["identities"]["room_servers"][0]["settings"]["guest_password"] = "app-guest"
+    data["repeater"]["mode"] = "forward"
+    save(out, data)
+    guest_config.prepare(template, out, VALUES, secrets, "room_server")
+    kept = load(out)
+    settings = kept["identities"]["room_servers"][0]["settings"]
+    assert settings["max_clients"] == 9 and settings["guest_password"] == "app-guest"
+    assert kept["repeater"]["mode"] == "monitor"
+
+
+def test_a_damaged_config_is_refused_plainly(tmp_path: Path) -> None:
+    template, out, secrets = setup(tmp_path)
+    out.write_text("repeater: [unclosed", "utf-8")
+    with pytest.raises(ValueError, match="damaged"):
+        guest_config.prepare(template, out, VALUES, secrets, "repeater")

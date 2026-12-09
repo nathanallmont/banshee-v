@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Room servers and repeaters keep settings changed from the MeshCore app (openHop saves them in the guest's config): banshee-v writes the config from its template once, then at each start refreshes only what it owns (identity, modem link, radio, storage, name, advert interval, repeat mode) and passwords set on the admin screen since. Passwords changed in the app stick; a copy is kept beside the key.
 - Add role and import no longer ask for a role name: it is made from the node name (plain letters and digits, numbered if taken).
 - App connected shows only the app's name when it runs on the banshee-v host, and adds its address when it is elsewhere.
 - A form's reply shows beside its own save button again, not among the free-port buttons; a bad role name says so plainly. Room and repeater passwords have no rules: any characters, any length, escaped into the config.
