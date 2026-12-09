@@ -124,3 +124,25 @@ def test_a_guest_that_exits_marks_its_role_crashed() -> None:
         await switch.stop()
 
     asyncio.run(body())
+
+
+def test_a_guest_runs_in_utf8_mode_whatever_the_hosts_locale() -> None:
+    import sys
+
+    from banshee_v.guest import guest_env
+
+    env = guest_env()
+    assert env["PYTHONUTF8"] == "1" and "PATH" in env
+
+    async def body() -> bytes:
+        child = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-c",
+            "import sys, locale; print(sys.flags.utf8_mode, locale.getpreferredencoding(False))",
+            env={**env, "LC_ALL": "C", "LANG": "C"},
+            stdout=asyncio.subprocess.PIPE,
+        )
+        out, _ = await child.communicate()
+        return out
+
+    assert asyncio.run(body()).split() == [b"1", b"utf-8"]

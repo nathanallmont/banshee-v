@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 
@@ -14,6 +15,12 @@ from banshee_v.virtual_modem import ModemConfig, VirtualModem
 
 log = logging.getLogger(__name__)
 STOP_GRACE_S = 10.0
+
+
+def guest_env() -> dict[str, str]:
+    """The host's environment with Python's UTF-8 mode on, so a guest reads its UTF-8 config
+    (names such as Banshee-RS💬) whatever the host's locale."""
+    return {**os.environ, "PYTHONUTF8": "1"}
 
 
 def render_config(template: Path, out: Path, values: dict[str, str]) -> None:
@@ -70,7 +77,7 @@ class GuestRole:
         self.modem, self._radio = modem, radio
         process: asyncio.subprocess.Process | None = None
         try:
-            process = await asyncio.create_subprocess_exec(*self._command)
+            process = await asyncio.create_subprocess_exec(*self._command, env=guest_env())
             code = await process.wait()
             raise RuntimeError(f"guest process ended with code {code}")
         finally:
