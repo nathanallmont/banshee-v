@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Echo tracking (backlog item 6, issue 25): each role's card shows how many of its sent packets were heard passed on by a repeater, and which repeaters (by path hash, with count and best SNR). Only repeats within the home radio's range are heard. Counts last until the service restarts; with `service.echo_log` set, each echo is also appended to that file once a minute (moved to `.1` past 1 MB). Trace packets are left out.
+
 ## 0.1.0 (2026-12-09)
 
 - Logos come straight from the brand hand-off: the lined wordmark in the header, the ember hyphen restored; the mouth stays amber (owner's choice). Logo images are versioned so browsers load new ones.

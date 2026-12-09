@@ -27,6 +27,8 @@ device = "/dev/ttyACM0"
 [service]
 health_file = "/run/banshee-v/health.json"
 health_interval_s = 30
+# Echoes of each role's packets heard from repeaters, one line each, written once a minute.
+echo_log = "/var/lib/banshee-v/echoes.jsonl"
 
 [airtime]
 # Every role together stays under this fraction of any rolling window.
