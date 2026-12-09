@@ -17,6 +17,7 @@ code { color: var(--hi-accent-bright); overflow-wrap: anywhere; }
 :root { --bv-ember-resin: #d4793f; }
 .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
 .lockup { display: block; height: 56px; width: auto; max-width: 100%; }
+.brand.centred { justify-content: center; }
 .bv-mark { width: 34px; height: 34px; flex: none; }
 .wordmark { display: block; height: 22px; width: auto; }
 .bv-mark .bv-mouth { transition: fill 120ms linear; }

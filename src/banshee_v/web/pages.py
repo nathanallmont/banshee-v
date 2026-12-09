@@ -25,7 +25,7 @@ MARK = (
 def brand() -> str:
     """The full lockup, for the first-run and sign-in pages."""
     return (
-        '<div class="brand"><img class="lockup" src="/static/lockup.svg" '
+        '<div class="brand centred"><img class="lockup" src="/static/lockup.svg" '
         'alt="banshee-v" width="327" height="56"></div>'
     )
 
