@@ -44,7 +44,7 @@ Anyone who installs banshee-v sets it up and runs it from a browser on their hom
 | Best approach   | Served by the banshee-v service itself (it owns the roles), with aiohttp as the one new dependency: asyncio-native, mature, with server-sent events. Plain HTML, CSS and JS.       |
 | Security        | Home network only, sign-in, CSRF tokens, secure cookies, rate-limited sign-in, strict content-security policy; fails closed. Reaches the radio only through banshee-v's own rules. |
 | Cost            | No cloud, no free-tier use. One more pinned dependency.                                                                                                                            |
-| Infrastructure  | One extra port on the host (default 8080, configurable). Nothing else on the Pi changes; High Charity unaffected.                                                                  |
+| Infrastructure  | One extra port on the host (default 8080, configurable). Nothing else on the host changes.                                                                  |
 | Load            | Idle except while a page is open; SD writes only when a change is saved. Not measured.                                                                                             |
 | Performance     | Pages are static files; live figures pushed at most once a second.                                                                                                                 |
 | Reliability     | A crash in the web part must not stop the radio or roles; health file and watchdog unchanged.                                                                                      |

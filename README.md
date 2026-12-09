@@ -2,8 +2,6 @@
 
 A hypervisor for MeshCore: run several MeshCore nodes (a companion, a room server and a repeater) as software on one LoRa radio, each with its own identity and keys, managed like virtual machines on a host.
 
-Product page: https://high-charity.vercel.app/banshee-v
-
 | Layer        | What                                                                                                                                  |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Radio        | A LoRa board flashed as a raw modem ([openhop_modem](https://github.com/openhop-dev/openhop_modem) or MeshCore's KISS modem)          |

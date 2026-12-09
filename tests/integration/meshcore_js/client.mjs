@@ -1,4 +1,4 @@
-// Does what High Charity's hc-radio does over TCP and prints what it saw as one JSON line.
+// Acts as a meshcore.js client over TCP and prints what it saw as one JSON line.
 // Usage: node client.mjs <port>; the test makes the companion hear an advert once "ready" is printed.
 import { TCPConnection } from "@liamcottle/meshcore.js";
 
@@ -15,7 +15,7 @@ const self = await within(conn.getSelfInfo(), 5_000, "self info");
 const before = await within(conn.getContacts(), 5_000, "contacts");
 const channels = await within(conn.getChannels(), 10_000, "channels");
 const waiting = await within(conn.syncNextMessage(), 5_000, "message sync");
-// What hc-radio records for the Live feed: every packet heard, with its signal (LogRxData, 0x88).
+// Every packet heard, with its signal (LogRxData, 0x88).
 const rxLog = new Promise((resolve) => conn.on(0x88, (rx) => resolve({ snr: rx.lastSnr, rssi: rx.lastRssi, bytes: rx.raw.length })));
 const advert = new Promise((resolve) => {
   conn.on(0x80, () => resolve("advert"));

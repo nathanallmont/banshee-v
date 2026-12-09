@@ -16,7 +16,7 @@ fi
 systemctl daemon-reload
 
 # A USB modem belongs to banshee-v only (matched by serial number), and ModemManager keeps off it.
-# Named to sort before 99-high-charity.rules, so hc-radio's own rule wins whenever it exists (rollback).
+# Named to sort early, so a later rule for the same port (another program's) wins when it exists.
 device=$(python3 -c 'import sys, tomllib
 m = tomllib.load(open(sys.argv[1], "rb"))["modem"]
 print(m.get("device", "") if m["kind"] == "usb" else "")' /etc/banshee-v/banshee-v.toml)
@@ -36,5 +36,5 @@ RULE
   udevadm trigger --action=change "$dev"
   udevadm settle
   group=$(stat -c %G "$dev")
-  [ "$group" = "banshee-v" ] || echo "the modem's group is $group: another rule (High Charity's in serial mode?) still owns it" >&2
+  [ "$group" = "banshee-v" ] || echo "the modem's group is $group: another program's rule still owns it" >&2
 fi

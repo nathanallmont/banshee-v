@@ -33,7 +33,7 @@ jobs:
       - run: python -m pip install "openhop_repeater @ git+https://github.com/openhop-dev/openhop_repeater.git@633bced4a9971b69a43ac5b9efe680b8426abf99"
       - run: python -m pytest -q tests/integration -rs
   meshcore-js:
-    # High Charity's radio library, at its pinned version, against the companion (HC item 68).
+    # The meshcore.js library, at a pinned version, against the companion.
     runs-on: ubuntu-latest
     env:
       BANSHEE_REQUIRE_MESHCORE_JS: "1"

@@ -1,6 +1,6 @@
 """Moves a MeshCore radio's identity, contacts, channels and settings into a companion role, once.
 
-Reads High Charity's radio backup (version 2) from standard input, so the backup never lands on
+Reads a radio backup (version 2 JSON) from standard input, so the backup never lands on
 this machine's disk. Writes the role's key file and state file; refuses if either exists. The
 admin screen exports a role in the same form (AC6) and imports one into a new companion (AC7).
 """
@@ -33,7 +33,7 @@ def _int(value: Any, low: int, high: int) -> bool:
 
 
 def _check(backup: Any) -> None:
-    """The same rules High Charity's restore applies, so a damaged backup changes nothing."""
+    """Checks the whole backup first, so a damaged one changes nothing."""
     ok = (
         isinstance(backup, dict)
         and backup.get("version") == BACKUP_VERSION
