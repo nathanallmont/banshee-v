@@ -69,7 +69,7 @@ for (const form of document.querySelectorAll("form.act")) {
     const route = form.elements.route ? ` (${form.elements.route.selectedOptions[0].textContent})` : "";
     if (form.dataset.confirm && !window.confirm(form.dataset.confirm.replace(/\?$/, route + "?"))) return;
     const button = form.querySelector("button");
-    const note = form.closest(".role")?.querySelector('[data-f="message"]');
+    const note = form.closest(".block")?.querySelector('[data-f="message"]');
     button.disabled = true;
     try {
       const response = await fetch(form.action, {
@@ -84,6 +84,8 @@ for (const form of document.querySelectorAll("form.act")) {
         note.textContent = reply?.message || (response.ok ? "" : "That did not work; try again.");
         note.className = "note" + (response.ok ? "" : " bad");
       }
+      if (response.ok && form.closest("details")) form.reset();
+      if (reply?.reload) setTimeout(() => window.location.reload(), 1200);
     } finally {
       button.disabled = false;
     }

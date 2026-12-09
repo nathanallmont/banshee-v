@@ -10,7 +10,8 @@ from typing import Any
 import pytest
 
 from banshee_v.budget import AirtimeBudget
-from banshee_v.control import Control, role_entry
+from banshee_v.control import Control
+from banshee_v.edits import role_entry
 from banshee_v.roles import Role, RoleManager
 from banshee_v.settings import Settings, load_settings
 from banshee_v.settings_file import SettingsConflictError, SettingsFile

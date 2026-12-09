@@ -93,6 +93,16 @@ class AdminStore:
         expected = self.setup_code()
         if expected is None or not hmac.compare_digest(code.encode(), expected.encode()):
             raise WrongCodeError("That setup code is not right.")
+        self._save(password)
+        self._code = None
+
+    def change_password(self, current: str, new: str) -> None:
+        """AC15: needs the current password; WrongCodeError if it is not right."""
+        if not self.check_password(current):
+            raise WrongCodeError("The current password is not right.")
+        self._save(new)
+
+    def _save(self, password: str) -> None:
         if not _strong_enough(password):
             raise AuthError(
                 f"The password needs {MIN_PASSWORD} to {MAX_PASSWORD} printable characters."
@@ -102,7 +112,6 @@ class AdminStore:
         encoded = f"scrypt${SCRYPT_N}${SCRYPT_R}${SCRYPT_P}${salt.hex()}${digest.hex()}"
         write_atomic(self._path, json.dumps({"password": encoded}))
         self._stored = (SCRYPT_N, SCRYPT_R, SCRYPT_P, salt, digest)
-        self._code = None
 
     def check_password(self, password: str) -> bool:
         if self._stored is None or not 0 < len(password) <= MAX_PASSWORD:
@@ -170,6 +179,12 @@ class Sessions:
 
     def end(self, token: str) -> None:
         self._live.pop(token, None)
+
+    def end_all(self) -> int:
+        """AC15: sign out everywhere; returns how many sessions ended."""
+        count = len(self._live)
+        self._live.clear()
+        return count
 
     def _expire(self) -> None:
         now = self._clock()

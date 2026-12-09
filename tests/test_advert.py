@@ -103,9 +103,13 @@ def test_a_role_without_adverts_is_refused() -> None:
 
 def test_a_companion_not_on_the_air_sends_nothing(tmp_path: Path) -> None:
     role = CompanionRole(
-        seed=SEED, node_name="n", bind="127.0.0.1", port=5000,
-        state_file=tmp_path / "s.json", radio_config={},
-    )  # fmt: skip
+        seed=SEED,
+        node_name="n",
+        bind="127.0.0.1",
+        port=5000,
+        state_file=tmp_path / "s.json",
+        radio_config={},
+    )
     assert role.adverts
     assert asyncio.run(role.advert(True)) is None
 

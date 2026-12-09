@@ -5,6 +5,8 @@ from __future__ import annotations
 from html import escape
 from typing import Any
 
+from banshee_v.web.manage_pages import add_role_form, admin_forms, radio_editor, role_editor
+
 # The locked mark (brand hand-off, 9 Dec 2026); its mouth turns ember resin while transmitting.
 MARK = (
     '<svg class="bv-mark" viewBox="0 0 64 64" aria-hidden="true">'
@@ -115,7 +117,7 @@ def _figure(label: str, value: str, field: str) -> str:
     )
 
 
-def _role_card(role: dict[str, Any], csrf: str) -> str:
+def _role_card(role: dict[str, Any], csrf: str, version: str | None) -> str:
     name = str(role["name"])
     running = role["state"] == "running"
     hide_start, hide_stop = (" hidden", "") if running else ("", " hidden")
@@ -157,12 +159,23 @@ def _role_card(role: dict[str, Any], csrf: str) -> str:
             else ""
         )
         + '<p class="note" data-f="message" role="status" aria-live="polite"></p>'
+        + role_editor(role, csrf, version)
     )
     card = block(name, inner, tag=str(role["kind"]))
     return f'<div class="role" data-role="{escape(name)}">{card}</div>'
 
 
-def console_body(snapshot: dict[str, Any] | None, csrf: str) -> str:
+MESSAGE = '<p class="note" data-f="message" role="status" aria-live="polite"></p>'
+
+
+def console_body(
+    snapshot: dict[str, Any] | None,
+    csrf: str,
+    version: str | None = None,
+    *,
+    editable: bool = False,
+    has_guest: bool = False,
+) -> str:
     if snapshot is None:
         return block("Console", "<p>The service has not started its roles.</p>")
     used, limit = snapshot["airtime_used_s"], snapshot["airtime_limit_s"]
@@ -174,9 +187,21 @@ def console_body(snapshot: dict[str, Any] | None, csrf: str) -> str:
         + _figure("Airtime s", f"{used:.1f} / {limit:.0f}", "airtime")
         + "</div>"
     )
-    roles = "".join(_role_card(role, csrf) for role in snapshot["roles"])
+    if editable:
+        radio += MESSAGE + radio_editor(snapshot, csrf, version)
+    roles = "".join(
+        _role_card(role, csrf, version if editable else None) for role in snapshot["roles"]
+    )
+    tail = ""
+    if editable:
+        tail = (
+            '<div class="roles">'
+            + block("Add role", add_role_form(csrf, version, has_guest) + MESSAGE)
+            + block("Admin", admin_forms(csrf))
+            + "</div>"
+        )
     return (
         f'<div class="hero">{block("Radio", radio, raised=True)}</div>'
-        f'<div class="roles">{roles}</div>'
+        f'<div class="roles">{roles}</div>{tail}'
         '<p class="live" data-f="live">Live</p>'
     )

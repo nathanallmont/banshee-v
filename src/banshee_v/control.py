@@ -23,6 +23,14 @@ Edit = Callable[[Raw], None]
 ADVERT_RETRY_S = 0.5
 
 
+def location_prefs(at: tuple[float, float] | None) -> dict[str, Any]:
+    from openhop_core.companion.constants import ADVERT_LOC_NONE, ADVERT_LOC_SHARE
+
+    if at is None:
+        return {"latitude": 0.0, "longitude": 0.0, "advert_loc_policy": ADVERT_LOC_NONE}
+    return {"latitude": at[0], "longitude": at[1], "advert_loc_policy": ADVERT_LOC_SHARE}
+
+
 def radio_level(settings: Settings) -> Settings:
     """Everything but the roles and the admin screen: a change here restarts the radio."""
     return replace(settings, roles=(), admin=None)
@@ -64,6 +72,22 @@ class Control:
 
             new = await asyncio.to_thread(self.file.change, version, edit, vet)
             return await self._apply(new, built["roles"])
+
+    async def set_location(self, name: str, at: tuple[float, float] | None) -> str:
+        """A companion's advertised location, or none; kept in its state like the app's."""
+        spec = next((r for r in self.settings.roles if r.name == name), None)
+        if spec is None:
+            raise KeyError(name)
+        if spec.kind != "companion" or spec.state_file is None:
+            raise ValueError("location is set here for companions only")
+        if at is not None and not (-90 <= at[0] <= 90 and -180 <= at[1] <= 180):
+            raise ValueError("latitude must be -90 to 90 and longitude -180 to 180")
+        prefs = location_prefs(at)
+        role = self._manager.role(name) if self._manager is not None else None
+        if role is None or not getattr(role, "set_prefs", lambda _: False)(prefs):
+            await asyncio.to_thread(set_prefs, spec.state_file, prefs)
+        log.info("admin set the location of %s", name)
+        return "Location saved; it goes out with the next advert."
 
     async def restart_radio(self) -> None:
         log.info("admin restarted the radio")
@@ -118,11 +142,3 @@ async def _advert_when_up(manager: RoleManager, name: str, tries: int = 40) -> N
                 return
         await asyncio.sleep(ADVERT_RETRY_S)
     log.warning("role %s renamed but did not come back on the air to advert", name)
-
-
-def role_entry(raw: Raw, name: str) -> dict[str, Any]:
-    """The settings file's table for one role; KeyError if there is none."""
-    for entry in raw.get("roles", []):
-        if isinstance(entry, dict) and entry.get("name") == name:
-            return entry
-    raise KeyError(name)

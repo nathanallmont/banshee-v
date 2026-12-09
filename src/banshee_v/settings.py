@@ -12,6 +12,7 @@ from typing import Any
 from banshee_v.advert import check_node_name
 from banshee_v.airtime import LoraSettings
 from banshee_v.budget import AirtimeBudget
+from banshee_v.regions import REGIONS, preset_of
 
 ROLE_KINDS = frozenset({"companion", "guest"})
 SEND_RULES = frozenset({"room_server"})
@@ -49,6 +50,8 @@ class RoleSettings:
     config_template: Path | None = None
     config_file: Path | None = None
     send_rule: str = ""
+    # Guests only: MeshCore's flood advert interval, 0 (off) or 3 to 168 hours.
+    advert_interval_hours: int | None = None
 
 
 @dataclass(frozen=True)
@@ -75,6 +78,8 @@ class Settings:
     # The Heltec V4.3's front-end receive amplifier; None leaves the modem as it is (item 74).
     receive_amplifier: bool | None = None
     admin: AdminSettings | None = None
+    # AC5: when set, only the region's presets and power; None leaves the file's own values.
+    region: str | None = None
 
     @property
     def shares(self) -> dict[str, float]:
@@ -121,7 +126,7 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
             "frequency_hz",
             "tx_power_dbm",
         },
-        {"receive_amplifier"},
+        {"receive_amplifier", "region"},
     )
     receive_amplifier = radio.get("receive_amplifier")
     if receive_amplifier is not None and not isinstance(receive_amplifier, bool):
@@ -136,6 +141,7 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
     )
     frequency_hz = _in_range(radio, "frequency_hz", FREQUENCY_HZ, "radio")
     tx_power_dbm = _in_range(radio, "tx_power_dbm", TX_POWER_DBM, "radio")
+    region = _region(radio, lora, frequency_hz, tx_power_dbm)
     service = data["service"]
     _table(service, "service", {"health_file", "health_interval_s"})
     health_interval_s = float(_get(service, "health_interval_s", (int, float), "service"))
@@ -162,6 +168,7 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
         health_file=_path(_get(service, "health_file", str, "service"), base),
         health_interval_s=health_interval_s,
         receive_amplifier=receive_amplifier,
+        region=region,
         admin=_admin(data["admin"], base, roles) if "admin" in data else None,
     )
     # The budget's own checks cover fractions, the window and shares over the total.
@@ -193,7 +200,7 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
             common
             | {"host_key_file", "token_file", "command", "config_template", "config_file"}
             | {"send_rule"},
-            {"node_name"},
+            {"node_name", "advert_interval_hours"},
         )
     port = _in_range(entry, "port", (1024, 65_535), where)
     node_name = ""
@@ -223,8 +230,14 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
     rule = _get(entry, "send_rule", str, where)
     if rule not in SEND_RULES:
         raise ValueError(f"{where}.send_rule must be one of {', '.join(sorted(SEND_RULES))}")
+    interval = None
+    if "advert_interval_hours" in entry:
+        interval = _get(entry, "advert_interval_hours", int, where)
+        if interval != 0 and not 3 <= interval <= 168:
+            raise ValueError(f"{where}.advert_interval_hours must be 0 (off) or 3 to 168")
     return replace(
         role,
+        advert_interval_hours=interval,
         host_key_file=_path(_get(entry, "host_key_file", str, where), base),
         token_file=_path(_get(entry, "token_file", str, where), base),
         command=tuple(command),
@@ -270,6 +283,26 @@ def _admin(data: Any, base: Path, roles: tuple[RoleSettings, ...]) -> AdminSetti
     if port in {role.port for role in roles}:
         raise ValueError("admin.port is already a role's port")
     return AdminSettings(listen, port, _path(_get(data, "admin_file", str, "admin"), base))
+
+
+def _region(
+    radio: Mapping[str, Any], lora: LoraSettings, frequency_hz: int, power: int
+) -> str | None:
+    if "region" not in radio:
+        return None
+    name: str = _get(radio, "region", str, "radio")
+    region = REGIONS.get(name)
+    if region is None:
+        raise ValueError(f"radio.region must be one of {', '.join(sorted(REGIONS))}")
+    if power > region.max_tx_power_dbm:
+        raise ValueError(
+            f"radio.tx_power_dbm must be at most {region.max_tx_power_dbm} in {region.label}"
+        )
+    try:
+        preset_of(region, frequency_hz, lora.bandwidth_hz, lora.spreading_factor, lora.coding_rate)
+    except ValueError as err:
+        raise ValueError(f"radio.frequency_hz: {err}") from None
+    return name
 
 
 def _in_range(data: Mapping[str, Any], key: str, bounds: tuple[int, int], where: str) -> int:

@@ -12,7 +12,8 @@ from pathlib import Path
 from aiohttp import web
 
 from banshee_v.roles import AdvertRefusedError
-from banshee_v.web import events, pages
+from banshee_v.settings_file import SettingsDamagedError
+from banshee_v.web import events, manage, pages
 from banshee_v.web.auth import (
     AdminStore,
     AuthError,
@@ -22,6 +23,7 @@ from banshee_v.web.auth import (
     home_network,
 )
 from banshee_v.web.console import Console
+from banshee_v.web.keys import CLOSING, CONSOLE, CSRF, LOCKOUT, SESSIONS, STORE
 
 log = logging.getLogger(__name__)
 
@@ -41,12 +43,6 @@ HEADERS = {
 }
 
 Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
-STORE = web.AppKey("store", AdminStore)
-SESSIONS = web.AppKey("sessions", Sessions)
-LOCKOUT = web.AppKey("lockout", Lockout)
-CSRF = web.RequestKey("csrf", str)
-CONSOLE = web.AppKey("console", Console)
-CLOSING = web.AppKey("closing", asyncio.Event)
 
 
 @web.middleware
@@ -178,9 +174,32 @@ async def sign_out(request: web.Request) -> web.StreamResponse:
     raise response
 
 
+async def sign_out_all(request: web.Request) -> web.StreamResponse:
+    """AC15: every session ends, this one too."""
+    count = request.app[SESSIONS].end_all()
+    log.info("admin signed out %d sessions from %s", count, request.remote)
+    response = manage.reply("Signed out everywhere.", reload=True)
+    response.del_cookie(COOKIE, path="/")
+    return response
+
+
 async def console_page(request: web.Request) -> web.StreamResponse:
-    snapshot = request.app[CONSOLE].snapshot() if CONSOLE in request.app else None
-    body = pages.top_bar(request[CSRF]) + pages.console_body(snapshot, request[CSRF])
+    console = request.app.get(CONSOLE)
+    snapshot = console.snapshot() if console is not None else None
+    control = console.control if console is not None else None
+    version = None
+    if control is not None:
+        try:
+            version = await asyncio.to_thread(control.version)
+        except SettingsDamagedError as err:
+            log.error("admin screen: %s", err)
+    body = pages.top_bar(request[CSRF]) + pages.console_body(
+        snapshot,
+        request[CSRF],
+        version,
+        editable=control is not None,
+        has_guest=control is not None and any(r.kind == "guest" for r in control.settings.roles),
+    )
     return _html(pages.layout("Console", body, wide=True, script="console.js"))
 
 
@@ -241,6 +260,8 @@ def build_app(
     app.router.add_post("/sign-out", sign_out)
     app.router.add_get("/", console_page)
     app.router.add_get("/events", live)
+    app.router.add_post("/admin/sign-out-all", sign_out_all)
+    manage.routes(app)
     app.router.add_post("/roles/{name}/advert", send_advert)
     app.router.add_post("/roles/{name}/{action}", role_action)
     app.router.add_static("/static/", STATIC, follow_symlinks=False, append_version=False)

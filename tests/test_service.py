@@ -7,6 +7,7 @@ import json
 import os
 import socket
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -243,3 +244,70 @@ def test_item_74_openhops_usb_modem_has_the_amplifier_calls_banshee_v_uses() -> 
 
     for name in ("get_rf_caps", "supports_fem_rx_gain", "set_fem_rx_gain", "get_fem_state"):
         assert callable(getattr(USBLoRaRadio, name, None)), name
+
+
+def test_a_saved_radio_change_restarts_the_radio_and_keeps_running(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    from banshee_v import service
+    from banshee_v.control import Control
+
+    made: list[Any] = []
+
+    class Recorded(Control):
+        def __init__(self, *args: Any) -> None:
+            super().__init__(*args)
+            made.append(self)
+
+    monkeypatch.setattr(service, "Control", Recorded)
+    radios: list[ServiceRadio] = []
+
+    def factory(settings: Settings) -> ServiceRadio:
+        radios.append(ServiceRadio())
+        return radios[-1]
+
+    async def body() -> None:
+        stop = asyncio.Event()
+        settings = settings_for(tmp_path)
+        task = asyncio.create_task(
+            run_service(
+                settings, radio_factory=factory, stop=stop, settings_path=tmp_path / "s.toml"
+            )
+        )
+        for _ in range(100):
+            await asyncio.sleep(0.01)
+            if made and made[0]._manager is not None:
+                break
+        control = made[0]
+
+        def power(raw: dict[str, Any]) -> None:
+            raw["radio"]["tx_power_dbm"] = 5
+
+        await control.change(control.version(), power)
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            if len(radios) == 2 and control._manager is not None and not control.restart.is_set():
+                break
+        assert len(radios) == 2 and radios[0].cleaned and radios[1].began
+        assert control.settings.tx_power_dbm == 5
+        assert control._manager.running("companion")
+        stop.set()
+        await task
+        assert radios[1].cleaned
+
+    asyncio.run(body())
+
+
+def test_a_new_role_gets_its_key_made_on_the_host(tmp_path: Path) -> None:
+    from banshee_v.build import build_roles
+    from banshee_v.edits import add_role
+    from banshee_v.settings import check_settings
+
+    settings = settings_for(tmp_path)
+    file_text = (tmp_path / "s.toml").read_text(encoding="utf-8")
+    raw = tomllib.loads(file_text)
+    add_role(settings, "companion", "third", "Third", 5009, 0.01)(raw)
+    grown = check_settings(raw, tmp_path)
+    assert not grown.roles[-1].key_file.exists()
+    build_roles(grown)
+    assert grown.roles[-1].key_file.exists()

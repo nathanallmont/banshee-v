@@ -60,6 +60,9 @@ class RoleManager:
         self._advert_at: dict[str, float] = {}
         self.advert_sent: dict[str, float] = {}  # Wall-clock time of each role's last advert.
 
+    def role(self, name: str) -> Role | None:
+        return self._roles.get(name)
+
     def running(self, name: str) -> bool:
         return name in self._tasks
 
@@ -201,6 +204,22 @@ class CompanionRole:
         self._radio: VirtualRadio | None = None
 
     adverts = True
+
+    def location(self) -> tuple[float, float] | None:
+        """The running companion's advertised location, or None (not shared, or stopped)."""
+        prefs = getattr(self._companion, "prefs", None)
+        if prefs is None or not prefs.advert_loc_policy:
+            return None
+        return (prefs.latitude, prefs.longitude)
+
+    def set_prefs(self, prefs: Mapping[str, Any]) -> bool:
+        """Change the running companion's settings, saved as the app's are; False if stopped."""
+        if self._companion is None:
+            return False
+        for key, value in prefs.items():
+            setattr(self._companion.prefs, key, value)
+        self._companion.mark_changed()
+        return True
 
     async def advert(self, flood: bool) -> TxResult | None:
         if self._companion is None or self._radio is None:

@@ -63,6 +63,11 @@ class Console:
             raise KeyError("the radio has not started")
         return self._manager
 
+    def _location(self, name: str) -> list[float] | None:
+        role = getattr(self._manager, "role", lambda _: None)(name)
+        where = getattr(role, "location", lambda: None)()
+        return list(where) if where else None
+
     def snapshot(self) -> dict[str, Any]:
         manager = self._manager
         health = manager.health() if manager is not None else {}
@@ -82,6 +87,8 @@ class Console:
                     "packets_out": figures.get("packets_out", 0),
                     "airtime_s": round(figures.get("airtime_s", 0.0), 2),
                     "stale": bool(figures.get("stale", False)),
+                    "advert_interval_hours": role.advert_interval_hours,
+                    "location": self._location(role.name),
                     "adverts": bool(manager and role.name in health and manager.adverts(role.name)),
                     "advert_at": _clock_time(
                         manager.advert_sent.get(role.name) if manager is not None else None
@@ -92,6 +99,8 @@ class Console:
             "modem": self.modem,
             "frequency_hz": settings.frequency_hz,
             "tx_power_dbm": settings.tx_power_dbm,
+            "region": settings.region,
+            "receive_amplifier": settings.receive_amplifier,
             "airtime_used_s": round(self._airtime_used_s(), 2),
             "airtime_limit_s": round(settings.total_fraction * settings.window_s, 2),
             "roles": roles,

@@ -92,6 +92,8 @@ def _guest(settings: Settings, spec: RoleSettings) -> tuple[Role, bytes, bytes]:
         "config_file": str(spec.config_file),
     }
     advert = None
+    if spec.advert_interval_hours is not None:
+        values["advert_interval_hours"] = str(spec.advert_interval_hours)
     if spec.node_name:
         values["node_name"] = spec.node_name
         advert = _room_advert(seed, spec.node_name)

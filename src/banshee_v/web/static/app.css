@@ -95,3 +95,15 @@ p { margin: 8px 0; color: var(--hi-text-secondary); }
 .when span { color: var(--hi-text-secondary); }
 .note { min-height: 1.2em; margin: 8px 0 0; font-size: 13px; color: var(--hi-accent-soft); }
 .note.bad { color: var(--hi-ember); }
+details.edit { margin-top: 14px; border-top: 1px solid var(--hi-border); padding-top: 10px; }
+details.edit summary { cursor: pointer; font: 400 14px/1 "Bebas Neue", sans-serif; letter-spacing: 0.12em;
+  color: var(--hi-accent-bright); padding: 6px 0; min-height: 24px; }
+details.edit summary:focus-visible { outline: 2px solid var(--hi-accent-bright); outline-offset: 2px; }
+.edit-form { margin-top: 12px; }
+.edit-form button { align-self: flex-start; }
+.edit .warn { margin-top: 4px; }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field label { margin-top: 0; }
+.edit-form { gap: 12px; }
+.hero .edit-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); align-items: end; }
+.hero .edit-form button { grid-column: 1 / -1; justify-self: start; }
