@@ -231,8 +231,7 @@ def radio_editor(snapshot: dict[str, Any], csrf: str, version: str | None) -> st
 
 def _passwords(scope: str, required: bool) -> str:
     """A room server's admin and guest passwords; on a tile, a blank one is kept."""
-    hint = "Up to 15 characters" if required else "Blank keeps it"
-    extra = {"required": ""} if required else {}
+    hint = "" if required else "Blank keeps it"
     return "".join(
         field(
             name,
@@ -240,9 +239,7 @@ def _passwords(scope: str, required: bool) -> str:
             kind="password",
             scope=scope,
             autocomplete="new-password",
-            maxlength="15",
             placeholder=hint,
-            **extra,
         )
         for name, label in (
             ("admin_password", "Admin password"),

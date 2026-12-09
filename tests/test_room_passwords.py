@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 from pathlib import Path
 
 import pytest
@@ -19,20 +18,19 @@ TEMPLATE = 'admin: "{{admin_password}}"\nguest: "{{guest_password}}"\nport: {{po
 
 
 @pytest.mark.parametrize(
-    ("password", "message"),
-    [
-        ("", "1 to 15"),
-        ("x" * 16, "1 to 15"),
-        ('say"hi', "quotes"),
-        (r"back\slash", "quotes"),
-        ("it's", "quotes"),
-        ("tab\there", "quotes"),
-        ("café", "quotes"),
-    ],
+    "password",
+    ["", "x" * 64, 'say"hi', r"back\slash", "it's", "tab	here", "café", "🦊 room"],
 )
-def test_a_password_meshcore_cannot_hold_is_refused(password: str, message: str) -> None:
-    with pytest.raises(ValueError, match=message):
-        room_passwords.check(password, "admin password")
+def test_any_password_is_kept_and_reaches_the_config_exactly(tmp_path: Path, password: str) -> None:
+    import yaml  # type: ignore[import-untyped]
+
+    path = room_passwords.path_for(tmp_path / "room.key", "room")
+    room_passwords.save(path, password, password)
+    assert room_passwords.read(path)["admin_password"] == password
+    filled = TEMPLATE.replace("{{port}}", "1")
+    for kind, value in room_passwords.for_config(path).items():
+        filled = filled.replace("{{" + kind + "}}", value)
+    assert yaml.safe_load(filled)["admin"] == password
 
 
 def test_passwords_are_saved_privately_and_a_blank_keeps_the_old(tmp_path: Path) -> None:
@@ -45,12 +43,6 @@ def test_passwords_are_saved_privately_and_a_blank_keeps_the_old(tmp_path: Path)
         "guest_password": "guest2",
     }
     assert path.name == "room.passwords.json"
-    with pytest.raises(ValueError, match="1 to 15"):
-        room_passwords.save(path, "x" * 16, None)
-    assert room_passwords.read(path)["admin_password"] == "Adm1n-pass!"  # Unchanged.
-    path.write_text(json.dumps({"admin_password": 'bad"'}), "utf-8")
-    with pytest.raises(ValueError):
-        room_passwords.read(path)
 
 
 def setup(tmp_path: Path) -> Path:

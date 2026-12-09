@@ -139,7 +139,9 @@ def _guest(settings: Settings, spec: RoleSettings, taken: set[int]) -> tuple[Rol
         tx_filter=repeater_rule(OWN_PACKETS)
         if spec.send_rule == "repeater"
         else room_server_rule(public),
-        prepare=lambda: render_config(template, out, {**values, **room_passwords.read(secrets)}),
+        prepare=lambda: render_config(
+            template, out, {**values, **room_passwords.for_config(secrets)}
+        ),
         advert=advert,
     )
     return role, public, _public_key(host_seed)
