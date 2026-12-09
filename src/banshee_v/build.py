@@ -26,10 +26,11 @@ SYNC_WORD = 0x12
 def build_roles(settings: Settings) -> dict[str, Role]:
     roles: dict[str, Role] = {}
     keys: dict[str, bytes] = {}
+    taken = _first_bytes_in_use(settings)
     for spec in settings.roles:
         if spec.kind == "companion":
             companion = CompanionRole(
-                seed=_seed(spec.key_file),
+                seed=_seed(spec.key_file, taken),
                 node_name=spec.node_name,
                 bind=spec.bind,
                 port=spec.port,
@@ -40,7 +41,8 @@ def build_roles(settings: Settings) -> dict[str, Role]:
             roles[spec.name] = companion
             keys[spec.name] = companion.public_key()
         else:
-            roles[spec.name], keys[spec.name], keys[f"{spec.name} (host)"] = _guest(settings, spec)
+            made = _guest(settings, spec, taken)
+            roles[spec.name], keys[spec.name], keys[f"{spec.name} (host)"] = made
     check_unique_first_bytes(keys)
     return roles
 
@@ -63,9 +65,28 @@ def _state_file(spec: RoleSettings) -> Path:
     return spec.state_file
 
 
-def _seed(path: Path) -> bytes:
-    """A role's seed; new ones never give a public key MeshCore refuses."""
-    seed = load_or_create_seed(path, lambda s: _public_key(s)[0] not in RESERVED_FIRST_BYTES)
+def _key_files(spec: RoleSettings) -> list[Path]:
+    return [p for p in (spec.key_file, spec.host_key_file) if p is not None]
+
+
+def _first_bytes_in_use(settings: Settings) -> set[int]:
+    """First public-key bytes of every key file already there, so a new key never repeats one."""
+    return {
+        _public_key(load_or_create_seed(path))[0]
+        for spec in settings.roles
+        for path in _key_files(spec)
+        if path.exists()
+    }
+
+
+def _seed(path: Path, taken: set[int]) -> bytes:
+    """A role's seed; a new one never gives a first byte MeshCore refuses or another role holds."""
+    refused = RESERVED_FIRST_BYTES | taken
+    if not path.exists():
+        seed = load_or_create_seed(path, lambda s: _public_key(s)[0] not in refused)
+        taken.add(_public_key(seed)[0])
+        return seed
+    seed = load_or_create_seed(path)
     if _public_key(seed)[0] in RESERVED_FIRST_BYTES:
         raise ValueError(f"key file {path} gives a public key MeshCore refuses; remove it to renew")
     return seed
@@ -78,12 +99,12 @@ def _public_key(seed: bytes) -> bytes:
     return key
 
 
-def _guest(settings: Settings, spec: RoleSettings) -> tuple[Role, bytes, bytes]:
+def _guest(settings: Settings, spec: RoleSettings, taken: set[int]) -> tuple[Role, bytes, bytes]:
     """A guest, its identity's public key and its host identity's public key."""
     if not (spec.host_key_file and spec.token_file and spec.config_template and spec.config_file):
         raise ValueError(f"guest {spec.name} is missing its files")
-    seed = _seed(spec.key_file)
-    host_seed = _seed(spec.host_key_file)
+    seed = _seed(spec.key_file, taken)
+    host_seed = _seed(spec.host_key_file, taken)
     token = load_or_create_token(spec.token_file)
     values = {
         "identity_key": meshcore_private_key(seed).hex(),
