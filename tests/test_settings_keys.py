@@ -54,6 +54,7 @@ state_file = "state/second.json"
 node_name = "node2"
 port = 5001
 bind = "192.0.2.1"
+allow = ["192.168.1.50"]
 """
 
 

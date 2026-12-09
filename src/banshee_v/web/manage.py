@@ -85,6 +85,12 @@ async def set_location(request: web.Request, control: Control, form: Form) -> st
     return await control.set_location(name, at)
 
 
+async def phone_access(request: web.Request, control: Control, form: Form) -> str:
+    on = form.get("access") == "on"
+    edit = edits.phone_access(request.match_info["name"], on, form.get("allow", ""))
+    return await control.change(_version(form), edit)
+
+
 async def remove_role(request: web.Request, control: Control, form: Form) -> str:
     name = request.match_info["name"]
     await control.change(_version(form), edits.remove_role(name))
@@ -219,6 +225,7 @@ def routes(app: web.Application) -> None:
     app.router.add_post("/roles/{name}/edit", changing(edit_role))
     app.router.add_post("/roles/{name}/location", changing(set_location, reload=False))
     app.router.add_post("/roles/{name}/remove", changing(remove_role))
+    app.router.add_post("/roles/{name}/phone", changing(phone_access))
     app.router.add_post("/radio", changing(edit_radio))
     app.router.add_post("/radio/restart", changing(restart_radio))
     app.router.add_post("/admin/password", change_password)

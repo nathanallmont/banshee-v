@@ -34,6 +34,7 @@ def build_roles(settings: Settings) -> dict[str, Role]:
                 bind=spec.bind,
                 port=spec.port,
                 state_file=_state_file(spec),
+                allow=spec.allow,
                 radio_config=radio_config(settings),
             )
             roles[spec.name] = companion

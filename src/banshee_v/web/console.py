@@ -63,6 +63,11 @@ class Console:
             raise KeyError("the radio has not started")
         return self._manager
 
+    def _client(self, name: str) -> str | None:
+        role = getattr(self._manager, "role", lambda _: None)(name)
+        client: str | None = getattr(role, "client", lambda: None)()
+        return client
+
     def _location(self, name: str) -> list[float] | None:
         role = getattr(self._manager, "role", lambda _: None)(name)
         where = getattr(role, "location", lambda: None)()
@@ -89,6 +94,9 @@ class Console:
                     "stale": bool(figures.get("stale", False)),
                     "advert_interval_hours": role.advert_interval_hours,
                     "location": self._location(role.name),
+                    "phone_access": role.bind != "127.0.0.1",
+                    "allow": list(role.allow),
+                    "client": self._client(role.name),
                     "adverts": bool(manager and role.name in health and manager.adverts(role.name)),
                     "advert_at": _clock_time(
                         manager.advert_sent.get(role.name) if manager is not None else None

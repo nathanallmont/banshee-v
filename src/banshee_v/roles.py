@@ -191,6 +191,7 @@ class CompanionRole:
         port: int,
         state_file: Path,
         radio_config: Mapping[str, int],
+        allow: tuple[str, ...] = (),
     ) -> None:
         self._seed = seed
         # What the companion reports to apps; the shared radio itself cannot be retuned through it.
@@ -199,11 +200,17 @@ class CompanionRole:
         self._bind = bind
         self._port = port
         self._state_file = state_file
+        self._allow = allow
+        self._server: Any = None
         self.listening: tuple[str, int] | None = None
         self._companion: Any = None
         self._radio: VirtualRadio | None = None
 
     adverts = True
+
+    def client(self) -> str | None:
+        """The address of the app connected now, if any (a companion serves one at a time)."""
+        return getattr(self._server, "client", None)
 
     def state(self) -> dict[str, Any] | None:
         """The running companion's contacts, channels and settings, as its state file holds them."""
@@ -251,17 +258,21 @@ class CompanionRole:
             radio_config=self.radio_config,
         )
         server = PersistentFrameServer(
-            companion, identity.get_public_key()[:1].hex(), port=self._port, bind_address=self._bind
+            companion,
+            identity.get_public_key()[:1].hex(),
+            port=self._port,
+            bind_address=self._bind,
+            allow=self._allow,
         )
         await companion.start()
         saving = asyncio.create_task(companion.keep_saved())
         try:
             await server.start()
             self.listening = (self._bind, self._port)
-            self._companion, self._radio = companion, radio
+            self._companion, self._radio, self._server = companion, radio, server
             await asyncio.Event().wait()
         finally:
-            self._companion = self._radio = None
+            self._companion = self._radio = self._server = None
             self.listening = None
             await server.stop()
             saving.cancel()

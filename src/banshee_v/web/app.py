@@ -11,6 +11,7 @@ from pathlib import Path
 
 from aiohttp import web
 
+from banshee_v.network import home_network
 from banshee_v.roles import AdvertRefusedError
 from banshee_v.settings_file import SettingsDamagedError
 from banshee_v.web import events, manage, pages
@@ -20,7 +21,6 @@ from banshee_v.web.auth import (
     Lockout,
     Sessions,
     WrongCodeError,
-    home_network,
 )
 from banshee_v.web.console import Console
 from banshee_v.web.keys import CLOSING, CONSOLE, CSRF, LOCKOUT, SESSIONS, STORE

@@ -63,6 +63,23 @@ def edit_role(
     return edit
 
 
+def phone_access(name: str, on: bool, addresses: str) -> Edit:
+    """AC14: listen on the home network for the listed addresses only, or on the host only."""
+    allow = [a for a in addresses.replace(",", " ").split() if a]
+
+    def edit(raw: Raw) -> None:
+        entry = role_entry(raw, name)
+        if entry.get("kind") != "companion":
+            raise ValueError("phone access is for companions")
+        if on:
+            entry.update(bind="0.0.0.0", allow=allow)  # noqa: S104 - Checked by the allow list.
+        else:
+            entry.pop("bind", None)
+            entry.pop("allow", None)
+
+    return edit
+
+
 def remove_role(name: str) -> Edit:
     """The role leaves the settings; its key and state files stay where they are."""
 

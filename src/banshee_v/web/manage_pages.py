@@ -82,6 +82,25 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
         parts.append(form(f"{base}/location", place, "Save location"))
         none = hidden(csrf, None) + '<input type="hidden" name="clear" value="1">'
         parts.append(form(f"{base}/location", none, "No location", quiet=True))
+    if role["kind"] == "companion":
+        phone = (
+            hidden(csrf, version)
+            + choice(
+                "access",
+                "Phone access (MeshCore app over Wi-Fi)",
+                [("off", "Off: this host only"), ("on", "On: the addresses below")],
+                "on" if role["phone_access"] else "off",
+                scope,
+            )
+            + field(
+                "allow",
+                "Phone addresses allowed (home network, space or comma between)",
+                " ".join(role["allow"]),
+                scope=scope,
+                autocomplete="off",
+            )
+        )
+        parts.append(form(f"{base}/phone", phone, "Save phone access"))
     parts.append(identity_forms(role, csrf))
     gone = hidden(csrf, version)
     parts.append(

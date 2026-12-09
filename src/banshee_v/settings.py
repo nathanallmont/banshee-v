@@ -12,6 +12,7 @@ from typing import Any
 from banshee_v.advert import check_node_name
 from banshee_v.airtime import LoraSettings
 from banshee_v.budget import AirtimeBudget
+from banshee_v.network import home_network
 from banshee_v.regions import REGIONS, preset_of
 
 ROLE_KINDS = frozenset({"companion", "guest"})
@@ -41,6 +42,8 @@ class RoleSettings:
     port: int
     node_name: str = ""
     bind: str = LOOPBACK
+    # AC14: phone access. Off the host, a companion accepts only these addresses (and loopback).
+    allow: tuple[str, ...] = ()
     # Companions only: contacts, channels, name and settings across restarts.
     state_file: Path | None = None
     # Guests only (ADR 0002).
@@ -192,7 +195,7 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
         raise ValueError(f"{where}.kind must be one of {', '.join(sorted(ROLE_KINDS))}")
     common = {"name", "kind", "share", "key_file", "port"}
     if kind == "companion":
-        _table(entry, where, common | {"node_name", "state_file"}, {"bind"})
+        _table(entry, where, common | {"node_name", "state_file"}, {"bind", "allow"})
     else:
         _table(
             entry,
@@ -222,6 +225,7 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
         return replace(
             role,
             bind=bind,
+            allow=_allow(entry, bind, where),
             state_file=_path(_get(entry, "state_file", str, where), base),
         )
     command = _get(entry, "command", list, where)
@@ -245,6 +249,23 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
         config_file=_path(_get(entry, "config_file", str, where), base),
         send_rule=rule,
     )
+
+
+def _allow(entry: Mapping[str, Any], bind: str, where: str) -> tuple[str, ...]:
+    """AC14: listening beyond the host needs a list of home-network client addresses."""
+    raw = _get(entry, "allow", list, where) if "allow" in entry else []
+    allow = []
+    for value in raw:
+        try:
+            address = str(ipaddress.ip_address(value))
+        except (TypeError, ValueError):
+            raise ValueError(f"{where}.allow must list IP addresses") from None
+        if not home_network(address):
+            raise ValueError(f"{where}.allow: {address} is not on the home network")
+        allow.append(address)
+    if bind != LOOPBACK and not allow:
+        raise ValueError(f"{where}.allow must list the phones' addresses to listen beyond the host")
+    return tuple(allow)
 
 
 def _unique(values: list[str], what: str) -> None:

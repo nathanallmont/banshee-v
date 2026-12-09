@@ -6,6 +6,7 @@ const fmt = {
   share: (r) => (r.share * 100).toFixed(1) + "%",
   node_name: (r) => r.node_name || "-",
   advert_at: (r) => r.advert_at || "-",
+  client: (r) => r.client || "none",
 };
 
 function setText(root, field, text) {
@@ -14,7 +15,7 @@ function setText(root, field, text) {
 }
 
 function showRole(card, role) {
-  for (const key of ["state", "node_name", "port", "packets_in", "packets_out", "airtime_s", "share", "advert_at"]) {
+  for (const key of ["state", "node_name", "port", "packets_in", "packets_out", "airtime_s", "share", "advert_at", "client"]) {
     setText(card, key, fmt[key] ? fmt[key](role) : String(role[key]));
   }
   const state = card.querySelector('[data-f="state"]');

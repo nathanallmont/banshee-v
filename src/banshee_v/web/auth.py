@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import ipaddress
 import json
 import logging
 import secrets
@@ -23,10 +22,6 @@ MAX_FAILURES = 5
 LOCK_SECONDS = 15 * 60
 # scrypt at about 16 MiB and a few tens of milliseconds on a Pi: slow to guess, cheap to sign in.
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**14, 8, 1
-HOME_NETWORKS = tuple(
-    ipaddress.ip_network(n)
-    for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "fe80::/10")
-)
 
 Clock = Callable[[], float]
 
@@ -190,16 +185,3 @@ class Sessions:
         now = self._clock()
         for token in [t for t, (_, seen) in self._live.items() if now - seen > IDLE_SECONDS]:
             del self._live[token]
-
-
-def home_network(address: str | None) -> bool:
-    """True for loopback, RFC 1918, IPv6 unique-local and IPv6 link-local addresses only."""
-    if not address:
-        return False
-    try:
-        ip = ipaddress.ip_address(address.split("%", 1)[0])
-    except ValueError:
-        return False
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
-    return ip.is_loopback or any(ip in network for network in HOME_NETWORKS)

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from banshee_v.network import home_network
 from banshee_v.web.auth import (
     IDLE_SECONDS,
     LOCK_SECONDS,
@@ -17,7 +18,6 @@ from banshee_v.web.auth import (
     AuthError,
     Lockout,
     Sessions,
-    home_network,
 )
 
 

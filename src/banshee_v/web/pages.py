@@ -158,6 +158,12 @@ def _role_card(role: dict[str, Any], csrf: str, version: str | None) -> str:
             if role["adverts"]
             else ""
         )
+        + (
+            '<p class="when">App connected '
+            f'<span data-f="client">{escape(str(role.get("client") or "none"))}</span></p>'
+            if role["kind"] == "companion"
+            else ""
+        )
         + '<p class="note" data-f="message" role="status" aria-live="polite"></p>'
         + role_editor(role, csrf, version)
     )
