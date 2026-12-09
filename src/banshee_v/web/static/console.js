@@ -24,7 +24,22 @@ function showRole(card, role) {
   }
 }
 
+// The mark's mouth turns ember resin briefly whenever a role has sent since the last update.
+const mark = document.querySelector(".bv-mark");
+let sentBefore = null;
+let markTimer = 0;
+function showSending(snapshot) {
+  const sent = snapshot.roles.reduce((sum, role) => sum + role.packets_out, 0);
+  if (mark && sentBefore !== null && sent > sentBefore) {
+    mark.classList.add("is-transmitting");
+    clearTimeout(markTimer);
+    markTimer = setTimeout(() => mark.classList.remove("is-transmitting"), 700);
+  }
+  sentBefore = sent;
+}
+
 function show(snapshot) {
+  showSending(snapshot);
   setText(document, "modem", snapshot.modem);
   setText(document, "frequency", (snapshot.frequency_hz / 1e6).toFixed(3));
   setText(document, "tx_power_dbm", String(snapshot.tx_power_dbm));

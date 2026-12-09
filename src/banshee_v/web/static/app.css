@@ -13,17 +13,14 @@ main.wide { max-width: 1180px; }
 code, .num { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0.9em; }
 code { color: var(--hi-accent-bright); overflow-wrap: anywhere; }
 
-/* Brand: the V-and-arcs mark beside the wordmark. */
+/* Brand (hand-off locked 9 Dec 2026): ember resin marks transmitting and nothing else. */
+:root { --bv-ember-resin: #d4793f; }
 .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
-.mark { width: 34px; height: 34px; }
-.mark-v { stroke: var(--hi-accent); stroke-width: 1.6; }
-.mark-a1 { stroke: var(--hi-accent-bright); stroke-width: 1.4; }
-.mark-a2 { stroke: var(--hi-accent-soft); stroke-width: 1.4; }
-.mark-a3 { stroke: var(--hi-accent); stroke-width: 1.4; }
-.mark-dot { fill: var(--hi-accent-bright); }
-.sending .mark-dot { fill: var(--hi-ember); }
-.word { font: 400 30px/1 "Bebas Neue", sans-serif; letter-spacing: 0.08em; color: var(--hi-text); }
-.word b { font-weight: 400; color: var(--hi-accent-bright); }
+.lockup { display: block; height: 56px; width: auto; max-width: 100%; }
+.bv-mark { width: 34px; height: 34px; flex: none; }
+.wordmark { display: block; height: 22px; width: auto; }
+.bv-mark .bv-mouth { transition: fill 120ms linear; }
+.bv-mark.is-transmitting .bv-mouth { fill: var(--bv-ember-resin); }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
 .top .brand { margin: 0; }
 
@@ -66,7 +63,6 @@ p { margin: 8px 0; color: var(--hi-text-secondary); }
   main { padding: 20px 14px 32px; }
   main.narrow { padding-top: 8vh; }
   .block .body { padding: 6px 16px 18px; }
-  .word { font-size: 26px; }
 }
 
 /* Console. */

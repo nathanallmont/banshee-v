@@ -26,7 +26,7 @@ For `docs/requirements/admin-screen.md` (agreed 2026-12-08, AC1 to AC14).
 
 Amber Clad's theme, harbour-ink 0.1.0 (`tokens.css`), copied once into `static/harbour-ink.css` with its version noted; dark hairline panels, corner brackets, Bebas Neue for caps, Manrope for text, JetBrains Mono for every number. The three fonts (SIL Open Font Licence) are bundled as woff2 files with their licences.
 
-banshee-v's own mark: a wordmark "BANSHEE-V" in Bebas Neue, "BANSHEE" in `--hi-text`, "-V" in `--hi-accent-bright`, beside a small mark of three radio arcs that meet in a V (hairline strokes, `--hi-accent`; ember dot at the point when transmitting). SVG, in `static/logo.svg`; also the favicon.
+banshee-v's own brand, locked 9 Dec 2026 (owner's hand-off): the Mask mark (a hooded face inside an outer rim, the brows forming the V) in `--hi-accent`, beside the BANSHEE-V wordmark as shapes. Sign-in and first-run pages show the lockup (`static/lockup.svg`); the console header shows the mark inline with the small wordmark (`static/wordmark-small.svg`). The mark's mouth turns ember resin `#d4793f` for 0.7 s when a role has sent since the last update; ember resin is used for nothing else. Favicons: `favicon.svg`, `favicon.ico`, `apple-touch-icon.png`. The hand-off's `tokens.css` loads Google Fonts, so it is not used (AC12); its colours match harbour-ink.
 
 ## Failure modes
 

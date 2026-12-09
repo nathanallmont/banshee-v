@@ -71,7 +71,7 @@ def test_setup_then_sign_in(tmp_path: Path) -> None:
         assert cookie["httponly"] and cookie["samesite"] == "Strict"
         home = await client.get("/")
         assert home.status == 200
-        assert "BANSHEE" in await home.text()
+        assert "bv-mark" in await home.text()
 
     run(tmp_path, body)
 
@@ -102,7 +102,7 @@ def test_every_page_needs_a_session(tmp_path: Path) -> None:
         client.session.cookie_jar.clear()
         assert (await client.get("/", allow_redirects=False)).headers["Location"] == "/sign-in"
         assert (await client.post("/sign-out", allow_redirects=False)).status == 401
-        assert (await client.get("/static/logo.svg")).status == 200  # Assets are public.
+        assert (await client.get("/static/favicon.svg")).status == 200  # Assets are public.
 
     run(tmp_path, body)
 

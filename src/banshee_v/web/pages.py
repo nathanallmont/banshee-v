@@ -5,18 +5,35 @@ from __future__ import annotations
 from html import escape
 from typing import Any
 
+# The locked mark (brand hand-off, 9 Dec 2026); its mouth turns ember resin while transmitting.
 MARK = (
-    '<svg class="mark" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke-linecap="round">'
-    '<path d="M5 6 16 26 27 6" class="mark-v"/>'
-    '<path d="M12.2 19a5 5 0 0 1 7.6 0" class="mark-a1"/>'
-    '<path d="M9.6 14.6a9.5 9.5 0 0 1 12.8 0" class="mark-a2"/>'
-    '<path d="M7.6 10.3a13.6 13.6 0 0 1 16.8 0" class="mark-a3"/>'
-    '<circle cx="16" cy="26" r="1.9" class="mark-dot"/></svg>'
+    '<svg class="bv-mark" viewBox="0 0 64 64" aria-hidden="true">'
+    '<path d="M32 2 C35 4 57 6 57 30 L57 44 L32 62 L7 44 L7 30 C7 6 29 4 32 2 Z" '
+    'transform="translate(32 32) scale(0.97) translate(-32 -32)" stroke="#2e9488" '
+    'stroke-width="1.649" fill="none"/>'
+    '<g transform="translate(32 32) scale(0.82) translate(-32 -32)">'
+    '<path d="M32 2 C35 4 57 6 57 30 L57 44 L32 62 L7 44 L7 30 C7 6 29 4 32 2 Z '
+    "M18 20 L21 16 L24 19 L27 14 L30 18 L32 13 L34 18 L37 14 L40 19 L43 16 L46 20 "
+    'L46 40 L32 52 L18 40 Z" fill="#2e9488" fill-rule="evenodd"/>'
+    '<path d="M20 24 L31 30 L31 34 L21 28 Z M44 24 L33 30 L33 34 L43 28 Z" fill="#2e9488"/>'
+    '<ellipse class="bv-mouth" cx="32" cy="42" rx="3.5" ry="5.5" fill="#2e9488"/></g></svg>'
 )
 
 
 def brand() -> str:
-    return f'<div class="brand">{MARK}<span class="word">BANSHEE<b>-V</b></span></div>'
+    """The full lockup, for the first-run and sign-in pages."""
+    return (
+        '<div class="brand"><img class="lockup" src="/static/lockup.svg" '
+        'alt="banshee-v" width="327" height="56"></div>'
+    )
+
+
+def header_brand() -> str:
+    """The live mark and the small wordmark, for the console's header bar."""
+    return (
+        f'<div class="brand">{MARK}<img class="wordmark" src="/static/wordmark-small.svg" '
+        'alt="banshee-v" width="114" height="22"></div>'
+    )
 
 
 def layout(title: str, body: str, *, wide: bool = False, script: str | None = None) -> str:
@@ -25,7 +42,9 @@ def layout(title: str, body: str, *, wide: bool = False, script: str | None = No
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{escape(title)} · banshee-v</title>"
-        '<link rel="icon" href="/static/logo.svg" type="image/svg+xml">'
+        '<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">'
+        '<link rel="icon" href="/static/favicon.ico" sizes="16x16 32x32 48x48">'
+        '<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">'
         '<link rel="stylesheet" href="/static/harbour-ink.css">'
         '<link rel="stylesheet" href="/static/app.css">'
         f'{tail}</head><body><main class="{"wide" if wide else "narrow"}">'
@@ -82,7 +101,7 @@ def sign_in_page(csrf: str, error: str | None = None) -> str:
 
 def top_bar(csrf: str) -> str:
     return (
-        f'<header class="top">{brand()}'
+        f'<header class="top">{header_brand()}'
         '<form method="post" action="/sign-out">'
         f'<input type="hidden" name="csrf" value="{escape(csrf)}">'
         '<button type="submit" class="quiet">Sign out</button></form></header>'
