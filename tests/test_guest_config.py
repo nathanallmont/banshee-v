@@ -125,3 +125,13 @@ def test_an_advert_interval_set_in_the_app_stays_until_the_screen_changes_it(
         template, out, {**VALUES, "advert_interval_hours": "6"}, secrets, "repeater"
     )
     assert load(out)["repeater"]["send_advert_interval_hours"] == 6
+
+
+def test_upgrading_keeps_an_interval_already_set_in_the_app(tmp_path: Path) -> None:
+    template, out, secrets = setup(tmp_path)
+    data = load(out)
+    data["repeater"]["send_advert_interval_hours"] = 24
+    save(out, data)
+    (tmp_path / "relay.yaml.screen.json").unlink()  # A config from before the record existed.
+    guest_config.prepare(template, out, VALUES, secrets, "repeater")
+    assert load(out)["repeater"]["send_advert_interval_hours"] == 24

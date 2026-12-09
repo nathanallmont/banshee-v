@@ -105,15 +105,19 @@ def _screen_file(out: Path) -> Path:
 
 
 def _apply_shared(kept: dict[str, Any], fresh: dict[str, Any], rule: str, record: Path) -> None:
-    """A shared value from the screen goes in only when the screen changed it since last time."""
-    last = json.loads(record.read_text("utf-8")) if record.exists() else {}
+    """A shared value from the screen goes in only when the screen changed it since last time.
+
+    With no record yet (a config from before this rule) the config's value is kept.
+    """
+    first = not record.exists()
+    last = {} if first else json.loads(record.read_text("utf-8"))
     now: dict[str, Any] = {}
     for path in SHARED[rule]:
         key, value = "/".join(map(str, path)), _get(fresh, path)
         if value is _MISSING:
             continue
         now[key] = value
-        if last.get(key, _MISSING) != value:
+        if not first and last.get(key, _MISSING) != value:
             _set(kept, path, value)
     write_atomic(record, json.dumps(now) + "\n")
 
