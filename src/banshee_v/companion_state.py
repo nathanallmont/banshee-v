@@ -136,6 +136,13 @@ class PersistentCompanion(CompanionRadio):  # type: ignore[misc]
                     self.save_now()
 
 
+def app_name(raw: bytes) -> str | None:
+    """An app's own name made safe to show: printable, at most 32 characters; None if empty."""
+    text = raw.split(b"\0", 1)[0].decode("utf-8", errors="replace")
+    clean = "".join(ch for ch in text if ch.isprintable()).strip()[:32]
+    return clean or None
+
+
 class PersistentFrameServer(CompanionFrameServer):  # type: ignore[misc]
     """Save hooks routed to the state file, plus MeshCore's raw-packet log push.
 
@@ -148,6 +155,7 @@ class PersistentFrameServer(CompanionFrameServer):  # type: ignore[misc]
         super().__init__(*args, **kwargs)
         self._allow = frozenset(allow)
         self.client: str | None = None
+        self.app_name: str | None = None
 
     def allowed(self, address: str | None) -> bool:
         if not address:
@@ -170,13 +178,18 @@ class PersistentFrameServer(CompanionFrameServer):  # type: ignore[misc]
             writer.close()
             return
         log.info("companion port %s: client %s connected", self.port, address)
-        self.client = address
+        self.client, self.app_name = address, None
         try:
             await super()._handle_client(reader, writer)
         finally:
             if self.client == address:
-                self.client = None
+                self.client, self.app_name = None, None
             log.info("companion port %s: client %s left", self.port, address)
+
+    async def _cmd_app_start(self, data: bytes) -> None:
+        """MeshCore's app start: version, 6 reserved bytes, then the app's name (kept)."""
+        self.app_name = app_name(data[7:]) if len(data) >= 7 else None
+        await super()._cmd_app_start(data)
 
     # openHop leaves this push to the host; MeshCore sends it and the Live feed needs it.
     def _setup_push_callbacks(self) -> None:

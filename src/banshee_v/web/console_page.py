@@ -19,8 +19,6 @@ ICONS = {
     '<path d="M8.5 10V7a3.5 3.5 0 0 1 7 0v3"/>',
 }
 
-MESSAGE = '<p class="note" data-f="message" role="status" aria-live="polite"></p>'
-
 
 def icon(name: str) -> str:
     return (
@@ -112,7 +110,7 @@ def _role_panel(role: dict[str, Any], csrf: str, version: str | None) -> str:
         )
         + "</dl>"
     )
-    inner = facts + advert + MESSAGE + role_editor(role, csrf, version)
+    inner = facts + advert + role_editor(role, csrf, version)
     return _panel(f"role-{name}", name, inner, tag=str(role["kind"]), role=name)
 
 
@@ -153,12 +151,8 @@ def console_body(
             '<span class="device-name">Add role</span>'
             '<span class="device-sub">companion or room server</span></button>'
         )
-        panels += _panel("add", "Add role", add_role_form(csrf, version, has_guest) + MESSAGE)
-    radio = (
-        _panel("radio", "Radio", MESSAGE + radio_editor(snapshot, csrf, version))
-        if editable
-        else ""
-    )
+        panels += _panel("add", "Add role", add_role_form(csrf, version, has_guest))
+    radio = _panel("radio", "Radio", radio_editor(snapshot, csrf, version)) if editable else ""
     admin = (
         '<button type="button" class="fold" data-opens="admin" aria-expanded="false">'
         f'<span class="fold-icon">{icon("admin")}</span><span class="fold-title">Admin</span>'

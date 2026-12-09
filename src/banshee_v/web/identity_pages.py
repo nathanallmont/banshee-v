@@ -29,8 +29,9 @@ def identity_forms(role: dict[str, Any], csrf: str) -> str:
         )
     paste = plain + field(
         "key",
-        "Private key to import (128 hex characters)",
+        "Private key to import",
         scope=name,
+        placeholder="128 hex characters",
         required="",
         autocomplete="off",
         spellcheck="false",
