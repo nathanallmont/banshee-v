@@ -27,16 +27,16 @@ MARK = (
 def brand() -> str:
     """The full lockup, for the first-run and sign-in pages."""
     return (
-        '<div class="brand centred"><img class="lockup" src="/static/lockup.svg" '
+        f'<div class="brand centred"><img class="lockup" src="{asset("lockup.svg")}" '
         'alt="banshee-v" width="327" height="56"></div>'
     )
 
 
 def header_brand() -> str:
-    """The live mark and the small wordmark, for the console's header bar."""
+    """The live mark and the lockup's own wordmark (speed lines included), for the header bar."""
     return (
-        f'<div class="brand">{MARK}<img class="wordmark" src="/static/wordmark-small.svg" '
-        'alt="banshee-v" width="198" height="38"></div>'
+        f'<div class="brand">{MARK}<img class="wordmark" src="{asset("wordmark.svg")}" '
+        'alt="banshee-v" width="249" height="38"></div>'
     )
 
 
