@@ -25,7 +25,7 @@ Last reconciled: 2026-12-09 - item 12 added (owner); items 6 and 7 built (owner'
 
 | #   | What it is | Done | Notes |
 | --- | ---------- | ---- | ----- |
-| 6   | Echo tracking: which repeaters pass on each role's packets (issue 25) | 2026-12-09 | Branch `echo-tracking` (`79e073f`): counts and repeaters on each role card; history in `service.echo_log` when set. Not merged; not on the Pi |
+| 6   | Echo tracking: which repeaters pass on each role's packets (issue 25) | 2026-12-09 | PR 44, live on the Pi 2026-12-09 21:26 UTC (`05ead5c`): counts and repeaters on each role card; history in `service.echo_log` when set (not set on the Pi) |
 | 7   | Radio backup, verify and restore in banshee-v (`banshee-v-radio-backup`) | 2026-12-09 | Branch `radio-backup` (`ae06d03`): High Charity's tool ported to Python, same file format. Not merged; not tried on a real radio |
 | 4   | Delete the Pi's copy of the room template made before the password move | 2026-12-09 | Was High Charity 83. Deleted 20:29 UTC on the owner's go, before item 3's 24-hour check (owner's choice); banshee-v still running. High Charity RUNBOOK's R.5 rollback is gone with it |
 | 1   | Repeat Mode from the MeshCore app never moves a companion off the mesh (AC16) | 2026-12-09 | Was High Charity 42. The app's save is acknowledged and changes nothing; the companion never repeats. Not yet on the Pi |

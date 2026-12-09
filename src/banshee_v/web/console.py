@@ -10,6 +10,7 @@ from banshee_v.settings import Settings
 
 if TYPE_CHECKING:
     from banshee_v.control import Control
+    from banshee_v.echoes import EchoTracker
 
 
 class Manager(Protocol):
@@ -37,8 +38,10 @@ class Console:
         *,
         airtime_used_s: Callable[[], float],
         control: Control | None = None,
+        echoes: EchoTracker | None = None,
     ) -> None:
         self._manager = manager
+        self.echoes = echoes
         self._settings = settings
         self._airtime_used_s = airtime_used_s
         self.control = control
@@ -89,6 +92,7 @@ class Console:
                 {
                     "name": role.name,
                     "kind": role.kind,
+                    "send_rule": role.send_rule,
                     "node_name": role.node_name,
                     "port": role.port,
                     "share": role.share,
@@ -104,6 +108,7 @@ class Console:
                     "allow": list(role.allow),
                     "client": self._client(role.name),
                     "path_hash_bytes": self._path_hash(role.name),
+                    "echoes": self.echoes.snapshot(role.name) if self.echoes else None,
                     "adverts": bool(manager and role.name in health and manager.adverts(role.name)),
                     "advert_at": _clock_time(
                         manager.advert_sent.get(role.name) if manager is not None else None

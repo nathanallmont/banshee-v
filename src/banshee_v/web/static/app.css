@@ -737,6 +737,12 @@ button.tile:hover {
 .facts div {
   min-width: 0;
 }
+.facts .half {
+  grid-column: span 2;
+}
+.facts .wide {
+  grid-column: 1 / -1;
+}
 .facts dt {
   font:
     500 11px/1.1 "JetBrains Mono",

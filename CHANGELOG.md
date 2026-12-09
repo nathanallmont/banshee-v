@@ -4,6 +4,7 @@
 
 - Repeat Mode from the MeshCore app never takes a companion off the mesh (AC16): the app's radio save is acknowledged so its name and position still save, the shared radio is not retuned, and a companion never repeats other nodes' packets, even from an older saved setting.
 - Saving a MeshCore preset sets its path hash size (1 to 3 bytes per hop) on every companion (AC17): a running one changes in place with no restart, a stopped one in its state file, a new one starts with it. Custom settings, and presets that set no size (EU/UK Narrow among them), leave each companion's size alone. The role card shows each running companion's size.
+- Echo tracking (backlog item 6, issue 25): each role's card shows how many of its sent packets were heard passed on by a repeater, and which repeaters (by path hash, with count and best SNR). Only repeats within the home radio's range are heard. Counts last until the service restarts; with `service.echo_log` set, each echo is also appended to that file once a minute (moved to `.1` past 1 MB). Trace packets are left out.
 
 ## 0.1.0 (2026-12-09)
 

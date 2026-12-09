@@ -12,6 +12,20 @@ const fmt = {
     r.path_hash_bytes
       ? `${r.path_hash_bytes} byte${r.path_hash_bytes > 1 ? "s" : ""} per hop`
       : "-",
+  // Item 6: sent packets heard passed on by a repeater, and which repeaters (by path hash).
+  echoed: (r) =>
+    r.echoes && r.echoes.sent ? `${r.echoes.echoed} of ${r.echoes.sent} sent` : "-",
+  repeaters: (r) =>
+    r.echoes && r.echoes.repeaters.length
+      ? r.echoes.repeaters
+          .slice(0, 8)
+          .map(
+            (p) =>
+              `${p.hash} ×${p.count}` +
+              (p.best_snr === null ? "" : ` (best ${p.best_snr.toFixed(1)} dB)`),
+          )
+          .join(" · ")
+      : "none heard",
 };
 
 function setText(root, field, text) {
@@ -47,6 +61,8 @@ function showRole(el, role, limit) {
     "advert_at",
     "client",
     "path_hash_bytes",
+    "echoed",
+    "repeaters",
   ]) {
     setText(el, key, fmt[key] ? fmt[key](role) : String(role[key]));
   }
