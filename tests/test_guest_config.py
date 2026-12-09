@@ -110,3 +110,18 @@ def test_a_damaged_config_is_refused_plainly(tmp_path: Path) -> None:
     out.write_text("repeater: [unclosed", "utf-8")
     with pytest.raises(ValueError, match="damaged"):
         guest_config.prepare(template, out, VALUES, secrets, "repeater")
+
+
+def test_an_advert_interval_set_in_the_app_stays_until_the_screen_changes_it(
+    tmp_path: Path,
+) -> None:
+    template, out, secrets = setup(tmp_path)
+    data = load(out)
+    data["repeater"]["send_advert_interval_hours"] = 24
+    save(out, data)
+    guest_config.prepare(template, out, VALUES, secrets, "repeater")
+    assert load(out)["repeater"]["send_advert_interval_hours"] == 24
+    guest_config.prepare(
+        template, out, {**VALUES, "advert_interval_hours": "6"}, secrets, "repeater"
+    )
+    assert load(out)["repeater"]["send_advert_interval_hours"] == 6
