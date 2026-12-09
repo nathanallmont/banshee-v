@@ -162,8 +162,10 @@ def test_location_for_a_companion(tmp_path: Path) -> None:
         assert status == 200 and reply["reload"] is False
         status, reply = await post(client, "/roles/companion/location", {**here, "latitude": "91"})
         assert status == 400 and "latitude" in reply["message"]
-        clear = {"csrf": form["csrf"], "clear": "1"}
-        assert (await post(client, "/roles/companion/location", clear))[0] == 200
+        status, reply = await post(
+            client, "/roles/companion/location/clear", {"csrf": form["csrf"]}
+        )
+        assert status == 200 and reply["reload"] is True
 
     run(tmp_path, body)
 

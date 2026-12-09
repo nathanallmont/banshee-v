@@ -133,6 +133,15 @@ source.onerror = () => {
   live.className = "live lost";
 };
 
+// After a save the form keeps what was saved; only passwords, keys and files are cleared.
+function settle(form) {
+  for (const el of form.elements) {
+    if (el.type === "password" || el.type === "file" || "clear" in el.dataset) el.value = "";
+    else if (el.tagName === "SELECT") for (const option of el.options) option.defaultSelected = option.selected;
+    else if ("defaultValue" in el) el.defaultValue = el.value;
+  }
+}
+
 for (const form of document.querySelectorAll("form.act")) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -156,7 +165,7 @@ for (const form of document.querySelectorAll("form.act")) {
       }
       const shown = form.querySelector('[data-f="key"]');
       if (shown && reply?.key) shown.textContent = reply.key;
-      if (response.ok && form.closest(".panel") && !shown) form.reset();
+      if (response.ok && !shown) settle(form);
       if (reply?.reload) setTimeout(() => window.location.reload(), 1200);
     } finally {
       button.disabled = false;

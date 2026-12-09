@@ -77,13 +77,15 @@ async def edit_role(request: web.Request, control: Control, form: Form) -> str:
 
 async def set_location(request: web.Request, control: Control, form: Form) -> str:
     name = request.match_info["name"]
-    if form.get("clear"):
-        return await control.set_location(name, None)
     at = (
         edits.number(form.get("latitude", ""), "latitude"),
         edits.number(form.get("longitude", ""), "longitude"),
     )
     return await control.set_location(name, at)
+
+
+async def clear_location(request: web.Request, control: Control, form: Form) -> str:
+    return await control.set_location(request.match_info["name"], None)
 
 
 async def phone_access(request: web.Request, control: Control, form: Form) -> str:
@@ -236,6 +238,8 @@ def routes(app: web.Application) -> None:
     app.router.add_post("/roles/{name}/backup", download_backup)
     app.router.add_post("/roles/{name}/edit", changing(edit_role))
     app.router.add_post("/roles/{name}/location", changing(set_location, reload=False))
+    # Reloads, so the emptied boxes show the screen's own truth.
+    app.router.add_post("/roles/{name}/location/clear", changing(clear_location))
     app.router.add_post("/roles/{name}/remove", changing(remove_role))
     app.router.add_post("/roles/{name}/phone", changing(phone_access))
     app.router.add_post("/radio", changing(edit_radio))
