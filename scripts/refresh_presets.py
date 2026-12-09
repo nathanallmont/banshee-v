@@ -21,7 +21,7 @@ def main() -> int:
         return 1
     fetched = datetime.date.today().isoformat()
     copy = {"source": SOURCE, "fetched": fetched, "entries": entries}
-    TARGET.write_text(json.dumps(copy, indent=2, ensure_ascii=False) + "\n", "utf-8")
+    TARGET.write_text(json.dumps(copy, indent=2, ensure_ascii=False) + "\n", "utf-8", newline="\n")
     print(f"{len(entries)} presets saved to {TARGET.name}")
     return 0
 
