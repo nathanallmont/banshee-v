@@ -32,7 +32,7 @@ def _int(value: Any, low: int, high: int) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
 
 
-def _check(backup: Any) -> None:
+def check_backup(backup: Any) -> None:
     """Checks the whole backup first, so a damaged one changes nothing."""
     ok = (
         isinstance(backup, dict)
@@ -165,7 +165,7 @@ def export_backup(key: bytes, state: dict[str, Any]) -> dict[str, Any]:
         "channels": [dict(c) for c in state["channels"]],
         "contacts": contacts,
     }
-    _check(backup)
+    check_backup(backup)
     return backup
 
 
@@ -175,7 +175,7 @@ def import_backup(role: RoleSettings, backup: Any) -> dict[str, Any]:
 
     if role.kind != "companion" or role.state_file is None:
         raise ValueError(f"role {role.name} is not a companion")
-    _check(backup)
+    check_backup(backup)
     key = bytes.fromhex(backup["privateKey"])
     public = LocalIdentity(key).get_public_key()
     if public.hex() != backup["publicKey"]:

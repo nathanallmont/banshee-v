@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `banshee-v-radio-backup backup|verify|restore <serial port | host:port> <file>` (backlog item 7, moved from High Charity): backs up a MeshCore companion radio's identity, settings, channels and contacts to a new owner-only file in the version 2 form `banshee-v-import-meshcore` reads; verifies a radio against one; restores one onto a radio on USB (refused over the network, where it would retune the shared radio; power above 10 refused). Works on a radio on USB or one of banshee-v's companions on 127.0.0.1. Never transmits.
+
 ## 0.1.0 (2026-12-09)
 
 - Logos come straight from the brand hand-off: the lined wordmark in the header, the ember hyphen restored; the mouth stays amber (owner's choice). Logo images are versioned so browsers load new ones.

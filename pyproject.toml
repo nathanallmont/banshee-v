@@ -14,6 +14,7 @@ dependencies = ["openhop-core==1.1.4", "pyserial==3.5", "aiohttp==3.14.5"]
 [project.scripts]
 banshee-v = "banshee_v.service:main"
 banshee-v-import-meshcore = "banshee_v.import_meshcore:main"
+banshee-v-radio-backup = "banshee_v.radio_backup:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
