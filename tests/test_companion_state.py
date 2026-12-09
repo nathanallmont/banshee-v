@@ -33,7 +33,7 @@ def meshcore_key() -> tuple[bytes, bytes]:
 
 
 def backup() -> dict[str, Any]:
-    """High Charity's radio backup, version 2, shaped like Banshee's on 2026-12-07."""
+    """A radio backup, version 2, shaped like a real one."""
     key, public = meshcore_key()
     return {
         "version": 2,

@@ -50,7 +50,7 @@ Settings validation, RoleManager, RadioSwitch and AirtimeBudget, import_backup (
 | --- | --- |
 | Presets are a copy of MeshCore's community list (`presets.json`, dated), refreshed by `scripts/refresh_presets.py` before a release; 433 MHz presets are left out | The screen loads nothing from the internet (AC12); the Heltec V4 covers 863 to 928 MHz only |
 | Power is capped at 10 in every region; a preset's network settings (path hash size) are not applied | No other region's legal limit has been verified; openHop's support for path hash size has not been checked |
-| Full backup is High Charity's version 2 form, not the MeshCore app's own file | The app's backup format could not be confirmed from a source |
+| Full backup is a version 2 JSON form, not the MeshCore app's own file | The app's backup format could not be confirmed from a source |
 | Room servers: location not set here; adverts and rename need `node_name` in the settings and `{{node_name}}` in the template | openhop_repeater's location keys not confirmed; the guest owns its own config |
 | No repeater to add | The repeater role is not built yet |
 | Plain HTTP on the home network | The password and exported keys cross the home Wi-Fi unencrypted; the screen answers the home network only |

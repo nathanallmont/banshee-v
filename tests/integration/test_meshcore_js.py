@@ -1,4 +1,4 @@
-"""High Charity item 68: its radio library (meshcore.js) works with banshee-v's companion."""
+"""The meshcore.js library works with banshee-v's companion."""
 
 from __future__ import annotations
 
@@ -104,5 +104,5 @@ def test_meshcore_js_reads_node_info_contacts_channels_messages_adverts_and_pack
     assert seen["channels"] == ["Public"]
     assert seen["push"] in {"advert", "new advert"}
     assert "Visitor" in seen["contactsAfter"]  # type: ignore[operator]
-    # hc-radio's Live feed: the raw packet with its signal, as MeshCore's firmware sends it.
+    # The raw packet with its signal, as MeshCore's firmware sends it.
     assert seen["rxLog"] == {"snr": -8.25, "rssi": -83, "bytes": len(visitor)}
