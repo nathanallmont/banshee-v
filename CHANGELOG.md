@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add role and import no longer ask for a role name: it is made from the node name (plain letters and digits, numbered if taken).
 - App connected shows only the app's name when it runs on the banshee-v host, and adds its address when it is elsewhere.
 - A form's reply shows beside its own save button again, not among the free-port buttons; a bad role name says so plainly. Room and repeater passwords have no rules: any characters, any length, escaped into the config.
 - Role cards show airtime as a percentage of the node's own allowance this hour.

@@ -105,3 +105,12 @@ def test_the_switch_records_every_packet_it_sends() -> None:
 
     asyncio.run(body())
     assert own.is_ours(packet)
+
+
+def test_role_names_are_made_from_node_names(tmp_path: Path) -> None:
+    settings = load_settings(setup(tmp_path))
+    assert edits.role_name_for(settings, "Virtual Repeater", "repeater") == "virtual-repeater"
+    assert edits.role_name_for(settings, "Banshee⚡ RS!", "room_server") == "banshee-rs"
+    assert edits.role_name_for(settings, "🦊", "room_server") == "room-server"
+    taken = settings.roles[0].name
+    assert edits.role_name_for(settings, taken, "companion") == f"{taken}-2"

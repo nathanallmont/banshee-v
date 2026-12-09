@@ -92,6 +92,17 @@ def remove_role(name: str) -> Edit:
     return edit
 
 
+def role_name_for(settings: Settings, node_name: str, kind: str) -> str:
+    """A role's internal name, made from its node name: plain letters and digits, never taken."""
+    words = "".join(ch.lower() if ch.isascii() and ch.isalnum() else "-" for ch in node_name)
+    base = "-".join(part for part in words.split("-") if part)[:32] or kind.replace("_", "-")
+    taken = {r.name for r in settings.roles}
+    name, n = base, 2
+    while name in taken:
+        name, n = f"{base}-{n}", n + 1
+    return name
+
+
 def add_role(
     settings: Settings, kind: str, name: str, node_name: str, port: int, share: float
 ) -> Edit:
