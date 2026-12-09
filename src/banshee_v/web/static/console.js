@@ -56,13 +56,10 @@ function showRole(el, role, limit) {
   // The bar: airtime used in the last hour against this node's own allowance.
   const level = el.querySelector('[data-f="level"]');
   const allowance = Math.max(0.001, role.airtime_share_s);
-  if (level)
-    level.style.width = `${Math.min(100, (100 * role.airtime_s) / allowance)}%`;
-  setText(
-    el,
-    "air",
-    `airtime ${role.airtime_s.toFixed(1)} of ${Math.round(allowance)} s this hour`,
-  );
+  const used = (100 * role.airtime_s) / allowance;
+  if (level) level.style.width = `${Math.min(100, used)}%`;
+  const shown = used > 0 && used < 1 ? "<1" : Math.round(used);
+  setText(el, "air", `airtime ${shown}%`);
   if (el.classList.contains("device")) el.classList.toggle("lit", running);
   for (const button of el.querySelectorAll("[data-show]")) {
     const wanted = button.dataset.show === "running" ? running : !running;
