@@ -84,6 +84,7 @@ class Console:
                 {
                     "name": role.name,
                     "kind": role.kind,
+                    "send_rule": role.send_rule,
                     "node_name": role.node_name,
                     "port": role.port,
                     "share": role.share,

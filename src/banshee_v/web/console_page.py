@@ -11,7 +11,10 @@ from banshee_v.web.pages import block
 # Line icons drawn in the accent; one per kind of tile.
 ICONS = {
     "companion": '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17.5h2"/>',
-    "guest": '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
+    "room": '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
+    "repeater": '<path d="M9.5 21 12 10l2.5 11M10.4 17h3.2"/><circle cx="12" cy="8" r="1.2"/>'
+    '<path d="M8.6 4.6a5 5 0 0 0 0 6.8M15.4 4.6a5 5 0 0 1 0 6.8"/>'
+    '<path d="M6.2 2.6a8.4 8.4 0 0 0 0 10.8M17.8 2.6a8.4 8.4 0 0 1 0 10.8"/>',
     "radio": '<path d="M12 12v9M8.5 21h7"/>'
     '<path d="M8 8a5.5 5.5 0 0 1 8 0M5.5 5.5a9 9 0 0 1 13 0"/><circle cx="12" cy="11" r="1.2"/>',
     "add": '<path d="M12 6v12M6 12h12"/>',
@@ -67,7 +70,9 @@ def _switch(name: str, running: bool, csrf: str) -> str:
 def _role_tile(role: dict[str, Any], csrf: str) -> str:
     name = str(role["name"])
     running = role["state"] == "running"
-    kind = "companion" if role["kind"] == "companion" else "guest"
+    kind = "companion" if role["kind"] == "companion" else "room"
+    if role.get("send_rule") == "repeater":
+        kind = "repeater"
     return (
         f'<div class="device{" lit" if running else ""}" data-role="{escape(name)}">'
         f'<button type="button" class="device-open" data-opens="role-{escape(name)}" '
