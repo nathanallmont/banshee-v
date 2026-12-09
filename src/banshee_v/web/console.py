@@ -91,6 +91,7 @@ class Console:
                     "packets_in": figures.get("packets_in", 0),
                     "packets_out": figures.get("packets_out", 0),
                     "airtime_s": round(figures.get("airtime_s", 0.0), 2),
+                    "airtime_share_s": round(role.share * settings.window_s, 2),
                     "stale": bool(figures.get("stale", False)),
                     "advert_interval_hours": role.advert_interval_hours,
                     "location": self._location(role.name),

@@ -38,8 +38,11 @@ function showRole(el, role, limit) {
   const state = el.querySelector('[data-f="state"]');
   if (state) state.className = running && !role.stale ? "on" : "off";
   setText(el, "sub", `${role.name} · ${running ? `heard ${role.packets_in} · sent ${role.packets_out}` : role.state}`);
+  // The bar: airtime used in the last hour against this node's own allowance.
   const level = el.querySelector('[data-f="level"]');
-  if (level) level.style.width = `${Math.min(100, (100 * role.airtime_s) / Math.max(0.001, role.share * limit))}%`;
+  const allowance = Math.max(0.001, role.airtime_share_s);
+  if (level) level.style.width = `${Math.min(100, (100 * role.airtime_s) / allowance)}%`;
+  setText(el, "air", `airtime ${role.airtime_s.toFixed(1)} of ${Math.round(allowance)} s this hour`);
   if (el.classList.contains("device")) el.classList.toggle("lit", running);
   for (const button of el.querySelectorAll("[data-show]")) {
     const wanted = button.dataset.show === "running" ? running : !running;
@@ -79,7 +82,7 @@ function flash(kind, total, className) {
   if (mark && before[kind] !== null && total > before[kind]) {
     mark.classList.add(className);
     clearTimeout(flashTimers[kind]);
-    flashTimers[kind] = setTimeout(() => mark.classList.remove(className), 700);
+    flashTimers[kind] = setTimeout(() => mark.classList.remove(className), 1200);
   }
   before[kind] = total;
 }

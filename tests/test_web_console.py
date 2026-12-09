@@ -159,6 +159,9 @@ def test_figures_are_pushed_and_carry_no_secrets(tmp_path: Path) -> None:
         assert snapshot["airtime_used_s"] == 12.5
         assert [r["name"] for r in snapshot["roles"]] == ["companion", "second"]
         assert snapshot["roles"][1]["state"] == "running"
+        # The tile bar's allowance is the role's share of the window, not of the total limit.
+        for role in snapshot["roles"]:
+            assert role["airtime_share_s"] == round(role["share"] * 3600, 2)
         text = json.dumps(snapshot)
         for secret in ("key_file", "token", "password", "keys/"):
             assert secret not in text
