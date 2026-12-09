@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from html import escape
 
-# The locked mark (brand hand-off, 9 Dec 2026); its mouth turns ember resin while transmitting.
+# The locked mark (brand hand-off, 9 Dec 2026); its mouth flashes on receive and send.
 MARK = (
     '<svg class="bv-mark" viewBox="0 0 64 64" aria-hidden="true">'
     '<path d="M32 2 C35 4 57 6 57 30 L57 44 L32 62 L7 44 L7 30 C7 6 29 4 32 2 Z" '
@@ -31,7 +31,7 @@ def header_brand() -> str:
     """The live mark and the small wordmark, for the console's header bar."""
     return (
         f'<div class="brand">{MARK}<img class="wordmark" src="/static/wordmark-small.svg" '
-        'alt="banshee-v" width="114" height="22"></div>'
+        'alt="banshee-v" width="198" height="38"></div>'
     )
 
 

@@ -71,22 +71,25 @@ function showStrip(s) {
   setText(document, "roles-note", `${running} of ${roles.length} running · tap a role for its settings`);
 }
 
-// The mark's mouth turns ember resin briefly whenever a role has sent since the last update.
+// The mark's mouth flashes when packets are heard (bright accent) or sent (ember resin) since the last update.
 const mark = document.querySelector(".bv-mark");
-let sentBefore = null;
-let markTimer = 0;
-function showSending(snapshot) {
-  const sent = snapshot.roles.reduce((sum, role) => sum + role.packets_out, 0);
-  if (mark && sentBefore !== null && sent > sentBefore) {
-    mark.classList.add("is-transmitting");
-    clearTimeout(markTimer);
-    markTimer = setTimeout(() => mark.classList.remove("is-transmitting"), 700);
+const before = { heard: null, sent: null };
+const flashTimers = {};
+function flash(kind, total, className) {
+  if (mark && before[kind] !== null && total > before[kind]) {
+    mark.classList.add(className);
+    clearTimeout(flashTimers[kind]);
+    flashTimers[kind] = setTimeout(() => mark.classList.remove(className), 700);
   }
-  sentBefore = sent;
+  before[kind] = total;
+}
+function showActivity(snapshot) {
+  flash("heard", snapshot.roles.reduce((sum, role) => sum + role.packets_in, 0), "is-receiving");
+  flash("sent", snapshot.roles.reduce((sum, role) => sum + role.packets_out, 0), "is-transmitting");
 }
 
 function show(snapshot) {
-  showSending(snapshot);
+  showActivity(snapshot);
   showStrip(snapshot);
   for (const role of snapshot.roles) {
     for (const el of document.querySelectorAll(`[data-role="${CSS.escape(role.name)}"]`)) showRole(el, role, snapshot.airtime_limit_s);

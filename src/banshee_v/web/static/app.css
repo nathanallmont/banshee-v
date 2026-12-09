@@ -13,14 +13,16 @@ main.wide { max-width: 1180px; }
 code, .num { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0.9em; }
 code { color: var(--hi-accent-bright); overflow-wrap: anywhere; }
 
-/* Brand: ember resin is banshee-v's amber (owner, 9 Dec 2026) and lights the mouth when sending. */
+/* Brand: the mouth flashes bright accent on receive and ember resin (transmit only, per the spec) on send. */
 :root { --bv-ember-resin: #d4793f; --hi-ember: var(--bv-ember-resin); }
 .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
 .lockup { display: block; height: 56px; width: auto; max-width: 100%; }
 .brand.centred { justify-content: center; }
-.bv-mark { width: 34px; height: 34px; flex: none; }
-.wordmark { display: block; height: 22px; width: auto; }
+.top .brand { gap: 18px; }
+.bv-mark { width: 56px; height: 56px; flex: none; }
+.wordmark { display: block; height: 38px; width: auto; }
 .bv-mark .bv-mouth { transition: fill 120ms linear; }
+.bv-mark.is-receiving .bv-mouth { fill: var(--hi-accent-bright); }
 .bv-mark.is-transmitting .bv-mouth { fill: var(--bv-ember-resin); }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
 .top .brand { margin: 0; }
@@ -61,6 +63,9 @@ button.warn { background: transparent; border-color: #e08a5c80; color: var(--hi-
 p { margin: 8px 0; color: var(--hi-text-secondary); }
 
 @media (max-width: 520px) {
+  .top .brand { gap: 14px; }
+  .bv-mark { width: 44px; height: 44px; }
+  .wordmark { height: 30px; }
   main { padding: 20px 14px 32px; }
   main.narrow { padding-top: 8vh; }
   .block .body { padding: 6px 16px 18px; }
