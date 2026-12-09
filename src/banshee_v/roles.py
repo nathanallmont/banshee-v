@@ -193,8 +193,10 @@ class CompanionRole:
         state_file: Path,
         radio_config: Mapping[str, int],
         allow: tuple[str, ...] = (),
+        path_hash_mode: int | None = None,
     ) -> None:
         self._seed = seed
+        self._path_hash_mode = path_hash_mode
         # What the companion reports to apps; the shared radio itself cannot be retuned through it.
         self.radio_config = dict(radio_config)
         self._node_name = node_name
@@ -232,6 +234,11 @@ class CompanionRole:
             return None
         return (prefs.latitude, prefs.longitude)
 
+    def path_hash_size(self) -> int | None:
+        """AC17: the running companion's bytes per hop in a path, or None when stopped."""
+        prefs = getattr(self._companion, "prefs", None)
+        return None if prefs is None else int(prefs.path_hash_mode) + 1
+
     def set_prefs(self, prefs: Mapping[str, Any]) -> bool:
         """Change the running companion's settings, saved as the app's are; False if stopped."""
         if self._companion is None:
@@ -265,6 +272,7 @@ class CompanionRole:
             node_name=self._node_name,
             state_file=self._state_file,
             radio_config=self.radio_config,
+            path_hash_mode=self._path_hash_mode,
         )
         server = PersistentFrameServer(
             companion,

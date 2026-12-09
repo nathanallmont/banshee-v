@@ -75,10 +75,18 @@ def set_prefs(path: Path, prefs: dict[str, Any]) -> None:
 
 
 class PersistentCompanion(CompanionRadio):  # type: ignore[misc]
-    """openHop's companion with its save hooks filled: prefs, contacts and channels in one file."""
+    """openHop's companion with its save hooks filled: prefs, contacts and channels in one file.
 
-    def __init__(self, *args: Any, state_file: Path, **kwargs: Any) -> None:
+    AC16: it shares the host's radio, so it never repeats other nodes' packets (MeshCore's
+    client repeat); the app's Repeat Mode save is acknowledged and changes nothing.
+    AC17: path_hash_mode is the preset's, for a companion with none saved yet.
+    """
+
+    def __init__(
+        self, *args: Any, state_file: Path, path_hash_mode: int | None = None, **kwargs: Any
+    ) -> None:
         self._state_file = state_file
+        self._path_hash_mode = path_hash_mode
         self._saved = read_state(state_file)
         self._dirty = asyncio.Event()
         self._loading = True
@@ -92,11 +100,19 @@ class PersistentCompanion(CompanionRadio):  # type: ignore[misc]
         self._loading = False
 
     def _load_prefs(self) -> None:
-        if self._saved is None:
-            return
+        saved = {} if self._saved is None else self._saved["prefs"]
+        if self._path_hash_mode is not None and "path_hash_mode" not in saved:
+            self.prefs.path_hash_mode = self._path_hash_mode
         for key in KEPT_PREFS:
-            if key in self._saved["prefs"]:
-                setattr(self.prefs, key, self._saved["prefs"][key])
+            if key in saved:
+                setattr(self.prefs, key, saved[key])
+        self.prefs.client_repeat = 0
+
+    def supports_client_repeat(self) -> bool:
+        return False
+
+    def set_client_repeat(self, value: int) -> None:
+        super().set_client_repeat(0)
 
     def _save_prefs(self) -> None:
         if not self._loading:

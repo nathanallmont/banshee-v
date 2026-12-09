@@ -8,6 +8,10 @@ const fmt = {
   advert_at: (r) => r.advert_at || "-",
   packets_in: (r) => String(r.packets_in),
   client: (r) => r.client || "none",
+  path_hash_bytes: (r) =>
+    r.path_hash_bytes
+      ? `${r.path_hash_bytes} byte${r.path_hash_bytes > 1 ? "s" : ""} per hop`
+      : "-",
 };
 
 function setText(root, field, text) {
@@ -42,6 +46,7 @@ function showRole(el, role, limit) {
     "share",
     "advert_at",
     "client",
+    "path_hash_bytes",
   ]) {
     setText(el, key, fmt[key] ? fmt[key](role) : String(role[key]));
   }

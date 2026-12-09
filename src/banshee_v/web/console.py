@@ -68,6 +68,11 @@ class Console:
         client: str | None = getattr(role, "client", lambda: None)()
         return client
 
+    def _path_hash(self, name: str) -> int | None:
+        role = getattr(self._manager, "role", lambda _: None)(name)
+        size: int | None = getattr(role, "path_hash_size", lambda: None)()
+        return size
+
     def _location(self, name: str) -> list[float] | None:
         role = getattr(self._manager, "role", lambda _: None)(name)
         where = getattr(role, "location", lambda: None)()
@@ -98,6 +103,7 @@ class Console:
                     "phone_access": role.bind != "127.0.0.1",
                     "allow": list(role.allow),
                     "client": self._client(role.name),
+                    "path_hash_bytes": self._path_hash(role.name),
                     "adverts": bool(manager and role.name in health and manager.adverts(role.name)),
                     "advert_at": _clock_time(
                         manager.advert_sent.get(role.name) if manager is not None else None

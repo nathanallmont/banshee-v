@@ -12,7 +12,7 @@ from aiohttp import web
 
 from banshee_v import edits, identity, ports
 from banshee_v.control import Control
-from banshee_v.presets import CUSTOM
+from banshee_v.presets import CUSTOM, PRESETS
 from banshee_v.settings_file import SettingsConflictError, SettingsDamagedError
 from banshee_v.web.auth import AuthError, WrongCodeError
 from banshee_v.web.keys import CONSOLE, LOCKOUT, STORE
@@ -155,7 +155,8 @@ async def edit_radio(request: web.Request, control: Control, form: Form) -> str:
         tx_power_dbm=edits.whole(form.get("tx_power_dbm", ""), "power"),
         receive_amplifier=amplifier,
     )
-    return await control.change(_version(form), edit)
+    size = PRESETS[preset].path_hash_size if preset in PRESETS else None
+    return await control.change_radio(_version(form), edit, size)
 
 
 async def restart_radio(request: web.Request, control: Control, form: Form) -> str:

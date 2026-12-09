@@ -109,6 +109,7 @@ def _role_panel(role: dict[str, Any], csrf: str, version: str | None) -> str:
         )
         + (
             '<div><dt>App connected</dt><dd data-f="client">-</dd></div>'
+            '<div><dt>Path hash</dt><dd data-f="path_hash_bytes">-</dd></div>'
             if role["kind"] == "companion"
             else ""
         )

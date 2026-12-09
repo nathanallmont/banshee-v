@@ -15,6 +15,7 @@ from banshee_v.keys import (
     load_or_create_token,
     meshcore_private_key,
 )
+from banshee_v.presets import PRESETS
 from banshee_v.roles import CompanionRole, Role, check_unique_first_bytes
 from banshee_v.send_rules import OWN_PACKETS, repeater_rule, room_server_rule
 from banshee_v.settings import RoleSettings, Settings
@@ -38,6 +39,7 @@ def build_roles(settings: Settings) -> dict[str, Role]:
                 state_file=_state_file(spec),
                 allow=spec.allow,
                 radio_config=radio_config(settings),
+                path_hash_mode=path_hash_mode(settings),
             )
             roles[spec.name] = companion
             keys[spec.name] = companion.public_key()
@@ -58,6 +60,13 @@ def radio_config(settings: Settings) -> dict[str, int]:
         "coding_rate": lora.coding_rate,
         "tx_power": settings.tx_power_dbm,
     }
+
+
+def path_hash_mode(settings: Settings) -> int | None:
+    """AC17: the chosen preset's path hash mode (bytes per hop less one); None if it sets none."""
+    preset = PRESETS.get(settings.preset or "")
+    size = preset.path_hash_size if preset is not None else None
+    return None if size is None else size - 1
 
 
 def _state_file(spec: RoleSettings) -> Path:
