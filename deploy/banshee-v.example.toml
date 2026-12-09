@@ -50,7 +50,7 @@ port = 5000
 # allow = ["192.168.1.23"]
 
 # The admin screen (off unless this table is here). Home network only; open
-# http://<host>:8080/ and claim it with the one-time code from the service log. Plain HTTP on the
+# http://<host>:8080/ and set the admin password (the first visitor sets it). Plain HTTP on the
 # LAN: the password and any exported key cross the home Wi-Fi unencrypted.
 # [admin]
 # listen = "0.0.0.0"

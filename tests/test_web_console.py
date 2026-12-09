@@ -109,9 +109,7 @@ def run(tmp_path: Path, body: Any, manager: FakeManager | None = None) -> FakeMa
         settings = load_settings(settings_file(tmp_path))
         console = Console(manager, settings, airtime_used_s=lambda: 12.5)
         store = AdminStore(tmp_path / "admin.json")
-        code = store.setup_code()
-        assert code is not None
-        store.complete_setup(code, PASSWORD)
+        store.complete_setup(PASSWORD)
         app = build_app(store, Sessions(), Lockout(), console)
         async with TestClient(TestServer(app)) as client:
             page = await client.get("/sign-in")
@@ -175,7 +173,7 @@ def free_port() -> int:
         return int(probe.getsockname()[1])
 
 
-def test_the_service_serves_the_screen_and_logs_the_setup_code(
+def test_the_service_serves_the_screen_and_logs_first_run(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     port = free_port()
@@ -204,7 +202,7 @@ def test_the_service_serves_the_screen_and_logs_the_setup_code(
     with caplog.at_level(logging.WARNING):
         asyncio.run(body())
     assert seen == [303]
-    assert "setup code" in caplog.text
+    assert "first run" in caplog.text
 
 
 def test_a_busy_port_leaves_the_radio_running(
