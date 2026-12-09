@@ -122,6 +122,18 @@ for (const picker of document.querySelectorAll('select[name="preset"]')) {
   sync();
 }
 
+// A room server's passwords show, and are required, only when Room server is the kind.
+for (const kind of document.querySelectorAll('select[name="kind"]')) {
+  const room = kind.form.querySelector("[data-room]");
+  const sync = () => {
+    if (!room) return;
+    room.hidden = kind.value !== "room_server";
+    for (const input of room.querySelectorAll("input")) input.disabled = room.hidden;
+  };
+  kind.addEventListener("change", sync);
+  sync();
+}
+
 const source = new EventSource("/events");
 source.onmessage = (event) => {
   show(JSON.parse(event.data));

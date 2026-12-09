@@ -183,7 +183,8 @@ button.tile:hover { background: var(--hi-panel-raised); }
 /* Radio form: four columns; the preset takes two, custom settings fill the next row. */
 .edit-form:has([data-custom]) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .edit-form:has([data-custom]) .field:has([name="preset"]) { grid-column: span 2; }
-.custom-radio { display: contents; }
+.custom-radio, .room-only { display: contents; }
+.room-only[hidden] { display: none; }
 .custom-radio[hidden] { display: none; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .field label { margin-top: 0; }

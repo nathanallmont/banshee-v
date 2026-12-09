@@ -63,6 +63,12 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
             step="1",
         )
     parts = [form(f"{base}/edit", main, "Save")]
+    if role["kind"] == "guest":
+        parts.append(
+            form(
+                f"{base}/passwords", hidden(csrf, None) + _passwords(scope, False), "Save passwords"
+            )
+        )
     if role["kind"] == "companion":
         where = role["location"] or ["", ""]
         place = (
@@ -223,6 +229,28 @@ def radio_editor(snapshot: dict[str, Any], csrf: str, version: str | None) -> st
     return f'<div class="edit">{save}{restart}</div>'
 
 
+def _passwords(scope: str, required: bool) -> str:
+    """A room server's admin and guest passwords; on a tile, a blank one is kept."""
+    hint = "Up to 15 characters" if required else "Blank keeps it"
+    extra = {"required": ""} if required else {}
+    return "".join(
+        field(
+            name,
+            label,
+            kind="password",
+            scope=scope,
+            autocomplete="new-password",
+            maxlength="15",
+            placeholder=hint,
+            **extra,
+        )
+        for name, label in (
+            ("admin_password", "Admin password"),
+            ("guest_password", "Guest password"),
+        )
+    )
+
+
 def add_role_form(csrf: str, version: str | None, has_guest: bool) -> str:
     if version is None:
         return "<p>The settings file cannot be read; fix it by hand to make changes here.</p>"
@@ -258,6 +286,11 @@ def add_role_form(csrf: str, version: str | None, has_guest: bool) -> str:
             max="100",
             step="0.1",
             required="",
+        )
+        + (
+            f'<div class="room-only" data-room hidden>{_passwords("add", True)}</div>'
+            if has_guest
+            else ""
         )
     )
     upload = (
