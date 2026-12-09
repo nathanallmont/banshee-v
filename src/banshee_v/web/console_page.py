@@ -107,6 +107,8 @@ def _role_panel(role: dict[str, Any], csrf: str, version: str | None) -> str:
             if role["adverts"]
             else ""
         )
+        + '<div><dt>Heard repeated</dt><dd data-f="echoed">-</dd></div>'
+        + '<div><dt>Repeaters</dt><dd data-f="repeaters">-</dd></div>'
         + (
             '<div><dt>App connected</dt><dd data-f="client">-</dd></div>'
             if role["kind"] == "companion"

@@ -18,6 +18,7 @@ from typing import Any
 from banshee_v.budget import AirtimeBudget
 from banshee_v.build import SYNC_WORD, build_roles
 from banshee_v.control import Control
+from banshee_v.echoes import EchoTracker
 from banshee_v.files import write_atomic
 from banshee_v.roles import RoleManager
 from banshee_v.send_rules import OWN_PACKETS
@@ -88,8 +89,10 @@ async def run_service(
     radio and every role here, with the screen and its sessions kept.
     """
     control = Control(SettingsFile(settings_path), settings, build_roles) if settings_path else None
-    console = Console(None, settings, airtime_used_s=lambda: 0.0, control=control)
+    echoes = EchoTracker(settings.echo_log)  # Item 6: kept across radio restarts.
+    console = Console(None, settings, airtime_used_s=lambda: 0.0, control=control, echoes=echoes)
     admin: list[Any] = []  # The admin screen's runner, once started; it outlives radio restarts.
+    flushing = asyncio.create_task(echoes.keep_flushed())
     try:
         while True:
             await _run_radio(settings, stop, radio_factory, console, control, admin, notify)
@@ -98,6 +101,9 @@ async def run_service(
             settings = control.settings
             log.info("radio restarting with the saved settings")
     finally:
+        flushing.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await flushing
         notify("STOPPING=1")
         for runner in admin:
             await runner.cleanup()
@@ -121,7 +127,15 @@ async def _run_radio(
     budget = AirtimeBudget(
         total_fraction=settings.total_fraction, window_s=settings.window_s, shares=settings.shares
     )
-    switch = RadioSwitch(radio, budget, settings.lora, on_sent=OWN_PACKETS.note)
+    echoes = console.echoes
+    switch = RadioSwitch(
+        radio,
+        budget,
+        settings.lora,
+        on_sent=OWN_PACKETS.note,
+        on_sent_by=echoes.sent if echoes else None,
+        on_heard=echoes.heard if echoes else None,
+    )
     manager = RoleManager(switch, roles, stale_after_s=settings.stale_after_s)
     console.attach(manager, settings, budget.used_s)
     if control is not None:

@@ -81,6 +81,8 @@ class Settings:
     # The Heltec V4.3's front-end receive amplifier; None leaves the modem as it is (item 74).
     receive_amplifier: bool | None = None
     admin: AdminSettings | None = None
+    # Item 6: the echo history, appended once a minute; None keeps counts in memory only.
+    echo_log: Path | None = None
     # AC5: the preset chosen on the admin screen (or "custom"); None leaves the file's own values.
     preset: str | None = None
 
@@ -146,7 +148,7 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
     tx_power_dbm = _in_range(radio, "tx_power_dbm", TX_POWER_DBM, "radio")
     preset = _preset(radio, lora, frequency_hz, tx_power_dbm)
     service = data["service"]
-    _table(service, "service", {"health_file", "health_interval_s"})
+    _table(service, "service", {"health_file", "health_interval_s"}, {"echo_log"})
     health_interval_s = float(_get(service, "health_interval_s", (int, float), "service"))
     if health_interval_s <= 0:
         raise ValueError("service.health_interval_s must be above 0")
@@ -170,6 +172,11 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
         modem=_modem(data["modem"], base),
         health_file=_path(_get(service, "health_file", str, "service"), base),
         health_interval_s=health_interval_s,
+        echo_log=(
+            _path(_get(service, "echo_log", str, "service"), base)
+            if "echo_log" in service
+            else None
+        ),
         receive_amplifier=receive_amplifier,
         preset=preset,
         admin=_admin(data["admin"], base, roles) if "admin" in data else None,
