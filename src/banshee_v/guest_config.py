@@ -1,0 +1,117 @@
+"""A guest's openHop config: written from its template on the first start, then kept as openHop
+saves it, changes made from the MeshCore app included. At each start banshee-v refreshes only the
+parts it owns (identity, modem link, radio, storage, name, advert interval, repeat mode) and any
+passwords set on the admin screen since the last start."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import yaml  # type: ignore[import-untyped]
+
+from banshee_v import room_passwords
+from banshee_v.files import write_atomic
+from banshee_v.guest import render_config
+
+Path_ = tuple[str | int, ...]
+_ROOM = ("identities", "room_servers", 0)
+COMMON: list[Path_] = [
+    ("radio_type",),
+    ("radio",),
+    ("modem_tcp",),
+    ("storage", "storage_dir"),
+    ("http", "enabled"),
+]
+OWNED: dict[str, list[Path_]] = {
+    "repeater": [
+        *COMMON,
+        ("repeater", "identity_key"),
+        ("repeater", "node_name"),
+        ("repeater", "mode"),
+        ("repeater", "send_advert_interval_hours"),
+    ],
+    "room_server": [
+        *COMMON,
+        ("repeater", "identity_key"),
+        ("repeater", "node_name"),
+        ("repeater", "mode"),
+        ("repeater", "send_advert_interval_hours"),
+        ("repeater", "direct_advert_interval_hours"),
+        (*_ROOM, "name"),
+        (*_ROOM, "type"),
+        (*_ROOM, "identity_key"),
+        (*_ROOM, "settings", "node_name"),
+        (*_ROOM, "settings", "flood_advert_interval_hours"),
+    ],
+}
+PASSWORDS: dict[str, dict[str, Path_]] = {
+    "repeater": {
+        "admin_password": ("repeater", "security", "admin_password"),
+        "guest_password": ("repeater", "security", "guest_password"),
+    },
+    "room_server": {
+        "admin_password": (*_ROOM, "settings", "admin_password"),
+        "guest_password": (*_ROOM, "settings", "guest_password"),
+    },
+}
+_MISSING = object()
+
+
+def _get(tree: Any, path: Path_) -> Any:
+    for step in path:
+        try:
+            tree = tree[step]
+        except (KeyError, IndexError, TypeError):
+            return _MISSING
+    return tree
+
+
+def _set(tree: Any, path: Path_, value: Any) -> None:
+    for step in path[:-1]:
+        if isinstance(step, str) and isinstance(tree, dict):
+            tree = tree.setdefault(step, {})
+        else:
+            tree = tree[step]
+    tree[path[-1]] = value
+
+
+def _load(path: Path) -> dict[str, Any]:
+    try:
+        data = yaml.safe_load(path.read_text("utf-8"))
+    except (yaml.YAMLError, UnicodeDecodeError) as err:
+        raise ValueError(
+            f"{path} is damaged ({err}); delete it to start again from the template"
+        ) from None
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} is damaged; delete it to start again from the template")
+    return data
+
+
+def _fresh(template: Path, values: dict[str, str], secrets: Path) -> dict[str, Any]:
+    text = template.read_text("utf-8")
+    filled = {**{kind: "" for kind in room_passwords.KINDS}, **room_passwords.for_config(secrets)}
+    for name, value in {**values, **filled}.items():
+        text = text.replace("{{" + name + "}}", value)
+    return yaml.safe_load(text)  # type: ignore[no-any-return]
+
+
+def prepare(template: Path, out: Path, values: dict[str, str], secrets: Path, rule: str) -> None:
+    """Write or refresh the guest's config before it starts; keep a copy of its passwords."""
+    rule = rule if rule in OWNED else "room_server"
+    fresh = _fresh(template, values, secrets)
+    if not out.exists() or any(_get(fresh, p) is _MISSING for p in PASSWORDS[rule].values()):
+        # First start, or a hand-made template laid out differently: write it whole.
+        render_config(template, out, {**values, **room_passwords.for_config(secrets)})
+        room_passwords.mirror(secrets, room_passwords.read(secrets))
+        return
+    kept = _load(out)
+    for path in OWNED[rule]:
+        value = _get(fresh, path)
+        if value is not _MISSING:
+            _set(kept, path, value)
+    for kind, value in room_passwords.pending(secrets).items():
+        _set(kept, PASSWORDS[rule][kind], value)
+    write_atomic(out, yaml.safe_dump(kept, allow_unicode=True, sort_keys=False))
+    found = {kind: _get(kept, path) for kind, path in PASSWORDS[rule].items()}
+    room_passwords.mirror(secrets, {k: str(v) for k, v in found.items() if v is not _MISSING})
