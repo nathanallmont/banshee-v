@@ -1,6 +1,6 @@
 # Requirement: banshee-v advert marker
 
-Status: proposed, awaiting the owner. Backlog item 12.
+Status: agreed (owner, 2026-12-09). Backlog item 12.
 
 ## Purpose
 
