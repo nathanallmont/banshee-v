@@ -232,7 +232,7 @@ function noteFor(form) {
     note.dataset.f = "message";
     note.setAttribute("role", "status");
     note.setAttribute("aria-live", "polite");
-    const button = form.querySelector("button");
+    const button = form.querySelector(':scope > button[type="submit"]');
     if (button) {
       const row = document.createElement("div");
       row.className = "act-row";

@@ -99,7 +99,7 @@ def add_role(
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {', '.join(KINDS)}")
     if not name or not all(ch.isalnum() or ch in "-_" for ch in name):
-        raise ValueError("name must be letters, digits, - or _")
+        raise ValueError("role name must be letters, digits, - or _, with no spaces")
     keys = settings.roles[0].key_file.parent
     states = [r.state_file.parent for r in settings.roles if r.state_file is not None]
     state = states[0] if states else keys.parent / "state"
