@@ -1,4 +1,4 @@
-"""Who may use the admin screen: setup code, password, sessions, lockout, home network."""
+"""Who may use the admin screen: first-run password, sessions, lockout, home network."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import hmac
 import json
 import logging
 import secrets
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -31,7 +32,7 @@ class AuthError(Exception):
 
 
 class WrongCodeError(AuthError):
-    """The setup code did not match: counts towards the lockout."""
+    """A wrong password: counts towards the lockout."""
 
 
 def _hash(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
@@ -47,18 +48,18 @@ def _strong_enough(password: str) -> bool:
 
 
 class AdminStore:
-    """The admin password hash in one owner-only file; until it exists, a one-time setup code."""
+    """The admin password hash in one owner-only file; the first visitor sets it."""
 
     def __init__(self, path: Path) -> None:
         self._path = path
-        self._code: str | None = None
+        self._lock = threading.Lock()
         self._stored: tuple[int, int, int, bytes, bytes] | None = None
         self.damaged = False
         if path.exists():
             try:
                 self._stored = self._parse(path.read_text("utf-8"))
             except (OSError, ValueError) as error:
-                # Fail closed: no fresh setup code over a file someone may have tampered with.
+                # Fail closed: never offer first run over a file someone may have tampered with.
                 self.damaged = True
                 log.error("admin file %s is damaged (%s); fix or remove it by hand", path, error)
 
@@ -76,20 +77,12 @@ class AdminStore:
     def is_set_up(self) -> bool:
         return self._stored is not None or self.damaged
 
-    def setup_code(self) -> str | None:
-        """The one-time code for first run, made once per start; None once a password is set."""
-        if self.is_set_up():
-            return None
-        if self._code is None:
-            self._code = secrets.token_urlsafe(12)
-        return self._code
-
-    def complete_setup(self, code: str, password: str) -> None:
-        expected = self.setup_code()
-        if expected is None or not hmac.compare_digest(code.encode(), expected.encode()):
-            raise WrongCodeError("That setup code is not right.")
-        self._save(password)
-        self._code = None
+    def complete_setup(self, password: str) -> None:
+        """First run: the first password set wins; afterwards only change_password changes it."""
+        with self._lock:
+            if self.is_set_up():
+                raise AuthError("The admin password is already set.")
+            self._save(password)
 
     def change_password(self, current: str, new: str) -> None:
         """AC15: needs the current password; WrongCodeError if it is not right."""

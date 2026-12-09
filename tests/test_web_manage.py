@@ -26,9 +26,7 @@ def run(tmp_path: Path, body: Any) -> None:
         control, manager, budget, _ = await started(tmp_path)
         console = Console(manager, control.settings, airtime_used_s=budget.used_s, control=control)
         store = AdminStore(tmp_path / "admin.json")
-        code = store.setup_code()
-        assert code is not None
-        store.complete_setup(code, PASSWORD)
+        store.complete_setup(PASSWORD)
         app = build_app(store, Sessions(), Lockout(), console)
         async with TestClient(TestServer(app)) as client:
             page = await client.get("/sign-in")

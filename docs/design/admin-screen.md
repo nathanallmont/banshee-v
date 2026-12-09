@@ -7,7 +7,7 @@ For `docs/requirements/admin-screen.md` (agreed 2026-12-08, AC1 to AC15).
 | Layer | Where | Owns |
 | --- | --- | --- |
 | Web | `src/banshee_v/web/` (aiohttp, ADR 0004), started by `run_service` when `[admin]` is in the settings | Routes only: one input schema each, no logic |
-| Auth | `web/auth.py`, `network.py` | Setup code (AC1), password hash (scrypt, stdlib), password change, sessions, sign out everywhere, CSRF, lockout (AC2), home-network check (AC3, AC14) |
+| Auth | `web/auth.py`, `network.py` | First-run password (AC1), password hash (scrypt, stdlib), password change, sessions, sign out everywhere, CSRF, lockout (AC2), home-network check (AC3, AC14) |
 | Settings | `settings.py` (rules for file and screen alike), `regions.py`, `settings_file.py` (the one writer) | Validation (AC4, AC5); atomic write, `.previous` copy, version check against a second browser (AC10, AC11) |
 | Changes | `edits.py` (what changes), `control.py` (save and apply), `identity.py` (keys and backups) | A role change restarts that role only; a radio change restarts the radio and roles in place, the screen stays up (AC10, AC15); key and backup export and import (AC6, AC7) |
 | Roles | `roles.py` RoleManager, `build.py` | Start, stop, restart, replace, remove (AC9); adverts through the switch and budget, one a minute (AC13); companion phone access with an allow list, checked before openHop evicts a client (AC14) |
@@ -19,7 +19,7 @@ For `docs/requirements/admin-screen.md` (agreed 2026-12-08, AC1 to AC15).
 | Data | File | Owner |
 | --- | --- | --- |
 | Settings | `/etc/banshee-v/banshee-v.toml` (600) | Settings writer only |
-| Admin password hash, setup-code state | `/var/lib/banshee-v/admin.json` (600) | Auth |
+| Admin password hash | `/var/lib/banshee-v/admin.json` (600) | Auth |
 | Sessions | Memory only (a restart signs everyone out) | Auth |
 | Keys | Key files (exist); never sent to the browser (AC6) | Keys module |
 

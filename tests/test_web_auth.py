@@ -1,4 +1,4 @@
-"""Admin screen sign-in: setup code (AC1), sessions and lockout (AC2), home network only (AC3)."""
+"""Admin screen sign-in: first run (AC1), sessions and lockout (AC2), home network only (AC3)."""
 
 from __future__ import annotations
 
@@ -37,62 +37,42 @@ def admin_file(tmp_path: Path) -> Path:
 
 
 def set_up(store: AdminStore) -> None:
-    code = store.setup_code()
-    assert code is not None
-    store.complete_setup(code, GOOD)
+    store.complete_setup(GOOD)
 
 
 # AC1: first run.
 
 
-def test_first_run_gives_a_setup_code(tmp_path: Path) -> None:
+def test_first_run_is_open_until_a_password_is_set(tmp_path: Path) -> None:
     store = AdminStore(admin_file(tmp_path))
-    assert not store.is_set_up()
-    code = store.setup_code()
-    assert code is not None and len(code) >= 10
-    assert store.setup_code() == code  # Same code until it is used.
-
-
-def test_setup_needs_the_right_code(tmp_path: Path) -> None:
-    store = AdminStore(admin_file(tmp_path))
-    store.setup_code()
-    with pytest.raises(AuthError, match="setup code"):
-        store.complete_setup("wrong-code-000", GOOD)
     assert not store.is_set_up()
 
 
 @pytest.mark.parametrize("password", ["", "short", "eleven char", " " * 12, "\x00" * 12])
 def test_setup_refuses_a_weak_password(tmp_path: Path, password: str) -> None:
     store = AdminStore(admin_file(tmp_path))
-    code = store.setup_code()
-    assert code is not None
     with pytest.raises(AuthError, match="password"):
-        store.complete_setup(code, password)
+        store.complete_setup(password)
     assert not store.is_set_up()
 
 
 def test_setup_refuses_an_over_long_password(tmp_path: Path) -> None:
     store = AdminStore(admin_file(tmp_path))
-    code = store.setup_code()
-    assert code is not None
     with pytest.raises(AuthError, match="password"):
-        store.complete_setup(code, "x" * 1025)
+        store.complete_setup("x" * 1025)
 
 
-def test_the_code_stops_working_after_setup_also_after_restart(tmp_path: Path) -> None:
+def test_first_run_closes_once_set_also_after_restart(tmp_path: Path) -> None:
     store = AdminStore(admin_file(tmp_path))
-    code = store.setup_code()
-    assert code is not None
-    store.complete_setup(code, GOOD)
+    store.complete_setup(GOOD)
     assert store.is_set_up()
-    assert store.setup_code() is None
-    with pytest.raises(AuthError):
-        store.complete_setup(code, "another long password")
+    with pytest.raises(AuthError, match="already set"):
+        store.complete_setup("another long password")
     restarted = AdminStore(admin_file(tmp_path))
     assert restarted.is_set_up()
-    assert restarted.setup_code() is None
-    with pytest.raises(AuthError):
-        restarted.complete_setup(code, "another long password")
+    with pytest.raises(AuthError, match="already set"):
+        restarted.complete_setup("another long password")
+    assert restarted.check_password(GOOD)
 
 
 def test_the_file_holds_only_a_hash_and_is_private(tmp_path: Path) -> None:
@@ -122,8 +102,7 @@ def test_password_check(tmp_path: Path) -> None:
 def test_a_damaged_file_fails_closed(tmp_path: Path, content: str) -> None:
     admin_file(tmp_path).write_text(content, "utf-8")
     store = AdminStore(admin_file(tmp_path))
-    assert store.is_set_up()  # Never offer a fresh setup code over a damaged file.
-    assert store.setup_code() is None
+    assert store.is_set_up()  # Never offer first run over a damaged file.
     assert not store.check_password(GOOD)
     assert store.damaged
 

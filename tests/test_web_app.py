@@ -36,9 +36,8 @@ def csrf_of(html: str) -> str:
 
 
 async def set_up(client: Any, store: AdminStore) -> None:
-    code = store.setup_code()
     page = await client.get("/setup")
-    form = {"csrf": csrf_of(await page.text()), "code": code, "password": GOOD, "confirm": GOOD}
+    form = {"csrf": csrf_of(await page.text()), "password": GOOD, "confirm": GOOD}
     response = await client.post("/setup", data=form, allow_redirects=False)
     assert response.status == 303
 
@@ -76,16 +75,11 @@ def test_setup_then_sign_in(tmp_path: Path) -> None:
     run(tmp_path, body)
 
 
-def test_setup_refusals_keep_the_code_working(tmp_path: Path) -> None:
+def test_setup_refusals_leave_first_run_open(tmp_path: Path) -> None:
     async def body(client: Any, store: AdminStore) -> None:
-        code = store.setup_code()
         csrf = csrf_of(await (await client.get("/setup")).text())
-        for code_sent, password, confirm in [
-            ("wrong", GOOD, GOOD),
-            (code, "short", "short"),
-            (code, GOOD, GOOD + "x"),
-        ]:
-            form = {"csrf": csrf, "code": code_sent, "password": password, "confirm": confirm}
+        for password, confirm in [("short", "short"), (GOOD, GOOD + "x")]:
+            form = {"csrf": csrf, "password": password, "confirm": confirm}
             response = await client.post("/setup", data=form)
             assert response.status == 400
             text = await response.text()

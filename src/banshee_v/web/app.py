@@ -123,9 +123,7 @@ async def setup_post(request: web.Request) -> web.StreamResponse:
     if form.get("password") != form.get("confirm"):
         return _form_page(pages.setup_page, "The two passwords differ.", 400)
     try:
-        await asyncio.to_thread(
-            store.complete_setup, form.get("code", ""), form.get("password", "")
-        )
+        await asyncio.to_thread(store.complete_setup, form.get("password", ""))
     except AuthError as error:
         if isinstance(error, WrongCodeError):
             lockout.failed()

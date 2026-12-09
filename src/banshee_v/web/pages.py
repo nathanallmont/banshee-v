@@ -79,10 +79,8 @@ def setup_page(csrf: str, error: str | None = None) -> str:
     form = (
         '<form method="post" action="/setup">'
         f'<input type="hidden" name="csrf" value="{escape(csrf)}">'
-        "<p>First run. The setup code is in the service log: "
-        "<code>journalctl -u banshee-v | grep setup</code></p>"
+        "<p>First run. Set the admin password.</p>"
         f"{_error(error)}"
-        + _field("code", "Setup code", "text")
         + _field("password", "Admin password (12 or more characters)", auto="new-password")
         + _field("confirm", "Password again", auto="new-password")
         + '<button type="submit">Set password</button></form>'
