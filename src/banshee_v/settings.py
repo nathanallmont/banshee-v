@@ -16,7 +16,7 @@ from banshee_v.network import home_network
 from banshee_v.presets import CUSTOM, LEGACY_REGIONS, MAX_TX_POWER_DBM, PRESETS, check_custom
 
 ROLE_KINDS = frozenset({"companion", "guest"})
-SEND_RULES = frozenset({"room_server"})
+SEND_RULES = frozenset({"room_server", "repeater"})
 MODEM_KINDS = frozenset({"usb", "tcp"})
 LOOPBACK = "127.0.0.1"
 # The SX1262's own range; the legal limit is the deployment's to set within it.

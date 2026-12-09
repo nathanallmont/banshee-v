@@ -130,7 +130,7 @@ for (const kind of document.querySelectorAll('select[name="kind"]')) {
   const room = kind.form.querySelector("[data-room]");
   const sync = () => {
     if (!room) return;
-    room.hidden = kind.value !== "room_server";
+    room.hidden = !["room_server", "repeater"].includes(kind.value);
     for (const input of room.querySelectorAll("input")) input.disabled = room.hidden;
   };
   kind.addEventListener("change", sync);

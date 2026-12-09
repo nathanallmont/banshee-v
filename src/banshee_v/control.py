@@ -117,7 +117,7 @@ class Control:
         if spec is None:
             raise KeyError(name)
         if spec.kind != "guest":
-            raise ValueError("passwords are set here for room servers only")
+            raise ValueError("passwords are set here for room servers and repeaters only")
         if admin is None and guest is None:
             raise ValueError("type a new admin or guest password")
         await asyncio.to_thread(
