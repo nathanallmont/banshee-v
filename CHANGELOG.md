@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (2026-12-09)
 
 - Logos come straight from the brand hand-off: the lined wordmark in the header, the ember hyphen restored; the mouth stays amber (owner's choice). Logo images are versioned so browsers load new ones.
 - A role's advert interval set from the MeshCore app stays until it is changed on the admin screen. Phone access asks for your phone's IP address and says where to find it.
