@@ -12,6 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import Any
 
+from banshee_v import room_passwords
 from banshee_v.budget import AirtimeBudget
 from banshee_v.companion_state import set_prefs
 from banshee_v.roles import AdvertRefusedError, Role, RoleManager
@@ -109,6 +110,30 @@ class Control:
             await asyncio.to_thread(set_prefs, spec.state_file, prefs)
         log.info("admin set the location of %s", name)
         return "Location saved; it goes out with the next advert."
+
+    async def set_room_passwords(self, name: str, admin: str | None, guest: str | None) -> str:
+        """Item 79: a room server's passwords; blank keeps one; the room restarts with them."""
+        spec = next((r for r in self.settings.roles if r.name == name), None)
+        if spec is None:
+            raise KeyError(name)
+        if spec.kind != "guest":
+            raise ValueError("passwords are set here for room servers only")
+        if admin is None and guest is None:
+            raise ValueError("type a new admin or guest password")
+        await asyncio.to_thread(
+            room_passwords.save, room_passwords.path_for(spec.key_file, name), admin, guest
+        )
+        if self._manager is not None:
+            await self._manager.restart(name)
+        log.info("admin changed the passwords of %s", name)
+        return f"Passwords saved; {name} restarted with them."
+
+    def save_new_room_passwords(self, name: str, admin: str, guest: str) -> None:
+        """Item 79: a new room's passwords, written before the room is added and first built."""
+        if any(r.name == name for r in self.settings.roles):
+            raise ValueError(f"{name} is already a role")
+        keys = self.settings.roles[0].key_file.parent
+        room_passwords.save(room_passwords.path_for(keys / f"{name}.key", name), admin, guest)
 
     async def restart_radio(self) -> None:
         log.info("admin restarted the radio")

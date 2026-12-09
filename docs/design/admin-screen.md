@@ -22,6 +22,7 @@ For `docs/requirements/admin-screen.md` (agreed 2026-12-08, AC1 to AC15).
 | Admin password hash | `/var/lib/banshee-v/admin.json` (600) | Auth |
 | Sessions | Memory only (a restart signs everyone out) | Auth |
 | Keys | Key files (exist); never sent to the browser (AC6) | Keys module |
+| Room passwords | `<key dir>/<role>.passwords.json` (600), filled into `{{admin_password}}` and `{{guest_password}}` at each start; never sent to the browser | `room_passwords.py` |
 
 ## Theme and branding
 

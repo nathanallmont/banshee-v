@@ -84,6 +84,14 @@ async def set_location(request: web.Request, control: Control, form: Form) -> st
     return await control.set_location(name, at)
 
 
+async def room_passwords(request: web.Request, control: Control, form: Form) -> str:
+    return await control.set_room_passwords(
+        request.match_info["name"],
+        form.get("admin_password") or None,
+        form.get("guest_password") or None,
+    )
+
+
 async def clear_location(request: web.Request, control: Control, form: Form) -> str:
     return await control.set_location(request.match_info["name"], None)
 
@@ -101,6 +109,12 @@ async def remove_role(request: web.Request, control: Control, form: Form) -> str
 
 
 async def add_role(request: web.Request, control: Control, form: Form) -> str:
+    if form.get("kind") == "room_server":
+        control.save_new_room_passwords(
+            form.get("name", "").strip(),
+            form.get("admin_password", ""),
+            form.get("guest_password", ""),
+        )
     edit = edits.add_role(
         control.settings,
         form.get("kind", ""),
@@ -241,6 +255,7 @@ def routes(app: web.Application) -> None:
     # Reloads, so the emptied boxes show the screen's own truth.
     app.router.add_post("/roles/{name}/location/clear", changing(clear_location))
     app.router.add_post("/roles/{name}/remove", changing(remove_role))
+    app.router.add_post("/roles/{name}/passwords", changing(room_passwords, reload=False))
     app.router.add_post("/roles/{name}/phone", changing(phone_access))
     app.router.add_post("/radio", changing(edit_radio))
     app.router.add_post("/radio/restart", changing(restart_radio))

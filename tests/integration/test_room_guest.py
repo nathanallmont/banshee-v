@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from banshee_v import room_passwords
 from banshee_v.budget import AirtimeBudget
 from banshee_v.build import build_roles
 from banshee_v.roles import RoleManager
@@ -66,6 +67,8 @@ send_rule = "room_server"
     )
     settings = load_settings(tmp_path / "s.toml")
     roles = build_roles(settings)
+    (tmp_path / "keys").mkdir(exist_ok=True)
+    room_passwords.save(tmp_path / "keys" / "room.passwords.json", "test-admin", "test-guest")
 
     async def body() -> None:
         radio = FakeRadio()
