@@ -1001,6 +1001,7 @@ button.tile:hover {
 .field:has(#f-imp-port),
 .field:has(#f-imp-backup),
 .field:has(#f-add-kind),
-.field:has(#f-imp-share) {
+.field:has(#f-imp-share),
+.field:has([name="allow"]) {
   grid-column: 1 / -1;
 }

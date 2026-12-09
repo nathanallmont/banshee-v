@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A role's advert interval set from the MeshCore app stays until it is changed on the admin screen. Phone access asks for your phone's IP address and says where to find it.
 - Room servers and repeaters keep settings changed from the MeshCore app (openHop saves them in the guest's config): banshee-v writes the config from its template once, then at each start refreshes only what it owns (identity, modem link, radio, storage, name, advert interval, repeat mode) and passwords set on the admin screen since. Passwords changed in the app stick; a copy is kept beside the key.
 - Add role and import no longer ask for a role name: it is made from the node name (plain letters and digits, numbered if taken).
 - App connected shows only the app's name when it runs on the banshee-v host, and adds its address when it is elsewhere.

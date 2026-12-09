@@ -104,18 +104,20 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
             + choice(
                 "access",
                 "Phone access",
-                [("off", "Off: this device only"), ("on", "On: the phone addresses")],
+                [("off", "Off: the banshee-v computer only"), ("on", "On: the phone addresses")],
                 "on" if role["phone_access"] else "off",
                 scope,
             )
             + field(
                 "allow",
-                "Phone addresses",
+                "Your phone's IP address",
                 " ".join(role["allow"]),
                 scope=scope,
                 placeholder="e.g. 192.168.1.20",
                 title="Home network addresses, separated by spaces or commas",
                 autocomplete="off",
+                hint="On the phone: Wi-Fi settings, your network, IP address."
+                " For more than one phone, separate them with spaces.",
             )
         )
         parts.append(form(f"{base}/phone", phone, "Save phone access"))

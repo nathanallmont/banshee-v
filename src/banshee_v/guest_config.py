@@ -5,6 +5,7 @@ passwords set on the admin screen since the last start."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +30,6 @@ OWNED: dict[str, list[Path_]] = {
         ("repeater", "identity_key"),
         ("repeater", "node_name"),
         ("repeater", "mode"),
-        ("repeater", "send_advert_interval_hours"),
     ],
     "room_server": [
         *COMMON,
@@ -42,8 +42,12 @@ OWNED: dict[str, list[Path_]] = {
         (*_ROOM, "type"),
         (*_ROOM, "identity_key"),
         (*_ROOM, "settings", "node_name"),
-        (*_ROOM, "settings", "flood_advert_interval_hours"),
     ],
+}
+# Set on the admin screen and from the app alike: the app's value stays until the screen's changes.
+SHARED: dict[str, list[Path_]] = {
+    "repeater": [("repeater", "send_advert_interval_hours")],
+    "room_server": [(*_ROOM, "settings", "flood_advert_interval_hours")],
 }
 PASSWORDS: dict[str, dict[str, Path_]] = {
     "repeater": {
@@ -96,6 +100,24 @@ def _fresh(template: Path, values: dict[str, str], secrets: Path) -> dict[str, A
     return yaml.safe_load(text)  # type: ignore[no-any-return]
 
 
+def _screen_file(out: Path) -> Path:
+    return out.with_name(out.name + ".screen.json")
+
+
+def _apply_shared(kept: dict[str, Any], fresh: dict[str, Any], rule: str, record: Path) -> None:
+    """A shared value from the screen goes in only when the screen changed it since last time."""
+    last = json.loads(record.read_text("utf-8")) if record.exists() else {}
+    now: dict[str, Any] = {}
+    for path in SHARED[rule]:
+        key, value = "/".join(map(str, path)), _get(fresh, path)
+        if value is _MISSING:
+            continue
+        now[key] = value
+        if last.get(key, _MISSING) != value:
+            _set(kept, path, value)
+    write_atomic(record, json.dumps(now) + "\n")
+
+
 def prepare(template: Path, out: Path, values: dict[str, str], secrets: Path, rule: str) -> None:
     """Write or refresh the guest's config before it starts; keep a copy of its passwords."""
     rule = rule if rule in OWNED else "room_server"
@@ -103,6 +125,7 @@ def prepare(template: Path, out: Path, values: dict[str, str], secrets: Path, ru
     if not out.exists() or any(_get(fresh, p) is _MISSING for p in PASSWORDS[rule].values()):
         # First start, or a hand-made template laid out differently: write it whole.
         render_config(template, out, {**values, **room_passwords.for_config(secrets)})
+        _apply_shared(_load(out), fresh, rule, _screen_file(out))  # Records the screen's values.
         room_passwords.mirror(secrets, room_passwords.read(secrets))
         return
     kept = _load(out)
@@ -110,6 +133,7 @@ def prepare(template: Path, out: Path, values: dict[str, str], secrets: Path, ru
         value = _get(fresh, path)
         if value is not _MISSING:
             _set(kept, path, value)
+    _apply_shared(kept, fresh, rule, _screen_file(out))
     for kind, value in room_passwords.pending(secrets).items():
         _set(kept, PASSWORDS[rule][kind], value)
     write_atomic(out, yaml.safe_dump(kept, allow_unicode=True, sort_keys=False))
