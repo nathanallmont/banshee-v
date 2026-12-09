@@ -9,7 +9,7 @@ A hypervisor for MeshCore: run several MeshCore roles (companion, room server, l
 | Roles            | openHop identities, one key pair each                                                                                    |
 | banshee-v        | Role lifecycle (start, stop, restart), one shared airtime budget with a share per role, loopback between local roles, health per role |
 
-Status: early development. Nothing here transmits yet.
+Status: live on one home radio. An optional admin screen (`[admin]` in the settings) runs and changes everything from a browser on the home network; see `docs/design/admin-screen.md`.
 
 ## Why
 
