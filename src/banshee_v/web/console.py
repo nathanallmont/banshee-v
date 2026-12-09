@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from banshee_v.settings import Settings
+
+if TYPE_CHECKING:
+    from banshee_v.control import Control
 
 
 class Manager(Protocol):
@@ -28,19 +31,42 @@ class Console:
     """The service as the screen sees it: figures only, never a key, token or password (AC6)."""
 
     def __init__(
-        self, manager: Manager, settings: Settings, *, airtime_used_s: Callable[[], float]
+        self,
+        manager: Manager | None,
+        settings: Settings,
+        *,
+        airtime_used_s: Callable[[], float],
+        control: Control | None = None,
     ) -> None:
         self._manager = manager
         self._settings = settings
         self._airtime_used_s = airtime_used_s
+        self.control = control
         self.modem = "starting"  # Set by the service's health loop.
 
+    def attach(
+        self, manager: Manager, settings: Settings, airtime_used_s: Callable[[], float]
+    ) -> None:
+        """Called by the service each time the radio (re)starts."""
+        self._manager, self._settings, self._airtime_used_s = manager, settings, airtime_used_s
+
+    @property
+    def settings(self) -> Settings:
+        """The saved settings: the control's once a change is made, else those started with."""
+        return self.control.settings if self.control is not None else self._settings
+
     def role_names(self) -> list[str]:
-        return [role.name for role in self._settings.roles]
+        return [role.name for role in self.settings.roles]
+
+    def _manager_now(self) -> Manager:
+        if self._manager is None:
+            raise KeyError("the radio has not started")
+        return self._manager
 
     def snapshot(self) -> dict[str, Any]:
-        health = self._manager.health()
-        settings = self._settings
+        manager = self._manager
+        health = manager.health() if manager is not None else {}
+        settings = self.settings
         roles = []
         for role in settings.roles:
             figures = health.get(role.name, {})
@@ -56,8 +82,10 @@ class Console:
                     "packets_out": figures.get("packets_out", 0),
                     "airtime_s": round(figures.get("airtime_s", 0.0), 2),
                     "stale": bool(figures.get("stale", False)),
-                    "adverts": self._manager.adverts(role.name),
-                    "advert_at": _clock_time(self._manager.advert_sent.get(role.name)),
+                    "adverts": bool(manager and role.name in health and manager.adverts(role.name)),
+                    "advert_at": _clock_time(
+                        manager.advert_sent.get(role.name) if manager is not None else None
+                    ),
                 }
             )
         return {
@@ -73,13 +101,13 @@ class Console:
         """Start, stop or restart one role; KeyError for an unknown role or action."""
         if action not in ACTIONS or name not in self.role_names():
             raise KeyError(name)
-        await getattr(self._manager, action)(name)
+        await getattr(self._manager_now(), action)(name)
 
     async def advert(self, name: str, route: str) -> None:
         """AC13: zero-hop or flood; KeyError if unknown, AdvertRefusedError with the reason."""
         if route not in ROUTES or name not in self.role_names():
             raise KeyError(name)
-        await self._manager.advert(name, route == "flood")
+        await self._manager_now().advert(name, route == "flood")
 
 
 def _clock_time(when: float | None) -> str | None:

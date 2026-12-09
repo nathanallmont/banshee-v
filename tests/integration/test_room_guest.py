@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 
 from banshee_v.budget import AirtimeBudget
+from banshee_v.build import build_roles
 from banshee_v.roles import RoleManager
-from banshee_v.service import build_roles
 from banshee_v.settings import load_settings
 from banshee_v.switch import RadioSwitch
 from fake_radio import FakeRadio

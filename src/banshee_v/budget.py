@@ -50,21 +50,26 @@ class AirtimeBudget:
     ) -> None:
         if not math.isfinite(window_s) or window_s <= 0:
             raise ValueError("window must be a positive number of seconds")
-        total = _fraction("total", total_fraction)
+        self._total = _fraction("total", total_fraction)
+        self._window_s = window_s
+        self._total_s = self._total * window_s
+        self._share_s: dict[str, float] = {}
+        self.set_shares(shares)
+        self._clock = clock
+        self._now = -math.inf
+        self._uses: deque[_Use] = deque()
+
+    def set_shares(self, shares: Mapping[str, float]) -> None:
+        """Replace every role's share; airtime already used still counts."""
         if not shares:
             raise ValueError("at least one role share is needed")
         for role, share in shares.items():
             if not role:
                 raise ValueError("role names must not be empty")
             _fraction(f"share for {role}", share)
-        if sum(shares.values()) > total + EPSILON:
+        if sum(shares.values()) > self._total + EPSILON:
             raise ValueError("role shares add up to more than the total")
-        self._window_s = window_s
-        self._total_s = total * window_s
-        self._share_s = {role: share * window_s for role, share in shares.items()}
-        self._clock = clock
-        self._now = -math.inf
-        self._uses: deque[_Use] = deque()
+        self._share_s = {role: share * self._window_s for role, share in shares.items()}
 
     def request(self, role: str, airtime_s: float) -> Decision:
         """Reserve airtime for one packet if both the role and the total allow it."""

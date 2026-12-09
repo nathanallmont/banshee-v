@@ -1,0 +1,128 @@
+"""Changes from the admin screen: saved through the settings file, then applied (AC10, AC15).
+
+A change to one role restarts only that role; a radio-level change restarts the radio and every
+role together (they all share it), while the admin screen stays up.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Callable, Mapping
+from dataclasses import replace
+from typing import Any
+
+from banshee_v.budget import AirtimeBudget
+from banshee_v.companion_state import set_prefs
+from banshee_v.roles import AdvertRefusedError, Role, RoleManager
+from banshee_v.settings import RoleSettings, Settings
+from banshee_v.settings_file import Raw, SettingsFile
+
+log = logging.getLogger(__name__)
+Edit = Callable[[Raw], None]
+ADVERT_RETRY_S = 0.5
+
+
+def radio_level(settings: Settings) -> Settings:
+    """Everything but the roles and the admin screen: a change here restarts the radio."""
+    return replace(settings, roles=(), admin=None)
+
+
+class Control:
+    """The one place a saved change is checked, written and applied."""
+
+    def __init__(
+        self,
+        file: SettingsFile,
+        settings: Settings,
+        build_roles: Callable[[Settings], Mapping[str, Role]],
+    ) -> None:
+        self.file = file
+        self.settings = settings
+        self._build_roles = build_roles
+        self._lock = asyncio.Lock()
+        self.restart = asyncio.Event()  # Set when the radio must restart with the saved settings.
+        self._manager: RoleManager | None = None
+        self._budget: AirtimeBudget | None = None
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    def attach(self, manager: RoleManager, budget: AirtimeBudget, settings: Settings) -> None:
+        """Called by the service each time the radio (re)starts."""
+        self._manager, self._budget, self.settings = manager, budget, settings
+        self.restart.clear()
+
+    def version(self) -> str:
+        return self.file.read()[1]
+
+    async def change(self, version: str, edit: Edit) -> str:
+        """Save one change and apply it; ValueError names a refused field and nothing changes."""
+        async with self._lock:
+            built: dict[str, Mapping[str, Role]] = {}
+
+            def vet(new: Settings) -> None:
+                built["roles"] = self._build_roles(new)  # Key checks, and new keys made here.
+
+            new = await asyncio.to_thread(self.file.change, version, edit, vet)
+            return await self._apply(new, built["roles"])
+
+    async def restart_radio(self) -> None:
+        log.info("admin restarted the radio")
+        self.restart.set()
+
+    async def _apply(self, new: Settings, roles: Mapping[str, Role]) -> str:
+        old, manager, budget = self.settings, self._manager, self._budget
+        self.settings = new
+        if manager is None or budget is None or radio_level(new) != radio_level(old):
+            self.restart.set()
+            return "Saved. The radio restarts with the new settings."
+        before = {spec.name: spec for spec in old.roles}
+        after = {spec.name: spec for spec in new.roles}
+        for name in before.keys() - after.keys():
+            await manager.remove(name)
+            log.info("role %s removed; its key and state files are kept", name)
+        budget.set_shares(new.shares)
+        touched = []
+        for name, spec in after.items():
+            if name not in before:
+                await manager.replace(name, roles[name], start=True)
+                touched.append(name)
+            elif spec != before[name]:
+                await self._swap(manager, before[name], spec, roles[name])
+                touched.append(name)
+        return f"Saved. Restarted {', '.join(touched)}." if touched else "Saved."
+
+    async def _swap(
+        self, manager: RoleManager, old: RoleSettings, new: RoleSettings, role: Role
+    ) -> None:
+        running = manager.running(new.name)
+        if new.kind == "companion" and new.node_name != old.node_name and new.state_file:
+            # A companion's saved name wins over the settings file, so rename it there too.
+            await manager.stop(new.name)
+            await asyncio.to_thread(set_prefs, new.state_file, {"node_name": new.node_name})
+        await manager.replace(new.name, role, start=running)
+        if running and manager.adverts(new.name) and new.node_name != old.node_name:
+            task = asyncio.create_task(_advert_when_up(manager, new.name))
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+
+
+async def _advert_when_up(manager: RoleManager, name: str, tries: int = 40) -> None:
+    """AC15: a renamed role tells the mesh once it is back on the air; a refusal is logged."""
+    for _ in range(tries):
+        try:
+            await manager.advert(name, flood=True)
+            return
+        except AdvertRefusedError as err:
+            if "not on the air" not in str(err) or not manager.running(name):
+                log.warning("role %s renamed but its advert did not go: %s", name, err)
+                return
+        await asyncio.sleep(ADVERT_RETRY_S)
+    log.warning("role %s renamed but did not come back on the air to advert", name)
+
+
+def role_entry(raw: Raw, name: str) -> dict[str, Any]:
+    """The settings file's table for one role; KeyError if there is none."""
+    for entry in raw.get("roles", []):
+        if isinstance(entry, dict) and entry.get("name") == name:
+            return entry
+    raise KeyError(name)

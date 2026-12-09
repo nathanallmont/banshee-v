@@ -60,6 +60,9 @@ class RoleManager:
         self._advert_at: dict[str, float] = {}
         self.advert_sent: dict[str, float] = {}  # Wall-clock time of each role's last advert.
 
+    def running(self, name: str) -> bool:
+        return name in self._tasks
+
     def adverts(self, name: str) -> bool:
         return bool(getattr(self._roles[name], "adverts", False))
 
@@ -111,6 +114,23 @@ class RoleManager:
     async def restart(self, name: str) -> None:
         await self.stop(name)
         await self.start(name)
+
+    async def replace(self, name: str, role: Role, *, start: bool = False) -> None:
+        """Swap in a role built from changed settings; it runs again if it was running."""
+        running = name in self._tasks
+        if name in self._roles:
+            await self.stop(name)
+        self._roles[name] = role
+        if running or start:
+            await self.start(name)
+
+    async def remove(self, name: str) -> None:
+        """Stop a role and forget it; its key and state files stay where they are."""
+        await self.stop(name)
+        del self._roles[name]
+        self._crashed.discard(name)
+        self._advert_at.pop(name, None)
+        self.advert_sent.pop(name, None)
 
     async def start_all(self) -> None:
         for name in self._roles:

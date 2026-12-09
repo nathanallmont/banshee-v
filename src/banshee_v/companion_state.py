@@ -61,6 +61,16 @@ def write_state(path: Path, state: dict[str, Any], *, exclusive: bool = False) -
     write_atomic(path, json.dumps({"version": VERSION, **state}, indent=1))
 
 
+def set_prefs(path: Path, prefs: dict[str, Any]) -> None:
+    """Change saved settings of a stopped companion; a companion never run has nothing to change."""
+    state = read_state(path)
+    if state is None:
+        return
+    state.pop("version")
+    state["prefs"].update(prefs)
+    write_state(path, state)
+
+
 class PersistentCompanion(CompanionRadio):  # type: ignore[misc]
     """openHop's companion with its save hooks filled: prefs, contacts and channels in one file."""
 

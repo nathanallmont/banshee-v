@@ -103,6 +103,11 @@ def load_settings(path: Path) -> Settings:
     """Load and check the settings file; relative key paths are taken from the file's folder."""
     with path.open("rb") as handle:
         data = tomllib.load(handle)
+    return check_settings(data, path.parent)
+
+
+def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
+    """The one set of rules for the file and the admin screen alike (AC4)."""
     _table(data, "settings", {"radio", "modem", "service", "airtime", "health", "roles"}, {"admin"})
     radio, airtime, health = data["radio"], data["airtime"], data["health"]
     _table(
@@ -142,7 +147,7 @@ def load_settings(path: Path) -> Settings:
     raw_roles = data["roles"]
     if not isinstance(raw_roles, list) or not raw_roles:
         raise ValueError("settings: at least one [[roles]] entry is needed")
-    roles = tuple(_role(entry, i, path.parent) for i, entry in enumerate(raw_roles))
+    roles = tuple(_role(entry, i, base) for i, entry in enumerate(raw_roles))
     _unique([r.name for r in roles], "role name")
     _unique([str(r.port) for r in roles], "port")
     settings = Settings(
@@ -153,11 +158,11 @@ def load_settings(path: Path) -> Settings:
         roles=roles,
         frequency_hz=frequency_hz,
         tx_power_dbm=tx_power_dbm,
-        modem=_modem(data["modem"], path.parent),
-        health_file=_path(_get(service, "health_file", str, "service"), path.parent),
+        modem=_modem(data["modem"], base),
+        health_file=_path(_get(service, "health_file", str, "service"), base),
         health_interval_s=health_interval_s,
         receive_amplifier=receive_amplifier,
-        admin=_admin(data["admin"], path.parent, roles) if "admin" in data else None,
+        admin=_admin(data["admin"], base, roles) if "admin" in data else None,
     )
     # The budget's own checks cover fractions, the window and shares over the total.
     try:

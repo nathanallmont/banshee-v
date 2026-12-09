@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import base64
 import contextlib
 import json
 import logging
@@ -16,28 +15,18 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from banshee_v.advert import send_built_advert
 from banshee_v.budget import AirtimeBudget
+from banshee_v.build import SYNC_WORD, build_roles
+from banshee_v.control import Control
 from banshee_v.files import write_atomic
-from banshee_v.guest import GuestRole, render_config
-from banshee_v.keys import (
-    RESERVED_FIRST_BYTES,
-    load_or_create_seed,
-    load_or_create_token,
-    meshcore_private_key,
-)
-from banshee_v.roles import CompanionRole, Role, RoleManager, check_unique_first_bytes
-from banshee_v.send_rules import room_server_rule
-from banshee_v.settings import RoleSettings, Settings, load_settings
+from banshee_v.roles import RoleManager
+from banshee_v.settings import Settings, load_settings
+from banshee_v.settings_file import SettingsFile
 from banshee_v.switch import PhysicalRadio, RadioSwitch
-from banshee_v.virtual_modem import ModemConfig
 from banshee_v.web.console import Console
 from banshee_v.web.server import start_admin
 
 log = logging.getLogger("banshee_v")
-
-# MeshCore's private-network sync word.
-SYNC_WORD = 0x12
 
 
 def sd_notify(message: str) -> None:
@@ -84,115 +73,46 @@ def build_radio(settings: Settings) -> PhysicalRadio:
     return radio
 
 
-def build_roles(settings: Settings) -> dict[str, Role]:
-    roles: dict[str, Role] = {}
-    keys: dict[str, bytes] = {}
-    for spec in settings.roles:
-        if spec.kind == "companion":
-            companion = CompanionRole(
-                seed=_seed(spec.key_file),
-                node_name=spec.node_name,
-                bind=spec.bind,
-                port=spec.port,
-                state_file=_state_file(spec),
-                radio_config=radio_config(settings),
-            )
-            roles[spec.name] = companion
-            keys[spec.name] = companion.public_key()
-        else:
-            roles[spec.name], keys[spec.name], keys[f"{spec.name} (host)"] = _guest(settings, spec)
-    check_unique_first_bytes(keys)
-    return roles
-
-
-def radio_config(settings: Settings) -> dict[str, int]:
-    """The radio settings a companion reports, in openHop's names; the settings file owns them."""
-    lora = settings.lora
-    return {
-        "frequency": settings.frequency_hz,
-        "bandwidth": int(lora.bandwidth_hz),
-        "spreading_factor": lora.spreading_factor,
-        "coding_rate": lora.coding_rate,
-        "tx_power": settings.tx_power_dbm,
-    }
-
-
-def _state_file(spec: RoleSettings) -> Path:
-    if spec.state_file is None:
-        raise ValueError(f"role {spec.name} needs a state_file")
-    return spec.state_file
-
-
-def _seed(path: Path) -> bytes:
-    """A role's seed; new ones never give a public key MeshCore refuses."""
-    seed = load_or_create_seed(path, lambda s: _public_key(s)[0] not in RESERVED_FIRST_BYTES)
-    if _public_key(seed)[0] in RESERVED_FIRST_BYTES:
-        raise ValueError(f"key file {path} gives a public key MeshCore refuses; remove it to renew")
-    return seed
-
-
-def _public_key(seed: bytes) -> bytes:
-    from openhop_core.protocol.identity import LocalIdentity
-
-    key: bytes = LocalIdentity(seed).get_public_key()
-    return key
-
-
-def _guest(settings: Settings, spec: RoleSettings) -> tuple[Role, bytes, bytes]:
-    """A guest, its identity's public key and its host identity's public key."""
-    if not (spec.host_key_file and spec.token_file and spec.config_template and spec.config_file):
-        raise ValueError(f"guest {spec.name} is missing its files")
-    seed = _seed(spec.key_file)
-    host_seed = _seed(spec.host_key_file)
-    token = load_or_create_token(spec.token_file)
-    values = {
-        "identity_key": meshcore_private_key(seed).hex(),
-        "host_identity_key": base64.b64encode(meshcore_private_key(host_seed)).decode(),
-        "token": token,
-        "port": str(spec.port),
-        "config_file": str(spec.config_file),
-    }
-    advert = None
-    if spec.node_name:
-        values["node_name"] = spec.node_name
-        advert = _room_advert(seed, spec.node_name)
-    template, out = spec.config_template, spec.config_file
-    command = [part.replace("{{config_file}}", str(out)) for part in spec.command]
-    public = _public_key(seed)
-    role = GuestRole(
-        command=command,
-        config=ModemConfig(
-            lora=settings.lora,
-            frequency_hz=settings.frequency_hz,
-            tx_power_dbm=settings.tx_power_dbm,
-            sync_word=SYNC_WORD,
-        ),
-        token=token,
-        port=spec.port,
-        tx_filter=room_server_rule(public),
-        prepare=lambda: render_config(template, out, values),
-        advert=advert,
-    )
-    return role, public, _public_key(host_seed)
-
-
-def _room_advert(seed: bytes, name: str) -> Any:
-    from openhop_core.protocol.constants import ADVERT_FLAG_IS_ROOM_SERVER
-
-    async def advert(radio: Any, flood: bool) -> Any:
-        return await send_built_advert(radio, seed, name, ADVERT_FLAG_IS_ROOM_SERVER, flood)
-
-    return advert
-
-
 async def run_service(
     settings: Settings,
     *,
     stop: asyncio.Event,
     radio_factory: Callable[[Settings], Any] = build_radio,
     notify: Callable[[str], None] = sd_notify,
+    settings_path: Path | None = None,
 ) -> None:
-    """Run until stop is set; raise if the modem or the roles cannot start."""
+    """Run until stop is set; raise if the modem or the roles cannot start.
+
+    With a settings path the admin screen can save changes; a radio-level change restarts the
+    radio and every role here, with the screen and its sessions kept.
+    """
+    control = Control(SettingsFile(settings_path), settings, build_roles) if settings_path else None
+    console = Console(None, settings, airtime_used_s=lambda: 0.0, control=control)
+    admin: list[Any] = []  # The admin screen's runner, once started; it outlives radio restarts.
+    try:
+        while True:
+            await _run_radio(settings, stop, radio_factory, console, control, admin, notify)
+            if stop.is_set() or control is None or not control.restart.is_set():
+                return
+            settings = control.settings
+            log.info("radio restarting with the saved settings")
+    finally:
+        notify("STOPPING=1")
+        for runner in admin:
+            await runner.cleanup()
+        log.info("stopped")
+
+
+async def _run_radio(
+    settings: Settings,
+    stop: asyncio.Event,
+    radio_factory: Callable[[Settings], Any],
+    console: Console,
+    control: Control | None,
+    admin: list[Any],
+    notify: Callable[[str], None],
+) -> None:
+    """One run of the radio and its roles, until stop or a restart."""
     roles = build_roles(settings)
     radio = radio_factory(settings)
     if not await asyncio.to_thread(radio.begin):
@@ -202,18 +122,21 @@ async def run_service(
     )
     switch = RadioSwitch(radio, budget, settings.lora)
     manager = RoleManager(switch, roles, stale_after_s=settings.stale_after_s)
-    console = Console(manager, settings, airtime_used_s=budget.used_s)
-    admin = None
+    console.attach(manager, settings, budget.used_s)
+    if control is not None:
+        control.attach(manager, budget, settings)
+    restart = control.restart if control is not None else asyncio.Event()
     try:
         await switch.start()
         if settings.receive_amplifier is not None:
             await set_receive_amplifier(radio, settings.receive_amplifier)
         await manager.start_all()
-        if settings.admin is not None:
-            admin = await start_admin(settings.admin, console)
+        if settings.admin is not None and not admin:
+            runner = await start_admin(settings.admin, console)
+            admin.extend([runner] if runner is not None else [])
         notify("READY=1")
         log.info("started with roles %s", ", ".join(roles))
-        while not stop.is_set():
+        while not stop.is_set() and not restart.is_set():
             modem_ok = await _modem_ok(radio)
             console.modem = "ok" if modem_ok else "not answering"
             write_health(
@@ -230,18 +153,24 @@ async def run_service(
                 notify("WATCHDOG=1")
             else:
                 log.error("unhealthy (modem ok: %s); watchdog not fed", modem_ok)
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), settings.health_interval_s)
+            await _wait_any(stop, restart, settings.health_interval_s)
     finally:
-        notify("STOPPING=1")
-        if admin is not None:
-            await admin.cleanup()
+        console.modem = "restarting"
         await manager.stop_all()
         await switch.stop()
         cleanup = getattr(radio, "cleanup", None)
         if cleanup is not None:
             await asyncio.to_thread(cleanup)
-        log.info("stopped")
+        log.info("radio and roles stopped")
+
+
+async def _wait_any(first: asyncio.Event, second: asyncio.Event, timeout_s: float) -> None:
+    waits = [asyncio.create_task(first.wait()), asyncio.create_task(second.wait())]
+    try:
+        await asyncio.wait(waits, timeout=timeout_s, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for wait in waits:
+            wait.cancel()
 
 
 async def set_receive_amplifier(radio: Any, enabled: bool) -> None:
@@ -284,6 +213,6 @@ def main() -> None:
         for sig in (signal.SIGTERM, signal.SIGINT):
             with contextlib.suppress(NotImplementedError):
                 loop.add_signal_handler(sig, stop.set)
-        await run_service(settings, stop=stop)
+        await run_service(settings, stop=stop, settings_path=args.settings)
 
     asyncio.run(serve())

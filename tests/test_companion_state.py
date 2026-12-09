@@ -258,7 +258,7 @@ def test_a_companion_reports_banshee_v_radio_settings_and_cannot_retune_them(
 ) -> None:
     from openhop_core.protocol.identity import LocalIdentity
 
-    from banshee_v.service import radio_config
+    from banshee_v.build import radio_config
     from banshee_v.settings import load_settings
     from test_settings_keys import GOOD
 
