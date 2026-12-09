@@ -17,7 +17,10 @@ function setText(root, field, text) {
 }
 
 // One answer per status tile: value, caption, an optional ruler run (0-100) and whether it needs a look.
-function setTile(key, { value, caption, run = null, warn = false, bright = false }) {
+function setTile(
+  key,
+  { value, caption, run = null, warn = false, bright = false },
+) {
   const tile = document.querySelector(`[data-tile="${key}"]`);
   if (!tile) return;
   setText(tile, `${key}-value`, value);
@@ -31,18 +34,35 @@ function setTile(key, { value, caption, run = null, warn = false, bright = false
 
 function showRole(el, role, limit) {
   const running = role.state === "running";
-  for (const key of ["port", "packets_in", "packets_out", "airtime_s", "share", "advert_at", "client"]) {
+  for (const key of [
+    "port",
+    "packets_in",
+    "packets_out",
+    "airtime_s",
+    "share",
+    "advert_at",
+    "client",
+  ]) {
     setText(el, key, fmt[key] ? fmt[key](role) : String(role[key]));
   }
   setText(el, "state", role.stale ? "stale" : role.state);
   const state = el.querySelector('[data-f="state"]');
   if (state) state.className = running && !role.stale ? "on" : "off";
-  setText(el, "sub", `${role.name} · ${running ? `heard ${role.packets_in} · sent ${role.packets_out}` : role.state}`);
+  setText(
+    el,
+    "sub",
+    `${role.name} · ${running ? `heard ${role.packets_in} · sent ${role.packets_out}` : role.state}`,
+  );
   // The bar: airtime used in the last hour against this node's own allowance.
   const level = el.querySelector('[data-f="level"]');
   const allowance = Math.max(0.001, role.airtime_share_s);
-  if (level) level.style.width = `${Math.min(100, (100 * role.airtime_s) / allowance)}%`;
-  setText(el, "air", `airtime ${role.airtime_s.toFixed(1)} of ${Math.round(allowance)} s this hour`);
+  if (level)
+    level.style.width = `${Math.min(100, (100 * role.airtime_s) / allowance)}%`;
+  setText(
+    el,
+    "air",
+    `airtime ${role.airtime_s.toFixed(1)} of ${Math.round(allowance)} s this hour`,
+  );
   if (el.classList.contains("device")) el.classList.toggle("lit", running);
   for (const button of el.querySelectorAll("[data-show]")) {
     const wanted = button.dataset.show === "running" ? running : !running;
@@ -53,7 +73,10 @@ function showRole(el, role, limit) {
 // A phone tile is half or a third of the width: it gets the short form of each answer, as in Amber Clad.
 const narrow = window.matchMedia("(max-width: 520px)");
 let lastSnapshot = null;
-narrow.addEventListener("change", () => lastSnapshot && showStrip(lastSnapshot));
+narrow.addEventListener(
+  "change",
+  () => lastSnapshot && showStrip(lastSnapshot),
+);
 
 function showStrip(s) {
   lastSnapshot = s;
@@ -62,16 +85,53 @@ function showStrip(s) {
   const running = roles.filter((r) => r.state === "running").length;
   const heard = roles.reduce((sum, r) => sum + r.packets_in, 0);
   const sent = roles.reduce((sum, r) => sum + r.packets_out, 0);
-  const lastAdvert = roles.map((r) => r.advert_at).filter(Boolean).sort().pop();
+  const lastAdvert = roles
+    .map((r) => r.advert_at)
+    .filter(Boolean)
+    .sort()
+    .pop();
   const used = (100 * s.airtime_used_s) / Math.max(0.001, s.airtime_limit_s);
   const ok = s.modem === "ok";
   const mhz = (s.frequency_hz / 1e6).toFixed(3);
-  setTile("radio", { value: ok ? "On air" : s.modem, caption: short ? `${mhz} MHz` : `${mhz} MHz · power ${s.tx_power_dbm}`, warn: !ok, bright: ok });
-  setTile("airtime", { value: `${s.airtime_used_s.toFixed(1)} s`, caption: short ? `of ${s.airtime_limit_s.toFixed(0)} s` : `of ${s.airtime_limit_s.toFixed(0)} s an hour`, run: used, warn: used >= 80 });
-  setTile("roles", { value: short ? `${running}/${roles.length}` : `${running} running`, caption: short ? "running" : `of ${roles.length}`, run: roles.length ? (100 * running) / roles.length : 0, warn: running < roles.length });
-  setTile("heard", { value: String(heard), caption: short ? "packets" : "packets since start" });
-  setTile("sent", { value: String(sent), caption: lastAdvert ? (short ? lastAdvert.slice(0, 5) : `last advert ${lastAdvert}`) : short ? "no advert" : "no advert yet" });
-  setText(document, "roles-note", `${running} of ${roles.length} running · tap a role for its settings`);
+  setTile("radio", {
+    value: ok ? "On air" : s.modem,
+    caption: short ? `${mhz} MHz` : `${mhz} MHz · power ${s.tx_power_dbm}`,
+    warn: !ok,
+    bright: ok,
+  });
+  setTile("airtime", {
+    value: `${s.airtime_used_s.toFixed(1)} s`,
+    caption: short
+      ? `of ${s.airtime_limit_s.toFixed(0)} s`
+      : `of ${s.airtime_limit_s.toFixed(0)} s an hour`,
+    run: used,
+    warn: used >= 80,
+  });
+  setTile("roles", {
+    value: short ? `${running}/${roles.length}` : `${running} running`,
+    caption: short ? "running" : `of ${roles.length}`,
+    run: roles.length ? (100 * running) / roles.length : 0,
+    warn: running < roles.length,
+  });
+  setTile("heard", {
+    value: String(heard),
+    caption: short ? "packets" : "packets since start",
+  });
+  setTile("sent", {
+    value: String(sent),
+    caption: lastAdvert
+      ? short
+        ? lastAdvert.slice(0, 5)
+        : `last advert ${lastAdvert}`
+      : short
+        ? "no advert"
+        : "no advert yet",
+  });
+  setText(
+    document,
+    "roles-note",
+    `${running} of ${roles.length} running · tap a role for its settings`,
+  );
 }
 
 // The mark's mouth flashes when packets are heard (bright accent) or sent (ember resin) since the last update.
@@ -82,20 +142,34 @@ function flash(kind, total, className) {
   if (mark && before[kind] !== null && total > before[kind]) {
     mark.classList.add(className);
     clearTimeout(flashTimers[kind]);
-    flashTimers[kind] = setTimeout(() => mark.classList.remove(className), 1200);
+    flashTimers[kind] = setTimeout(
+      () => mark.classList.remove(className),
+      1200,
+    );
   }
   before[kind] = total;
 }
 function showActivity(snapshot) {
-  flash("heard", snapshot.roles.reduce((sum, role) => sum + role.packets_in, 0), "is-receiving");
-  flash("sent", snapshot.roles.reduce((sum, role) => sum + role.packets_out, 0), "is-transmitting");
+  flash(
+    "heard",
+    snapshot.roles.reduce((sum, role) => sum + role.packets_in, 0),
+    "is-receiving",
+  );
+  flash(
+    "sent",
+    snapshot.roles.reduce((sum, role) => sum + role.packets_out, 0),
+    "is-transmitting",
+  );
 }
 
 function show(snapshot) {
   showActivity(snapshot);
   showStrip(snapshot);
   for (const role of snapshot.roles) {
-    for (const el of document.querySelectorAll(`[data-role="${CSS.escape(role.name)}"]`)) showRole(el, role, snapshot.airtime_limit_s);
+    for (const el of document.querySelectorAll(
+      `[data-role="${CSS.escape(role.name)}"]`,
+    ))
+      showRole(el, role, snapshot.airtime_limit_s);
   }
 }
 
@@ -107,7 +181,9 @@ function openPanel(key) {
     if (open) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
   for (const opener of document.querySelectorAll("[data-opens]")) {
-    const open = !document.querySelector(`[data-panel="${CSS.escape(opener.dataset.opens)}"]`)?.hidden;
+    const open = !document.querySelector(
+      `[data-panel="${CSS.escape(opener.dataset.opens)}"]`,
+    )?.hidden;
     opener.setAttribute("aria-expanded", String(open));
     opener.closest(".device")?.classList.toggle("open", open);
   }
@@ -120,7 +196,9 @@ const live = document.querySelector('[data-f="live"]');
 // Custom radio settings show only when Custom is the chosen preset.
 for (const picker of document.querySelectorAll('select[name="preset"]')) {
   const custom = picker.form.querySelector("[data-custom]");
-  const sync = () => { if (custom) custom.hidden = picker.value !== "custom"; };
+  const sync = () => {
+    if (custom) custom.hidden = picker.value !== "custom";
+  };
   picker.addEventListener("change", sync);
   sync();
 }
@@ -131,7 +209,8 @@ for (const kind of document.querySelectorAll('select[name="kind"]')) {
   const sync = () => {
     if (!room) return;
     room.hidden = !["room_server", "repeater"].includes(kind.value);
-    for (const input of room.querySelectorAll("input")) input.disabled = room.hidden;
+    for (const input of room.querySelectorAll("input"))
+      input.disabled = room.hidden;
   };
   kind.addEventListener("change", sync);
   sync();
@@ -170,8 +249,10 @@ function noteFor(form) {
 // After a save the form keeps what was saved; only passwords, keys and files are cleared.
 function settle(form) {
   for (const el of form.elements) {
-    if (el.type === "password" || el.type === "file" || "clear" in el.dataset) el.value = "";
-    else if (el.tagName === "SELECT") for (const option of el.options) option.defaultSelected = option.selected;
+    if (el.type === "password" || el.type === "file" || "clear" in el.dataset)
+      el.value = "";
+    else if (el.tagName === "SELECT")
+      for (const option of el.options) option.defaultSelected = option.selected;
     else if ("defaultValue" in el) el.defaultValue = el.value;
   }
 }
@@ -179,8 +260,14 @@ function settle(form) {
 for (const form of document.querySelectorAll("form.act")) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const route = form.elements.route ? ` (${form.elements.route.selectedOptions[0].textContent})` : "";
-    if (form.dataset.confirm && !window.confirm(form.dataset.confirm.replace(/\?$/, route + "?"))) return;
+    const route = form.elements.route
+      ? ` (${form.elements.route.selectedOptions[0].textContent})`
+      : "";
+    if (
+      form.dataset.confirm &&
+      !window.confirm(form.dataset.confirm.replace(/\?$/, route + "?"))
+    )
+      return;
     const button = form.querySelector("button");
     const note = noteFor(form);
     button.disabled = true;
@@ -191,10 +278,17 @@ for (const form of document.querySelectorAll("form.act")) {
         body: new FormData(form),
         credentials: "same-origin",
       });
-      if (response.status === 401 || response.status === 403) window.location.reload();
-      const reply = response.headers.get("Content-Type")?.startsWith("application/json") ? await response.json() : null;
+      if (response.status === 401 || response.status === 403)
+        window.location.reload();
+      const reply = response.headers
+        .get("Content-Type")
+        ?.startsWith("application/json")
+        ? await response.json()
+        : null;
       if (note) {
-        note.textContent = reply?.message || (response.ok ? "" : "That did not work; try again.");
+        note.textContent =
+          reply?.message ||
+          (response.ok ? "" : "That did not work; try again.");
         note.className = "note" + (response.ok ? "" : " bad");
       }
       const shown = form.querySelector('[data-f="key"]');
@@ -206,3 +300,12 @@ for (const form of document.querySelectorAll("form.act")) {
     }
   });
 }
+
+// Free-port buttons fill the port box of their own form.
+document.addEventListener("click", (event) => {
+  const pick = event.target.closest("[data-port]");
+  if (!pick) return;
+  const input = pick.closest(".field").querySelector("input");
+  input.value = pick.dataset.port;
+  input.focus();
+});

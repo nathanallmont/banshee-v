@@ -11,6 +11,7 @@ from pathlib import Path
 
 from aiohttp import web
 
+from banshee_v import ports
 from banshee_v.network import home_network
 from banshee_v.roles import AdvertRefusedError
 from banshee_v.settings_file import SettingsDamagedError
@@ -187,7 +188,9 @@ async def console_page(request: web.Request) -> web.StreamResponse:
     snapshot = console.snapshot() if console is not None else None
     control = console.control if console is not None else None
     version = None
+    free: list[int] = []
     if control is not None:
+        free = await asyncio.to_thread(ports.suggest, control.settings)
         try:
             version = await asyncio.to_thread(control.version)
         except SettingsDamagedError as err:
@@ -198,6 +201,7 @@ async def console_page(request: web.Request) -> web.StreamResponse:
         version,
         editable=control is not None,
         has_guest=control is not None and any(r.kind == "guest" for r in control.settings.roles),
+        free_ports=free,
     )
     return _html(pages.layout("Console", body, wide=True, script="console.js"))
 

@@ -251,7 +251,30 @@ def _passwords(scope: str, required: bool) -> str:
     )
 
 
-def add_role_form(csrf: str, version: str | None, has_guest: bool) -> str:
+def port_field(scope: str, free: list[int]) -> str:
+    """A role's local TCP port, with free ones on this computer offered to pick."""
+    picks = "".join(
+        f'<button type="button" class="pick" data-port="{p}">{p}</button>' for p in free
+    )
+    hint = "A free port on this computer, used inside it only." + (
+        f' Free now: <span class="picks">{picks}</span>' if free else ""
+    )
+    return field(
+        "port",
+        "Local TCP port",
+        free[0] if free else "",
+        "number",
+        scope=scope,
+        min="1024",
+        max="65535",
+        required="",
+        hint=hint,
+    )
+
+
+def add_role_form(
+    csrf: str, version: str | None, has_guest: bool, free: list[int] | None = None
+) -> str:
     if version is None:
         return "<p>The settings file cannot be read; fix it by hand to make changes here.</p>"
     kinds = [("companion", "Companion")]
@@ -276,7 +299,6 @@ def add_role_form(csrf: str, version: str | None, has_guest: bool) -> str:
             maxlength=40,
         )
         + field("node_name", "Node name", scope="add", required="", maxlength=NAME_MAX_BYTES)
-        + field("port", "Port", "", "number", scope="add", min="1024", max="65535", required="")
         + field(
             "share",
             "Airtime share %",
@@ -288,6 +310,7 @@ def add_role_form(csrf: str, version: str | None, has_guest: bool) -> str:
             step="0.1",
             required="",
         )
+        + port_field("add", free or [])
         + (
             f'<div class="room-only" data-room hidden>{_passwords("add", True)}</div>'
             if has_guest
@@ -313,7 +336,6 @@ def add_role_form(csrf: str, version: str | None, has_guest: bool) -> str:
             maxlength=40,
             title="Letters, digits, - or _",
         )
-        + field("port", "Port", "", "number", scope="imp", min="1024", max="65535", required="")
         + field(
             "share",
             "Airtime share %",
@@ -325,6 +347,7 @@ def add_role_form(csrf: str, version: str | None, has_guest: bool) -> str:
             step="0.1",
             required="",
         )
+        + port_field("imp", free or [])
     )
     return form("/roles/add", inner, "Add role") + (
         '<details class="edit"><summary>Import a companion from a backup</summary>'
