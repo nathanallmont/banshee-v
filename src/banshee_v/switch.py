@@ -141,6 +141,7 @@ class RadioSwitch:
         *,
         max_queue: int = DEFAULT_MAX_QUEUE,
         clock: Callable[[], float] = time.monotonic,
+        on_sent: Callable[[bytes], None] | None = None,
     ) -> None:
         if max_queue < 1:
             raise ValueError("the queue must hold at least one packet")
@@ -149,6 +150,7 @@ class RadioSwitch:
         self._lora = lora
         self._max_queue = max_queue
         self.clock = clock
+        self._on_sent = on_sent
         self._ports: dict[str, VirtualRadio] = {}
         self._queue: asyncio.Queue[_Pending | None] | None = None
         self._worker: asyncio.Task[None] | None = None
@@ -248,6 +250,11 @@ class RadioSwitch:
         if metadata is None:
             log.warning("radio send failed for %s", pending.role)
             return TxResult("failed")
+        if self._on_sent is not None:
+            try:
+                self._on_sent(pending.data)
+            except Exception:
+                log.exception("recording a sent packet failed")
         for role, port in list(self._ports.items()):
             if role != pending.role:
                 self._safe_deliver(port, pending.data, LOCAL_RSSI_DBM, LOCAL_SNR_DB, local=True)

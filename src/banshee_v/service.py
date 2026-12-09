@@ -20,6 +20,7 @@ from banshee_v.build import SYNC_WORD, build_roles
 from banshee_v.control import Control
 from banshee_v.files import write_atomic
 from banshee_v.roles import RoleManager
+from banshee_v.send_rules import OWN_PACKETS
 from banshee_v.settings import Settings, load_settings
 from banshee_v.settings_file import SettingsFile
 from banshee_v.switch import PhysicalRadio, RadioSwitch
@@ -120,7 +121,7 @@ async def _run_radio(
     budget = AirtimeBudget(
         total_fraction=settings.total_fraction, window_s=settings.window_s, shares=settings.shares
     )
-    switch = RadioSwitch(radio, budget, settings.lora)
+    switch = RadioSwitch(radio, budget, settings.lora, on_sent=OWN_PACKETS.note)
     manager = RoleManager(switch, roles, stale_after_s=settings.stale_after_s)
     console.attach(manager, settings, budget.used_s)
     if control is not None:

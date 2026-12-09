@@ -20,6 +20,9 @@ ICONS = {
 }
 
 
+ADD_KINDS = "companion, room server or repeater"
+
+
 def icon(name: str) -> str:
     return (
         '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" '
@@ -150,7 +153,7 @@ def console_body(
             '<button type="button" class="device add" data-opens="add" aria-expanded="false">'
             f'<span class="device-icon">{icon("add")}</span>'
             '<span class="device-name">Add role</span>'
-            f'<span class="device-sub">{"companion or room server" if has_guest else "companion"}'
+            f'<span class="device-sub">{ADD_KINDS if has_guest else "companion"}'
             "</span></button>"
         )
         panels += _panel("add", "Add role", add_role_form(csrf, version, has_guest))

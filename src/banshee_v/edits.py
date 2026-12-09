@@ -17,7 +17,8 @@ from banshee_v.settings import Settings
 
 Raw = dict[str, Any]
 Edit = Callable[[Raw], None]
-KINDS = ("companion", "room_server")
+KINDS = ("companion", "room_server", "repeater")
+REPEATER_TEMPLATE = "repeater.yaml.template"
 
 
 def role_entry(raw: Raw, name: str) -> dict[str, Any]:
@@ -94,7 +95,7 @@ def remove_role(name: str) -> Edit:
 def add_role(
     settings: Settings, kind: str, name: str, node_name: str, port: int, share: float
 ) -> Edit:
-    """A new companion or room server; its key is made on the host when it is built."""
+    """A new companion, room server or repeater; its key is made on the host when it is built."""
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {', '.join(KINDS)}")
     if not name or not all(ch.isalnum() or ch in "-_" for ch in name):
@@ -110,15 +111,24 @@ def add_role(
         model = next((r for r in settings.roles if r.kind == "guest"), None)
         if model is None or model.config_template is None:
             raise ValueError("a room server is added by copying one already set up by hand")
+        template = model.config_template
+        if kind == "repeater":
+            template = template.with_name(REPEATER_TEMPLATE)
+            if not template.exists():
+                raise ValueError(f"the repeater needs {template} on this host (see the runbook)")
         entry.update(
             kind="guest",
             host_key_file=str(keys / f"{name}-host.key"),
             token_file=str(keys / f"{name}.token"),
             command=list(model.command),
-            config_template=str(model.config_template),
+            config_template=str(template),
             config_file=str(_config_file(model.config_file, name)),
-            send_rule=model.send_rule,
+            send_rule="repeater" if kind == "repeater" else "room_server",
         )
+        if kind == "repeater":
+            entry["advert_interval_hours"] = (
+                12  # Flood advert twice a day until changed on its tile.
+            )
 
     def edit(raw: Raw) -> None:
         raw["roles"].append(dict(entry))

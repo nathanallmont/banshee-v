@@ -257,6 +257,7 @@ def add_role_form(csrf: str, version: str | None, has_guest: bool) -> str:
     kinds = [("companion", "Companion")]
     if has_guest:
         kinds.append(("room_server", "Room server"))
+        kinds.append(("repeater", "Repeater"))
     inner = (
         hidden(csrf, version)
         + (

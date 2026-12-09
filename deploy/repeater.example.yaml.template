@@ -1,0 +1,33 @@
+# openhop_repeater as a banshee-v repeater guest (ADR 0002, docs/requirements/repeater.md).
+# banshee-v fills the placeholder values, passwords included (set them on the admin screen).
+# banshee-v's send rule, not this file, stops it repeating banshee-v's own packets.
+repeater:
+  node_name: "{{node_name}}"
+  mode: forward                  # repeats
+  identity_key: !!binary "{{identity_key_base64}}"  # base64; the repeater needs raw bytes here
+  send_advert_interval_hours: {{advert_interval_hours}}
+  direct_advert_interval_hours: 0
+  cache_ttl: 3600
+  security:
+    admin_password: "{{admin_password}}"
+    guest_password: "{{guest_password}}"
+radio_type: modem_tcp
+radio:
+  frequency: 869618000
+  bandwidth: 62500
+  spreading_factor: 8
+  coding_rate: 8
+  tx_power: 10                   # banshee-v reports its own power; this is ignored
+  preamble_length: 16
+  sync_word: 0x12
+modem_tcp:
+  host: "127.0.0.1"
+  port: {{port}}
+  token: "{{token}}"
+identities:
+  room_servers: []
+  companions: []
+storage:
+  storage_dir: "/var/lib/banshee-v/{{name}}"
+http:
+  enabled: false

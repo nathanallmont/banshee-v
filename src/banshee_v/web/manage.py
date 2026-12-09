@@ -109,7 +109,7 @@ async def remove_role(request: web.Request, control: Control, form: Form) -> str
 
 
 async def add_role(request: web.Request, control: Control, form: Form) -> str:
-    if form.get("kind") == "room_server":
+    if form.get("kind") in ("room_server", "repeater"):
         control.save_new_room_passwords(
             form.get("name", "").strip(),
             form.get("admin_password", ""),

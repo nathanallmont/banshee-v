@@ -82,7 +82,7 @@ def test_control_sets_room_passwords_only_for_rooms(tmp_path: Path) -> None:
     async def body() -> None:
         with pytest.raises(KeyError):
             await control.set_room_passwords("nobody", "a", None)
-        with pytest.raises(ValueError, match="room servers only"):
+        with pytest.raises(ValueError, match="room servers and repeaters only"):
             await control.set_room_passwords("companion", "a", None)
         with pytest.raises(ValueError, match="type a new"):
             await control.set_room_passwords("room", None, None)
