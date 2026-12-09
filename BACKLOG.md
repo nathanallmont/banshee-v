@@ -7,7 +7,7 @@ Sorted by size, then item number. Item numbers are permanent; never reuse one. T
 
 **When**: **Next** is ready to start; **Waiting**, **Parked** and **Undecided** need the owner.
 
-Last reconciled: 2026-12-09 - items 1 and 2 built (AC16, AC17; owner's go); items 1 to 4 moved here from High Charity's backlog (its items 42, 80, 81 and 83), with the owner's agreement.
+Last reconciled: 2026-12-09 - items 5 to 10 moved here from High Charity's backlog (its items 79, 82, 63, 64 and 78) and issue 25 added, so no banshee-v work lives there; items 1 and 2 built (AC16, AC17; owner's go); items 1 to 4 moved here from High Charity's backlog (its items 42, 80, 81 and 83), with the owner's agreement.
 
 ## Open
 
@@ -15,6 +15,12 @@ Last reconciled: 2026-12-09 - items 1 and 2 built (AC16, AC17; owner's go); item
 | --- | ---------------------------------------------------------------------------------------------------------------- | ---- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 3   | Room server 24-hour reading (AC15): its memory, disk writes and airtime against the cost line                    | S    | Next    | Was High Charity 81. Due 2026-12-10, after 24 hours live (live since 2026-12-09 10:44 UTC; first figures 52 MB memory, 939 MB disk free). Read only; report the figures.                                                     |
 | 4   | Delete the Pi's copy of the room template made before the password move, once item 3 passes                      | S    | Waiting | Was High Charity 83. The file `/etc/banshee-v/room-server.yaml.template.before-passwords` holds the passwords and is the R.5 rollback in High Charity's RUNBOOK. Only after item 3 passes, and only on the owner's go for that delete. |
+| 5 | Room servers and repeaters on any host: the installer adds the room-server program (pinned, `deploy/room-server.lock`) and the room and repeater templates when missing, never replacing one already there | M | Next | Was High Charity 79. Creating a room server and its passwords on the admin screen is live (2026-12-09, `0a9e3bc`); only the installer part is left. The Pi was set up by hand (High Charity RUNBOOK R.1, R.2). |
+| 6 | Echo tracking: see which repeaters pass on each role's packets, as a measure of real coverage | M | Next | GitHub issue 25. Owner 2026-12-09. Uses packets already heard; no extra airtime. High Charity's map of it stays its own item 85. |
+| 7 | banshee-v stands alone: the radio backup and migrate tool moves into banshee-v, so other people can use it | L | Next | Was High Charity 82. References to High Charity removed (PRs 40, 41); left: the backup side of the tool (the import side, `banshee-v-import-meshcore`, is here). Packaging for other users is later. |
+| 8 | The MeshCore hypervisor: the radio is a raw modem and MeshCore roles run as software on the host, each with its own keys | XL | Next | Was High Charity 63 (its ADR 0007). Companion, room server and repeater live on the Pi; the bot role is left. |
+| 9 | banshee-v kit: a Heltec V4 pre-flashed as a Wi-Fi modem in a case; the buyer runs banshee-v on their own machine and it finds the radio on the home network | ? | Parked | Was High Charity 64. Before any sale: the modem link's security, UKCA/CE radio paperwork, the real transmit power, and Heltec's OK to use their name. |
+| 10 | Phone access: the MeshCore app on a phone uses a companion as easily as pairing a MeshCore radio, with a password for every companion | ? | Parked | Was High Charity 78. Simple connection (no IP addresses; a Bluetooth PIN like a MeshCore radio, Wi-Fi phones approved on the admin screen); only the household's phones get in; nothing else using the companion is knocked off. Companion password (owner 2026-12-09): the PIN, set and changed on the admin screen; the app has no password over a network connection. Room servers and repeaters already have passwords. Requirement before any build. |
 
 ## Done
 
