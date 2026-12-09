@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import functools
+import hashlib
 from html import escape
+from pathlib import Path
+
+STATIC = Path(__file__).with_name("static")
 
 # The locked mark (brand hand-off, 9 Dec 2026); its mouth flashes on receive and send.
 MARK = (
@@ -35,8 +40,15 @@ def header_brand() -> str:
     )
 
 
+@functools.cache
+def asset(name: str) -> str:
+    """A static file's address with its content hash, so browsers load it fresh after an update."""
+    digest = hashlib.sha256((STATIC / name).read_bytes()).hexdigest()[:10]
+    return escape(f"/static/{name}?v={digest}")
+
+
 def layout(title: str, body: str, *, wide: bool = False, script: str | None = None) -> str:
-    tail = f'<script src="/static/{escape(script)}" defer></script>' if script else ""
+    tail = f'<script src="{asset(script)}" defer></script>' if script else ""
     return (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -44,8 +56,8 @@ def layout(title: str, body: str, *, wide: bool = False, script: str | None = No
         '<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">'
         '<link rel="icon" href="/static/favicon.ico" sizes="16x16 32x32 48x48">'
         '<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">'
-        '<link rel="stylesheet" href="/static/harbour-ink.css">'
-        '<link rel="stylesheet" href="/static/app.css">'
+        f'<link rel="stylesheet" href="{asset("harbour-ink.css")}">'
+        f'<link rel="stylesheet" href="{asset("app.css")}">'
         f'{tail}</head><body><main class="{"wide" if wide else "narrow"}">'
         f"{body}</main></body></html>"
     )

@@ -10,7 +10,7 @@ from typing import Any
 
 from aiohttp import web
 
-from banshee_v import edits, identity
+from banshee_v import edits, identity, ports
 from banshee_v.control import Control
 from banshee_v.presets import CUSTOM
 from banshee_v.settings_file import SettingsConflictError, SettingsDamagedError
@@ -109,6 +109,9 @@ async def remove_role(request: web.Request, control: Control, form: Form) -> str
 
 
 async def add_role(request: web.Request, control: Control, form: Form) -> str:
+    await asyncio.to_thread(
+        ports.check, control.settings, edits.whole(form.get("port", ""), "port")
+    )
     if form.get("kind") in ("room_server", "repeater"):
         control.save_new_room_passwords(
             form.get("name", "").strip(),
@@ -232,6 +235,9 @@ async def import_companion(request: web.Request, control: Control, form: Form) -
         backup = json.loads(upload.file.read().decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise ValueError("the backup is not a JSON file") from None
+    await asyncio.to_thread(
+        ports.check, control.settings, edits.whole(form.get("port", ""), "port")
+    )
     return await identity.import_companion(
         control,
         _version(form),

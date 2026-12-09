@@ -15,11 +15,14 @@ def hidden(csrf: str, version: str | None) -> str:
 
 def field(name: str, label: str, value: Any = "", kind: str = "text", **extra: Any) -> str:
     ident = f"f-{extra.pop('scope', '')}-{name}"
+    hint = extra.pop("hint", "")  # Trusted markup from the page code, never user input.
     attrs = "".join(f' {key.replace("_", "-")}="{escape(str(v))}"' for key, v in extra.items())
     return (
         f'<div class="field"><label for="{escape(ident)}">{escape(label)}</label>'
         f'<input id="{escape(ident)}" name="{name}" type="{kind}" '
-        f'value="{escape(str(value))}"{attrs}></div>'
+        f'value="{escape(str(value))}"{attrs}>'
+        + (f'<p class="hint">{hint}</p>' if hint else "")
+        + "</div>"
     )
 
 

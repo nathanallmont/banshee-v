@@ -133,6 +133,7 @@ def console_body(
     *,
     editable: bool = False,
     has_guest: bool = False,
+    free_ports: list[int] | None = None,
 ) -> str:
     if snapshot is None:
         return block("Console", "<p>The service has not started its roles.</p>")
@@ -156,7 +157,7 @@ def console_body(
             f'<span class="device-sub">{ADD_KINDS if has_guest else "companion"}'
             "</span></button>"
         )
-        panels += _panel("add", "Add role", add_role_form(csrf, version, has_guest))
+        panels += _panel("add", "Add role", add_role_form(csrf, version, has_guest, free_ports))
     radio = _panel("radio", "Radio", radio_editor(snapshot, csrf, version)) if editable else ""
     admin = (
         '<button type="button" class="fold" data-opens="admin" aria-expanded="false">'
