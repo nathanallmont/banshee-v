@@ -1,6 +1,6 @@
 # Requirement: echo tracking
 
-Status: proposed, awaiting the owner. Backlog item 6, GitHub issue 25.
+Status: agreed (owner, 2026-12-09). Backlog item 6, GitHub issue 25. Marking banshee-v nodes for the whole mesh is item 12.
 
 ## Purpose
 
