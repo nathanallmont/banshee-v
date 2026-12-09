@@ -88,8 +88,7 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
             )
         )
         parts.append(form(f"{base}/location", place, "Save location"))
-        none = hidden(csrf, None) + '<input type="hidden" name="clear" value="1">'
-        parts.append(form(f"{base}/location", none, "No location", quiet=True))
+        parts.append(form(f"{base}/location/clear", hidden(csrf, None), "No location", quiet=True))
     if role["kind"] == "companion":
         phone = (
             hidden(csrf, version)

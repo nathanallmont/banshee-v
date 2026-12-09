@@ -181,3 +181,51 @@ def test_the_companion_role_serves_meshcore_clients_on_localhost_only(tmp_path: 
         await switch.stop()
 
     run(body)
+
+
+def test_a_saved_location_is_what_the_running_companion_reports(tmp_path: Path) -> None:
+    import socket
+
+    from banshee_v.control import location_prefs
+    from banshee_v.roles import CompanionRole
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+
+    async def up(role: CompanionRole) -> None:
+        for _ in range(100):
+            if role.listening:
+                return
+            await asyncio.sleep(0.02)
+
+    async def body() -> None:
+        switch = RadioSwitch(
+            FakeRadio(),
+            AirtimeBudget(total_fraction=0.10, window_s=3600.0, shares={"c": 0.04}),
+            LORA,
+        )
+        role = CompanionRole(
+            seed=bytes(range(32)),
+            node_name="node",
+            bind="127.0.0.1",
+            port=port,
+            state_file=tmp_path / "companion.json",
+            radio_config={"frequency": 869618000},
+        )
+        manager = RoleManager(switch, {"c": role}, stale_after_s=600)
+        await switch.start()
+        await manager.start("c")
+        await up(role)
+        assert role.location() is None
+        assert role.set_prefs(location_prefs((51.5, -0.12)))
+        assert role.location() == (51.5, -0.12)
+        await manager.restart("c")
+        await up(role)
+        assert role.location() == (51.5, -0.12)  # Kept across a restart.
+        assert role.set_prefs(location_prefs(None))
+        assert role.location() is None
+        await manager.stop_all()
+        await switch.stop()
+
+    run(body)

@@ -34,6 +34,7 @@ def identity_forms(role: dict[str, Any], csrf: str) -> str:
         required="",
         autocomplete="off",
         spellcheck="false",
+        data_clear="",
     )
     load = form(
         f"{base}/key/import",
