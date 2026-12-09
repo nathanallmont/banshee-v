@@ -79,13 +79,13 @@ def setup_page(csrf: str, error: str | None = None) -> str:
     form = (
         '<form method="post" action="/setup">'
         f'<input type="hidden" name="csrf" value="{escape(csrf)}">'
-        "<p>First run. Set the admin password.</p>"
+        "<p>Create the admin password to finish setting up this radio.</p>"
         f"{_error(error)}"
-        + _field("password", "Admin password (12 or more characters)", auto="new-password")
-        + _field("confirm", "Password again", auto="new-password")
-        + '<button type="submit">Set password</button></form>'
+        + _field("password", "Password (at least 12 characters)", auto="new-password")
+        + _field("confirm", "Confirm password", auto="new-password")
+        + '<button type="submit">Create password</button></form>'
     )
-    return layout("First run", brand() + block("First run", form, raised=True))
+    return layout("Welcome", brand() + block("Welcome to banshee-v", form, raised=True))
 
 
 def sign_in_page(csrf: str, error: str | None = None) -> str:
