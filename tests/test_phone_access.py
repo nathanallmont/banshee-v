@@ -93,7 +93,7 @@ def test_phone_access_is_switched_per_companion(tmp_path: Path) -> None:
     [
         (b"MeshCore", "MeshCore"),
         (b"MeshCore\x00junk", "MeshCore"),
-        (b"  High\x07 Charity\n", "High Charity"),
+        (b"  Kitchen\x07 Radio\n", "Kitchen Radio"),
         (b"\xff\xfeapp", "��app"),
         (b"x" * 80, "x" * 32),
         (b"", None),
