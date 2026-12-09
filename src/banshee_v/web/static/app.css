@@ -186,6 +186,13 @@ button.tile:hover { background: var(--hi-panel-raised); }
 .custom-radio, .room-only { display: contents; }
 .room-only[hidden] { display: none; }
 .custom-radio[hidden] { display: none; }
+/* Add-role form for a room: five fields on one row, the two passwords half each below. */
+@media (min-width: 901px) {
+  .edit-form:has([data-room]:not([hidden])) { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .edit-form:has([data-room]:not([hidden])) > .field { grid-column: span 2; }
+  .edit-form:has([data-room]:not([hidden])) .room-only .field { grid-column: span 5; }
+  .edit-form:has([data-room]:not([hidden])) > button { grid-column: 1 / span 2; }
+}
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .field label { margin-top: 0; }
 .panel details.edit { margin-top: 18px; border-top: 1px solid var(--hi-rule); padding-top: 12px; }

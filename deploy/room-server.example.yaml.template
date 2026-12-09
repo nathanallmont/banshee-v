@@ -1,5 +1,5 @@
 # openhop_repeater as a banshee-v room-server guest (ADR 0002). banshee-v fills the
-# placeholder values; set the names and passwords yourself and keep this file private.
+# placeholder values, passwords included (set them on the admin screen); set the names yourself.
 repeater:
   node_name: "guest-host"
   mode: monitor                  # never repeats
@@ -28,8 +28,8 @@ identities:
         node_name: "My Room"
         flood_advert_interval_hours: 12
         direct_advert_interval_hours: 0
-        admin_password: "set-me"
-        guest_password: "set-me-too"
+        admin_password: "{{admin_password}}"
+        guest_password: "{{guest_password}}"
   companions: []
 storage:
   storage_dir: "/var/lib/banshee-v/room"
