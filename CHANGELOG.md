@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Role cards show airtime as a percentage of the node's own allowance this hour.
 - Add role and import: the port is labelled Local TCP port, offers four free ports on this computer to pick (5000 to 5099, the first filled in) and refuses one already in use. The screen's scripts and styles carry a content hash, so browsers load them fresh after an update.
 - Repeater role (docs/requirements/repeater.md): Add role offers Repeater, an openHop Repeater guest with repeating on, under its own airtime share, flood advert every 12 hours, admin and guest passwords. Its send rule relays each other node's packet once in ten minutes and never one banshee-v's own roles sent (the switch records them). Needs `repeater.yaml.template` beside the room server's template on the host (`deploy/repeater.example.yaml.template`).
 - Role cards: the bar shows airtime used this hour against the node's own allowance (it overstated tenfold), with the figures under it. The logo's mouth is amber and flashes white-teal on receive and red on transmit, for 1.2 s.
