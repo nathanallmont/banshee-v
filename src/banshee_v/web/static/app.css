@@ -107,3 +107,9 @@ details.edit summary:focus-visible { outline: 2px solid var(--hi-accent-bright);
 .edit-form { gap: 12px; }
 .hero .edit-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); align-items: end; }
 .hero .edit-form button { grid-column: 1 / -1; justify-self: start; }
+.identity { margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--hi-border); }
+.identity h3 { margin: 0 0 4px; font: 400 13px/1 "Bebas Neue", sans-serif; letter-spacing: 0.12em;
+  color: var(--hi-text-secondary); }
+.key { display: block; font: 500 12px/1.5 "JetBrains Mono", monospace; color: var(--hi-text);
+  overflow-wrap: anywhere; user-select: all; }
+.key:empty { display: none; }

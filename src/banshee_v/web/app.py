@@ -31,7 +31,7 @@ COOKIE = "bv_session"
 FORM_COOKIE = "bv_form"  # Double-submit token for the two forms used before signing in.
 STATIC = Path(__file__).with_name("static")
 PUBLIC = frozenset({"/setup", "/sign-in"})
-MAX_FORM_BYTES = 64 * 1024
+MAX_FORM_BYTES = 1024 * 1024  # A MeshCore backup with a full contact list fits.
 HEADERS = {
     "Content-Security-Policy": (
         "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; "

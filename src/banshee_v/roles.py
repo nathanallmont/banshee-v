@@ -205,6 +205,10 @@ class CompanionRole:
 
     adverts = True
 
+    def state(self) -> dict[str, Any] | None:
+        """The running companion's contacts, channels and settings, as its state file holds them."""
+        return None if self._companion is None else dict(self._companion.snapshot())
+
     def location(self) -> tuple[float, float] | None:
         """The running companion's advertised location, or None (not shared, or stopped)."""
         prefs = getattr(self._companion, "prefs", None)

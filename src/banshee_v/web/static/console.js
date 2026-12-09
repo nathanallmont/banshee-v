@@ -84,7 +84,9 @@ for (const form of document.querySelectorAll("form.act")) {
         note.textContent = reply?.message || (response.ok ? "" : "That did not work; try again.");
         note.className = "note" + (response.ok ? "" : " bad");
       }
-      if (response.ok && form.closest("details")) form.reset();
+      const shown = form.querySelector('[data-f="key"]');
+      if (shown && reply?.key) shown.textContent = reply.key;
+      if (response.ok && form.closest("details") && !shown) form.reset();
       if (reply?.reload) setTimeout(() => window.location.reload(), 1200);
     } finally {
       button.disabled = false;

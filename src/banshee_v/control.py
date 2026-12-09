@@ -59,6 +59,27 @@ class Control:
         self._manager, self._budget, self.settings = manager, budget, settings
         self.restart.clear()
 
+    def role(self, name: str) -> Role | None:
+        return self._manager.role(name) if self._manager is not None else None
+
+    def vet(self, settings: Settings) -> Mapping[str, Role]:
+        """Build every role, as a start would; raises if a key or file is wrong."""
+        return self._build_roles(settings)
+
+    async def rebuild_role(self, name: str, change: Callable[[bool], None]) -> None:
+        """Stop one role, change its files, and start it again from them if it was running."""
+        async with self._lock:
+            manager = self._manager
+            running = manager is not None and manager.running(name)
+            if manager is not None:
+                await manager.stop(name)
+            try:
+                await asyncio.to_thread(change, running)
+            finally:
+                if manager is not None:
+                    roles = self._build_roles(self.settings)
+                    await manager.replace(name, roles[name], start=running)
+
     def version(self) -> str:
         return self.file.read()[1]
 
