@@ -11,6 +11,7 @@ from pathlib import Path
 
 from aiohttp import web
 
+from banshee_v.roles import AdvertRefusedError
 from banshee_v.web import events, pages
 from banshee_v.web.auth import (
     AdminStore,
@@ -196,6 +197,22 @@ async def role_action(request: web.Request) -> web.StreamResponse:
     return web.json_response({"ok": True})
 
 
+async def send_advert(request: web.Request) -> web.StreamResponse:
+    """AC13: one advert, zero-hop or flood, through the budget; the reason if refused."""
+    if CONSOLE not in request.app:
+        raise web.HTTPNotFound()
+    name = request.match_info["name"]
+    route = (await request.post()).get("route", "")
+    try:
+        await request.app[CONSOLE].advert(name, str(route))
+    except KeyError:
+        raise web.HTTPNotFound() from None
+    except AdvertRefusedError as err:
+        return web.json_response({"ok": False, "message": str(err)}, status=409)
+    log.info("admin sent a %s advert for role %s from %s", route, name, request.remote)
+    return web.json_response({"ok": True, "message": "Advert sent."})
+
+
 async def live(request: web.Request) -> web.StreamResponse:
     if CONSOLE not in request.app:
         raise web.HTTPNotFound()
@@ -224,6 +241,7 @@ def build_app(
     app.router.add_post("/sign-out", sign_out)
     app.router.add_get("/", console_page)
     app.router.add_get("/events", live)
+    app.router.add_post("/roles/{name}/advert", send_advert)
     app.router.add_post("/roles/{name}/{action}", role_action)
     app.router.add_static("/static/", STATIC, follow_symlinks=False, append_version=False)
     return app

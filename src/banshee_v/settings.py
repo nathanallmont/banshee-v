@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from banshee_v.advert import check_node_name
 from banshee_v.airtime import LoraSettings
 from banshee_v.budget import AirtimeBudget
 
@@ -187,20 +188,27 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
             common
             | {"host_key_file", "token_file", "command", "config_template", "config_file"}
             | {"send_rule"},
+            {"node_name"},
         )
     port = _in_range(entry, "port", (1024, 65_535), where)
+    node_name = ""
+    if "node_name" in entry:
+        try:
+            node_name = check_node_name(_get(entry, "node_name", str, where))
+        except ValueError as err:
+            raise ValueError(f"{where}.node_name: {err}") from None
     role = RoleSettings(
         name=_get(entry, "name", str, where),
         kind=kind,
         share=float(_get(entry, "share", (int, float), where)),
         key_file=_path(_get(entry, "key_file", str, where), base),
         port=port,
+        node_name=node_name,
     )
     if kind == "companion":
         bind = _get(entry, "bind", str, where) if "bind" in entry else LOOPBACK
         return replace(
             role,
-            node_name=_get(entry, "node_name", str, where),
             bind=bind,
             state_file=_path(_get(entry, "state_file", str, where), base),
         )

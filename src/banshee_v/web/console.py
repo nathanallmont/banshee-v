@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from typing import Any, Protocol
 
@@ -13,9 +14,14 @@ class Manager(Protocol):
     async def stop(self, name: str) -> None: ...
     async def restart(self, name: str) -> None: ...
     def health(self) -> dict[str, dict[str, Any]]: ...
+    def adverts(self, name: str) -> bool: ...
+    async def advert(self, name: str, flood: bool) -> None: ...
+
+    advert_sent: dict[str, float]
 
 
 ACTIONS = ("start", "stop", "restart")
+ROUTES = ("zero-hop", "flood")
 
 
 class Console:
@@ -50,6 +56,8 @@ class Console:
                     "packets_out": figures.get("packets_out", 0),
                     "airtime_s": round(figures.get("airtime_s", 0.0), 2),
                     "stale": bool(figures.get("stale", False)),
+                    "adverts": self._manager.adverts(role.name),
+                    "advert_at": _clock_time(self._manager.advert_sent.get(role.name)),
                 }
             )
         return {
@@ -66,3 +74,14 @@ class Console:
         if action not in ACTIONS or name not in self.role_names():
             raise KeyError(name)
         await getattr(self._manager, action)(name)
+
+    async def advert(self, name: str, route: str) -> None:
+        """AC13: zero-hop or flood; KeyError if unknown, AdvertRefusedError with the reason."""
+        if route not in ROUTES or name not in self.role_names():
+            raise KeyError(name)
+        await self._manager.advert(name, route == "flood")
+
+
+def _clock_time(when: float | None) -> str | None:
+    """A wall time as UTC hours, minutes and seconds, for the screen."""
+    return None if when is None else time.strftime("%H:%M:%S UTC", time.gmtime(when))

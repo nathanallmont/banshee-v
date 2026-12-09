@@ -5,6 +5,7 @@ const fmt = {
   airtime_s: (r) => r.airtime_s.toFixed(2),
   share: (r) => (r.share * 100).toFixed(1) + "%",
   node_name: (r) => r.node_name || "-",
+  advert_at: (r) => r.advert_at || "-",
 };
 
 function setText(root, field, text) {
@@ -13,7 +14,7 @@ function setText(root, field, text) {
 }
 
 function showRole(card, role) {
-  for (const key of ["state", "node_name", "port", "packets_in", "packets_out", "airtime_s", "share"]) {
+  for (const key of ["state", "node_name", "port", "packets_in", "packets_out", "airtime_s", "share", "advert_at"]) {
     setText(card, key, fmt[key] ? fmt[key](role) : String(role[key]));
   }
   const state = card.querySelector('[data-f="state"]');
@@ -65,16 +66,24 @@ source.onerror = () => {
 for (const form of document.querySelectorAll("form.act")) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) return;
+    const route = form.elements.route ? ` (${form.elements.route.selectedOptions[0].textContent})` : "";
+    if (form.dataset.confirm && !window.confirm(form.dataset.confirm.replace(/\?$/, route + "?"))) return;
     const button = form.querySelector("button");
+    const note = form.closest(".role")?.querySelector('[data-f="message"]');
     button.disabled = true;
     try {
       const response = await fetch(form.action, {
         method: "POST",
         headers: { "X-CSRF": form.elements.csrf.value },
+        body: new FormData(form),
         credentials: "same-origin",
       });
       if (response.status === 401 || response.status === 403) window.location.reload();
+      const reply = response.headers.get("Content-Type")?.startsWith("application/json") ? await response.json() : null;
+      if (note) {
+        note.textContent = reply?.message || (response.ok ? "" : "That did not work; try again.");
+        note.className = "note" + (response.ok ? "" : " bad");
+      }
     } finally {
       button.disabled = false;
     }

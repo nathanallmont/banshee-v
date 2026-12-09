@@ -14,6 +14,7 @@ import aiohttp
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
+from banshee_v.roles import AdvertRefusedError
 from banshee_v.service import run_service
 from banshee_v.settings import load_settings
 from banshee_v.web.app import build_app
@@ -37,6 +38,17 @@ class FakeManager:
     def __init__(self) -> None:
         self.states = {"companion": "running", "second": "running"}
         self.calls: list[tuple[str, str]] = []
+        self.advert_sent: dict[str, float] = {}
+        self.refuse: str | None = None
+
+    def adverts(self, name: str) -> bool:
+        return name == "companion"
+
+    async def advert(self, name: str, flood: bool) -> None:
+        if self.refuse:
+            raise AdvertRefusedError(self.refuse)
+        self.calls.append(("advert flood" if flood else "advert zero-hop", name))
+        self.advert_sent[name] = 0.0
 
     async def start(self, name: str) -> None:
         self._act("start", name, "running")
@@ -90,8 +102,8 @@ def test_bad_admin_tables_are_refused(tmp_path: Path, extra: str, message: str) 
         load_settings(settings_file(tmp_path, extra))
 
 
-def run(tmp_path: Path, body: Any) -> FakeManager:
-    manager = FakeManager()
+def run(tmp_path: Path, body: Any, manager: FakeManager | None = None) -> FakeManager:
+    manager = manager or FakeManager()
 
     async def main() -> None:
         settings = load_settings(settings_file(tmp_path))
@@ -207,3 +219,36 @@ def test_a_busy_port_leaves_the_radio_running(
         with caplog.at_level(logging.ERROR):
             start_and_stop(settings, ServiceRadio())
     assert "admin screen did not start" in caplog.text
+
+
+def test_send_advert_zero_hop_or_flood_and_show_the_time(tmp_path: Path) -> None:
+    async def body(client: Any, csrf: str, home: str) -> None:
+        assert home.count("Send advert") == 1  # Only the role that adverts has it.
+        for route in ("zero-hop", "flood"):
+            reply = await client.post(
+                "/roles/companion/advert", data={"csrf": csrf, "route": route}
+            )
+            assert reply.status == 200
+        assert (await client.post("/roles/companion/advert", data={"csrf": csrf})).status == 404
+        bad = {"csrf": csrf, "route": "everywhere"}
+        assert (await client.post("/roles/companion/advert", data=bad)).status == 404
+        assert (await client.post("/roles/companion/advert", data={"route": "flood"})).status == 403
+        events = await client.get("/events")
+        line = await events.content.readline()
+        assert b'"advert_at": "00:00:00 UTC"' in line
+        events.close()
+
+    manager = run(tmp_path, body)
+    assert manager.calls == [("advert zero-hop", "companion"), ("advert flood", "companion")]
+
+
+def test_a_refused_advert_says_why(tmp_path: Path) -> None:
+    async def body(client: Any, csrf: str, home: str) -> None:
+        reply = await client.post("/roles/companion/advert", data={"csrf": csrf, "route": "flood"})
+        assert reply.status == 409
+        assert (await reply.json())["message"].endswith("share is used up")
+
+    manager = FakeManager()
+    manager.refuse = "advert not sent: its airtime share is used up"
+    run(tmp_path, body, manager)
+    assert manager.calls == []

@@ -10,11 +10,18 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
-from banshee_v.switch import RadioSwitch, VirtualRadio
+from banshee_v.advert import refusal
+from banshee_v.switch import RadioSwitch, TxResult, VirtualRadio
 
 log = logging.getLogger(__name__)
 
 State = Literal["stopped", "running", "crashed"]
+# AC13: at most one advert per role a minute from the screen.
+ADVERT_GAP_S = 60.0
+
+
+class AdvertRefusedError(Exception):
+    """An advert the screen asked for did not go; the message says why."""
 
 
 class Role(Protocol):
@@ -50,6 +57,31 @@ class RoleManager:
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._radios: dict[str, VirtualRadio] = {}
         self._crashed: set[str] = set()
+        self._advert_at: dict[str, float] = {}
+        self.advert_sent: dict[str, float] = {}  # Wall-clock time of each role's last advert.
+
+    def adverts(self, name: str) -> bool:
+        return bool(getattr(self._roles[name], "adverts", False))
+
+    async def advert(self, name: str, flood: bool, wall: Callable[[], float] = time.time) -> None:
+        """Send one advert for a running role, through the budget; AdvertRefusedError if not."""
+        role = self._roles[name]
+        if not self.adverts(name):
+            raise AdvertRefusedError(f"{name} does not send adverts")
+        if name not in self._tasks:
+            raise AdvertRefusedError(f"{name} is not running")
+        now = self._clock()
+        since = now - self._advert_at.get(name, -ADVERT_GAP_S)
+        if since < ADVERT_GAP_S:
+            raise AdvertRefusedError(
+                f"one advert a minute; try again in {int(ADVERT_GAP_S - since) + 1} s"
+            )
+        result: TxResult | None = await role.advert(flood)  # type: ignore[attr-defined]
+        if result is None or not result.sent:
+            raise AdvertRefusedError(f"advert not sent: {refusal(result)}")
+        self._advert_at[name] = now
+        self.advert_sent[name] = wall()
+        log.info("role %s sent a %s advert", name, "flood" if flood else "zero-hop")
 
     async def start(self, name: str) -> None:
         role = self._roles[name]
@@ -145,6 +177,16 @@ class CompanionRole:
         self._port = port
         self._state_file = state_file
         self.listening: tuple[str, int] | None = None
+        self._companion: Any = None
+        self._radio: VirtualRadio | None = None
+
+    adverts = True
+
+    async def advert(self, flood: bool) -> TxResult | None:
+        if self._companion is None or self._radio is None:
+            return None
+        await self._companion.advertise(flood)
+        return self._radio.last_result
 
     def public_key(self) -> bytes:
         from openhop_core.protocol.identity import LocalIdentity
@@ -173,8 +215,10 @@ class CompanionRole:
         try:
             await server.start()
             self.listening = (self._bind, self._port)
+            self._companion, self._radio = companion, radio
             await asyncio.Event().wait()
         finally:
+            self._companion = self._radio = None
             self.listening = None
             await server.stop()
             saving.cancel()

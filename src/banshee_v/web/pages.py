@@ -128,6 +128,17 @@ def _role_card(role: dict[str, Any], csrf: str) -> str:
         f'<input type="hidden" name="csrf" value="{escape(csrf)}">'
         f'<button type="submit" class="warn" data-show="running">Stop</button></form>'
     )
+    if role["adverts"]:
+        buttons += (
+            f'<form method="post" action="/roles/{escape(name)}/advert" class="act advert"'
+            f'{hide_stop} data-confirm="Send an advert from {escape(name)}?">'
+            f'<input type="hidden" name="csrf" value="{escape(csrf)}">'
+            f'<select name="route" aria-label="Advert reach">'
+            '<option value="zero-hop">Zero-hop (neighbours)</option>'
+            '<option value="flood">Flood (across the mesh)</option></select>'
+            '<button type="submit" data-show="running">Send advert</button></form>'
+        )
+    sent = role["advert_at"]
     state = escape(str(role["state"]))
     inner = (
         f'<div class="state {"on" if running else "off"}" data-f="state">{state}</div>'
@@ -139,6 +150,13 @@ def _role_card(role: dict[str, Any], csrf: str) -> str:
         + _figure("Airtime s", f"{role['airtime_s']:.2f}", "airtime_s")
         + _figure("Share", f"{role['share'] * 100:.1f}%", "share")
         + f'</div><div class="actions">{buttons}</div>'
+        + (
+            '<p class="when">Last advert '
+            f'<span data-f="advert_at">{escape(str(sent or "-"))}</span></p>'
+            if role["adverts"]
+            else ""
+        )
+        + '<p class="note" data-f="message" role="status" aria-live="polite"></p>'
     )
     card = block(name, inner, tag=str(role["kind"]))
     return f'<div class="role" data-role="{escape(name)}">{card}</div>'

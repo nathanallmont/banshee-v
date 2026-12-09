@@ -16,6 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from banshee_v.advert import send_built_advert
 from banshee_v.budget import AirtimeBudget
 from banshee_v.files import write_atomic
 from banshee_v.guest import GuestRole, render_config
@@ -151,6 +152,10 @@ def _guest(settings: Settings, spec: RoleSettings) -> tuple[Role, bytes, bytes]:
         "port": str(spec.port),
         "config_file": str(spec.config_file),
     }
+    advert = None
+    if spec.node_name:
+        values["node_name"] = spec.node_name
+        advert = _room_advert(seed, spec.node_name)
     template, out = spec.config_template, spec.config_file
     command = [part.replace("{{config_file}}", str(out)) for part in spec.command]
     public = _public_key(seed)
@@ -166,8 +171,18 @@ def _guest(settings: Settings, spec: RoleSettings) -> tuple[Role, bytes, bytes]:
         port=spec.port,
         tx_filter=room_server_rule(public),
         prepare=lambda: render_config(template, out, values),
+        advert=advert,
     )
     return role, public, _public_key(host_seed)
+
+
+def _room_advert(seed: bytes, name: str) -> Any:
+    from openhop_core.protocol.constants import ADVERT_FLAG_IS_ROOM_SERVER
+
+    async def advert(radio: Any, flood: bool) -> Any:
+        return await send_built_advert(radio, seed, name, ADVERT_FLAG_IS_ROOM_SERVER, flood)
+
+    return advert
 
 
 async def run_service(
