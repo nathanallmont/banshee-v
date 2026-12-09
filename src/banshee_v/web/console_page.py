@@ -1,0 +1,176 @@
+"""The console in the house style shared with Amber Clad: a status strip, role tiles, panels."""
+
+from __future__ import annotations
+
+from html import escape
+from typing import Any
+
+from banshee_v.web.manage_pages import add_role_form, admin_forms, radio_editor, role_editor
+from banshee_v.web.pages import block
+
+# Line icons drawn in the accent; one per kind of tile.
+ICONS = {
+    "companion": '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17.5h2"/>',
+    "guest": '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
+    "radio": '<path d="M12 12v9M8.5 21h7"/>'
+    '<path d="M8 8a5.5 5.5 0 0 1 8 0M5.5 5.5a9 9 0 0 1 13 0"/><circle cx="12" cy="11" r="1.2"/>',
+    "add": '<path d="M12 6v12M6 12h12"/>',
+    "admin": '<rect x="5" y="10" width="14" height="10" rx="2"/>'
+    '<path d="M8.5 10V7a3.5 3.5 0 0 1 7 0v3"/>',
+}
+
+MESSAGE = '<p class="note" data-f="message" role="status" aria-live="polite"></p>'
+
+
+def icon(name: str) -> str:
+    return (
+        '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" '
+        f'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        f"{ICONS[name]}</svg>"
+    )
+
+
+def _tile(key: str, label: str, opens: str = "") -> str:
+    """One answer of the status strip; the figures arrive pushed (console.js)."""
+    inner = (
+        '<span class="corner tl"></span><span class="corner br"></span>'
+        f'<span class="tile-head"><span class="tile-label">{escape(label)}</span>'
+        '<span class="dot"></span></span>'
+        f'<span class="tile-value" data-f="{key}-value">-</span>'
+        f'<span class="tile-caption" data-f="{key}-caption">&nbsp;</span>'
+        f'<span class="ruler"><span class="run" data-f="{key}-run"></span></span>'
+    )
+    if opens:
+        return (
+            f'<button type="button" class="tile" data-tile="{key}" data-opens="{opens}" '
+            f'aria-expanded="false">{inner}</button>'
+        )
+    return f'<div class="tile" data-tile="{key}">{inner}</div>'
+
+
+def _switch(name: str, running: bool, csrf: str) -> str:
+    """Start and stop as one on/off switch; stopping asks first."""
+    token = f'<input type="hidden" name="csrf" value="{escape(csrf)}">'
+    start, stop = (" hidden", "") if running else ("", " hidden")
+    return (
+        f'<form method="post" action="/roles/{escape(name)}/start" class="act switch-form"{start}>'
+        f'{token}<button type="submit" class="switch" role="switch" aria-checked="false" '
+        f'aria-label="Start {escape(name)}" data-show="stopped"><span></span></button></form>'
+        f'<form method="post" action="/roles/{escape(name)}/stop" class="act switch-form"{stop} '
+        f'data-confirm="Stop {escape(name)}? It goes off the air until started again.">'
+        f'{token}<button type="submit" class="switch on" role="switch" aria-checked="true" '
+        f'aria-label="Stop {escape(name)}" data-show="running"><span></span></button></form>'
+    )
+
+
+def _role_tile(role: dict[str, Any], csrf: str) -> str:
+    name = str(role["name"])
+    running = role["state"] == "running"
+    kind = "companion" if role["kind"] == "companion" else "guest"
+    return (
+        f'<div class="device{" lit" if running else ""}" data-role="{escape(name)}">'
+        f'<button type="button" class="device-open" data-opens="role-{escape(name)}" '
+        f'aria-expanded="false" aria-label="{escape(name)} settings"></button>'
+        f'<div class="device-top"><span class="device-icon">{icon(kind)}</span>'
+        f"{_switch(name, running, csrf)}</div>"
+        f'<span class="device-name">{escape(str(role["node_name"] or name))}</span>'
+        f'<span class="device-sub" data-f="sub">{escape(name)}</span>'
+        '<span class="level"><span data-f="level"></span></span></div>'
+    )
+
+
+def _role_panel(role: dict[str, Any], csrf: str, version: str | None) -> str:
+    name = str(role["name"])
+    advert = ""
+    if role["adverts"]:
+        advert = (
+            f'<form method="post" action="/roles/{escape(name)}/advert" class="act advert" '
+            f'data-confirm="Send an advert from {escape(name)}?">'
+            f'<input type="hidden" name="csrf" value="{escape(csrf)}">'
+            '<select name="route" aria-label="Advert reach">'
+            '<option value="zero-hop">Zero-hop (neighbours)</option>'
+            '<option value="flood">Flood (across the mesh)</option></select>'
+            '<button type="submit">Send advert</button></form>'
+        )
+    facts = (
+        '<dl class="facts">'
+        '<div><dt>State</dt><dd data-f="state">-</dd></div>'
+        '<div><dt>Port</dt><dd data-f="port">-</dd></div>'
+        '<div><dt>Heard</dt><dd data-f="packets_in">-</dd></div>'
+        '<div><dt>Sent</dt><dd data-f="packets_out">-</dd></div>'
+        '<div><dt>Airtime s</dt><dd data-f="airtime_s">-</dd></div>'
+        '<div><dt>Share</dt><dd data-f="share">-</dd></div>'
+        + (
+            '<div><dt>Last advert</dt><dd data-f="advert_at">-</dd></div>'
+            if role["adverts"]
+            else ""
+        )
+        + (
+            '<div><dt>App connected</dt><dd data-f="client">-</dd></div>'
+            if role["kind"] == "companion"
+            else ""
+        )
+        + "</dl>"
+    )
+    inner = facts + advert + MESSAGE + role_editor(role, csrf, version)
+    return _panel(f"role-{name}", name, inner, tag=str(role["kind"]), role=name)
+
+
+def _panel(key: str, title: str, inner: str, *, tag: str = "", role: str = "") -> str:
+    owner = f' data-role="{escape(role)}"' if role else ""
+    return (
+        f'<div class="panel" id="{escape(key)}" data-panel="{escape(key)}"{owner} hidden>'
+        f"{block(title, inner, tag=tag, raised=True)}</div>"
+    )
+
+
+def console_body(
+    snapshot: dict[str, Any] | None,
+    csrf: str,
+    version: str | None = None,
+    *,
+    editable: bool = False,
+    has_guest: bool = False,
+) -> str:
+    if snapshot is None:
+        return block("Console", "<p>The service has not started its roles.</p>")
+    strip = (
+        '<nav class="strip" aria-label="banshee-v at a glance">'
+        + _tile("radio", "Radio", "radio" if editable else "")
+        + _tile("airtime", "Airtime")
+        + _tile("roles", "Roles")
+        + _tile("heard", "Heard")
+        + _tile("sent", "Sent")
+        + "</nav>"
+    )
+    roles = snapshot["roles"]
+    tiles = "".join(_role_tile(role, csrf) for role in roles)
+    panels = "".join(_role_panel(role, csrf, version if editable else None) for role in roles)
+    if editable:
+        tiles += (
+            '<button type="button" class="device add" data-opens="add" aria-expanded="false">'
+            f'<span class="device-icon">{icon("add")}</span>'
+            '<span class="device-name">Add role</span>'
+            '<span class="device-sub">companion or room server</span></button>'
+        )
+        panels += _panel("add", "Add role", add_role_form(csrf, version, has_guest) + MESSAGE)
+    radio = (
+        _panel("radio", "Radio", MESSAGE + radio_editor(snapshot, csrf, version))
+        if editable
+        else ""
+    )
+    admin = (
+        '<button type="button" class="fold" data-opens="admin" aria-expanded="false">'
+        f'<span class="fold-icon">{icon("admin")}</span><span class="fold-title">Admin</span>'
+        '<span class="fold-note">password and sessions</span></button>'
+        + _panel("admin", "Admin", admin_forms(csrf))
+        if editable
+        else ""
+    )
+    return (
+        strip + radio + '<section class="section"><div class="section-head"><h2>Roles</h2>'
+        '<span class="section-note" data-f="roles-note">tap a role for its settings</span></div>'
+        f'<div class="device-grid">{tiles}</div>{panels}</section>'
+        + (f'<section class="section">{admin}</section>' if admin else "")
+        + '<p class="live" data-f="live">Live</p>'
+    )

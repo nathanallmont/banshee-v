@@ -23,6 +23,7 @@ from banshee_v.web.auth import (
     WrongCodeError,
 )
 from banshee_v.web.console import Console
+from banshee_v.web.console_page import console_body
 from banshee_v.web.keys import CLOSING, CONSOLE, CSRF, LOCKOUT, SESSIONS, STORE
 
 log = logging.getLogger(__name__)
@@ -191,7 +192,7 @@ async def console_page(request: web.Request) -> web.StreamResponse:
             version = await asyncio.to_thread(control.version)
         except SettingsDamagedError as err:
             log.error("admin screen: %s", err)
-    body = pages.top_bar(request[CSRF]) + pages.console_body(
+    body = pages.top_bar(request[CSRF]) + console_body(
         snapshot,
         request[CSRF],
         version,
