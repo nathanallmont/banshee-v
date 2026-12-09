@@ -285,16 +285,6 @@ def add_role_form(
             if len(kinds) > 1
             else '<input type="hidden" name="kind" value="companion">'
         )
-        + field(
-            "name",
-            "Role name",
-            scope="add",
-            placeholder="e.g. kitchen",
-            title="Letters, digits, - or _",
-            required="",
-            pattern="[A-Za-z0-9_-]+",
-            maxlength=40,
-        )
         + field("node_name", "Node name", scope="add", required="", maxlength=NAME_MAX_BYTES)
         + field(
             "share",
@@ -323,15 +313,6 @@ def add_role_form(
             scope="imp",
             accept=".json,application/json",
             required="",
-        )
-        + field(
-            "name",
-            "Role name",
-            scope="imp",
-            required="",
-            pattern="[A-Za-z0-9_-]+",
-            maxlength=40,
-            title="Letters, digits, - or _",
         )
         + field(
             "share",

@@ -999,6 +999,8 @@ button.tile:hover {
 }
 .field:has(#f-add-port),
 .field:has(#f-imp-port),
-.field:has(#f-imp-backup) {
+.field:has(#f-imp-backup),
+.field:has(#f-add-kind),
+.field:has(#f-imp-share) {
   grid-column: 1 / -1;
 }

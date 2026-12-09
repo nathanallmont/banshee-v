@@ -108,20 +108,27 @@ async def remove_role(request: web.Request, control: Control, form: Form) -> str
     return f"{name} removed; its key and state files are kept."
 
 
+def _role_name(control: Control, form: Form, node_name: str, kind: str) -> str:
+    """The role name from the form if sent, else made from the node name."""
+    given = form.get("name", "").strip()
+    return given or edits.role_name_for(control.settings, node_name, kind)
+
+
 async def add_role(request: web.Request, control: Control, form: Form) -> str:
     await asyncio.to_thread(
         ports.check, control.settings, edits.whole(form.get("port", ""), "port")
     )
+    name = _role_name(control, form, form.get("node_name", ""), form.get("kind", ""))
     if form.get("kind") in ("room_server", "repeater"):
         control.save_new_room_passwords(
-            form.get("name", "").strip(),
+            name,
             form.get("admin_password", ""),
             form.get("guest_password", ""),
         )
     edit = edits.add_role(
         control.settings,
         form.get("kind", ""),
-        form.get("name", "").strip(),
+        name,
         form.get("node_name", ""),
         edits.whole(form.get("port", ""), "port"),
         edits.number(form.get("share", ""), "share") / 100,
@@ -241,7 +248,12 @@ async def import_companion(request: web.Request, control: Control, form: Form) -
     return await identity.import_companion(
         control,
         _version(form),
-        form.get("name", "").strip(),
+        _role_name(
+            control,
+            form,
+            str(backup.get("name", "")) if isinstance(backup, dict) else "",
+            "companion",
+        ),
         edits.whole(form.get("port", ""), "port"),
         edits.number(form.get("share", ""), "share") / 100,
         backup,

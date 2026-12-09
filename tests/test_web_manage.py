@@ -85,6 +85,10 @@ def test_add_and_remove_a_role(tmp_path: Path) -> None:
         assert status == 400 and "letters, digits" in reply["message"]
         status, reply = await post(client, "/roles/add", {**bad, "kind": "room_server"})
         assert status == 400
+        unnamed = {**form, "version": control.version(), "kind": "companion"}
+        unnamed |= {"node_name": "Kitchen Node", "port": "5010", "share": "1"}
+        status, reply = await post(client, "/roles/add", unnamed)
+        assert status == 200 and "kitchen-node" in reply["message"]
 
     run(tmp_path, body)
 
