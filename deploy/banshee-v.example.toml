@@ -14,9 +14,10 @@ tx_power_dbm = 10
 # Off suits Banshee: on, a strong node close by overloads the receiver. A modem without this control
 # stops the start.
 # receive_amplifier = false
-# Optional: hold the radio to a region's presets and power limit (the admin screen sets this).
-# "eu-uk-868" allows the narrow preset above and power up to 10.
-# region = "eu-uk-868"
+# Optional: the MeshCore preset in use, or "custom"; either holds power to 10 (the admin screen
+# sets this). A preset's name must match the settings above; the older region = "eu-uk-868" reads
+# as preset "eu-uk-narrow".
+# preset = "eu-uk-narrow"
 
 [modem]
 # "usb" with device, or "tcp" with host, port and token_file.
