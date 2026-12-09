@@ -7,7 +7,7 @@ Sorted by size, then item number. Item numbers are permanent; never reuse one. T
 
 **When**: **Next** is ready to start; **Waiting**, **Parked** and **Undecided** need the owner.
 
-Last reconciled: 2026-12-09 - item 4 done (owner's go); items 5 to 10 moved here from High Charity's backlog (its items 79, 82, 63, 64 and 78) and issue 25 added, so no banshee-v work lives there; items 1 and 2 built (AC16, AC17; owner's go); items 1 to 4 moved here from High Charity's backlog (its items 42, 80, 81 and 83), with the owner's agreement.
+Last reconciled: 2026-12-09 - item 11 added (owner); item 4 done (owner's go); items 5 to 10 moved here from High Charity's backlog (its items 79, 82, 63, 64 and 78) and issue 25 added, so no banshee-v work lives there; items 1 and 2 built (AC16, AC17; owner's go); items 1 to 4 moved here from High Charity's backlog (its items 42, 80, 81 and 83), with the owner's agreement.
 
 ## Open
 
@@ -20,6 +20,7 @@ Last reconciled: 2026-12-09 - item 4 done (owner's go); items 5 to 10 moved here
 | 8 | The MeshCore hypervisor: the radio is a raw modem and MeshCore roles run as software on the host, each with its own keys | XL | Next | Was High Charity 63 (its ADR 0007). Companion, room server and repeater live on the Pi; the bot role is left. |
 | 9 | banshee-v kit: a Heltec V4 pre-flashed as a Wi-Fi modem in a case; the buyer runs banshee-v on their own machine and it finds the radio on the home network | ? | Parked | Was High Charity 64. Before any sale: the modem link's security, UKCA/CE radio paperwork, the real transmit power, and Heltec's OK to use their name. |
 | 10 | Phone access: the MeshCore app on a phone uses a companion as easily as pairing a MeshCore radio, with a password for every companion | ? | Parked | Was High Charity 78. Simple connection (no IP addresses; a Bluetooth PIN like a MeshCore radio, Wi-Fi phones approved on the admin screen); only the household's phones get in; nothing else using the companion is knocked off. Companion password (owner 2026-12-09): the PIN, set and changed on the admin screen; the app has no password over a network connection. Room servers and repeaters already have passwords. Requirement before any build. |
+| 11 | Setup on Windows, Linux and macOS: install banshee-v on any of the three, reach the radio over USB, and set it up in a browser wizard (find the radio, choose roles, a short step per role) | ? | Waiting | Owner 2026-12-09. Today setup is Linux only (`deploy/install.sh`: systemd, udev) and the wizard is only the first-run password plus the admin screen's controls. The slice 4 plan (`docs/requirements/banshee-v.md`) puts a container first, but Docker on Windows and macOS cannot reach a USB radio, and the radio's Wi-Fi is off (ADR 0003). To check: port names, systemd health, `/run` paths, private files without Linux file modes on Windows, the room-server program on Windows. Requirement before any build. |
 
 ## Done
 
