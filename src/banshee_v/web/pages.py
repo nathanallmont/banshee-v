@@ -15,7 +15,7 @@ MARK = (
     "M18 20 L21 16 L24 19 L27 14 L30 18 L32 13 L34 18 L37 14 L40 19 L43 16 L46 20 "
     'L46 40 L32 52 L18 40 Z" fill="#2e9488" fill-rule="evenodd"/>'
     '<path d="M20 24 L31 30 L31 34 L21 28 Z M44 24 L33 30 L33 34 L43 28 Z" fill="#2e9488"/>'
-    '<ellipse class="bv-mouth" cx="32" cy="42" rx="3.5" ry="5.5" fill="#2e9488"/></g></svg>'
+    '<ellipse class="bv-mouth" cx="32" cy="42" rx="3.5" ry="5.5" fill="#f2a33a"/></g></svg>'
 )
 
 

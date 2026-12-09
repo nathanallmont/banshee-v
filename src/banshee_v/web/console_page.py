@@ -73,7 +73,8 @@ def _role_tile(role: dict[str, Any], csrf: str) -> str:
         f"{_switch(name, running, csrf)}</div>"
         f'<span class="device-name">{escape(str(role["node_name"] or name))}</span>'
         f'<span class="device-sub" data-f="sub">{escape(name)}</span>'
-        '<span class="level"><span data-f="level"></span></span></div>'
+        '<span class="level"><span data-f="level"></span></span>'
+        '<span class="device-air" data-f="air"></span></div>'
     )
 
 

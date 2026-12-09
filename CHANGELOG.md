@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Role cards: the bar shows airtime used this hour against the node's own allowance (it overstated tenfold), with the figures under it. The logo's mouth is amber and flashes white-teal on receive and red on transmit, for 1.2 s.
 - Room passwords: a room server's admin and guest passwords are set when it is added and changed on its tile (a blank one is kept). They live in `<key dir>/<role>.passwords.json` (600) and fill `{{admin_password}}` and `{{guest_password}}` at every start; a room with none saved refuses to start.
 
 - Guest programs start in Python's UTF-8 mode, so a room server named with an emoji reads its config whatever the host's locale. `deploy/room-server.lock` records the room-server program's installed versions.

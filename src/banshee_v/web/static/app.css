@@ -14,16 +14,16 @@ code, .num { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 
 code { color: var(--hi-accent-bright); overflow-wrap: anywhere; }
 
 /* Brand: the mouth flashes bright accent on receive and ember resin (transmit only, per the spec) on send. */
-:root { --bv-ember-resin: #d4793f; --hi-ember: var(--bv-ember-resin); }
+:root { --bv-mouth-rest: #f2a33a; --bv-mouth-rx: #dffbf6; --bv-mouth-tx: #ff5a3c; --bv-ember-resin: #d4793f; --hi-ember: var(--bv-ember-resin); }
 .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
 .lockup { display: block; height: 56px; width: auto; max-width: 100%; }
 .brand.centred { justify-content: center; }
 .top .brand { gap: 18px; }
 .bv-mark { width: 56px; height: 56px; flex: none; }
 .wordmark { display: block; height: 38px; width: auto; }
-.bv-mark .bv-mouth { transition: fill 120ms linear; }
-.bv-mark.is-receiving .bv-mouth { fill: var(--hi-accent-bright); }
-.bv-mark.is-transmitting .bv-mouth { fill: var(--bv-ember-resin); }
+.bv-mark .bv-mouth { fill: var(--bv-mouth-rest); transition: fill 160ms linear; }
+.bv-mark.is-receiving .bv-mouth { fill: var(--bv-mouth-rx); }
+.bv-mark.is-transmitting .bv-mouth { fill: var(--bv-mouth-tx); }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
 .top .brand { margin: 0; }
 
@@ -135,6 +135,7 @@ button.tile:hover { background: var(--hi-panel-raised); }
   color: var(--hi-accent-bright); background: var(--hi-bg); }
 .device.lit .device-icon { background: var(--hi-panel-raised); box-shadow: 0 0 18px #2e948840; }
 .device-name { font: 600 14px/1.25 "Manrope", sans-serif; color: var(--hi-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.device-air { font: 400 11px/1.4 "JetBrains Mono", monospace; color: var(--hi-text-dim); margin-top: 6px; pointer-events: none; }
 .device-sub { font: 400 11px/1.4 "JetBrains Mono", monospace; color: var(--hi-text-dim); overflow-wrap: anywhere; pointer-events: none; }
 .level { display: block; height: 3px; margin-top: auto; border-radius: 2px; background: var(--hi-border); pointer-events: none; }
 .level span { display: block; height: 3px; width: 0; border-radius: 2px; background: var(--hi-accent-bright); }
