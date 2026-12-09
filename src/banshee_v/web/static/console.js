@@ -6,24 +6,69 @@ const fmt = {
   share: (r) => (r.share * 100).toFixed(1) + "%",
   node_name: (r) => r.node_name || "-",
   advert_at: (r) => r.advert_at || "-",
+  packets_in: (r) => String(r.packets_in),
   client: (r) => r.client || "none",
 };
 
 function setText(root, field, text) {
-  const el = root.querySelector(`[data-f="${field}"]`);
-  if (el && el.textContent !== text) el.textContent = text;
+  for (const el of root.querySelectorAll(`[data-f="${field}"]`)) {
+    if (el.textContent !== text) el.textContent = text;
+  }
 }
 
-function showRole(card, role) {
-  for (const key of ["state", "node_name", "port", "packets_in", "packets_out", "airtime_s", "share", "advert_at", "client"]) {
-    setText(card, key, fmt[key] ? fmt[key](role) : String(role[key]));
+// One answer per status tile: value, caption, an optional ruler run (0-100) and whether it needs a look.
+function setTile(key, { value, caption, run = null, warn = false, bright = false }) {
+  const tile = document.querySelector(`[data-tile="${key}"]`);
+  if (!tile) return;
+  setText(tile, `${key}-value`, value);
+  setText(tile, `${key}-caption`, caption);
+  const bar = tile.querySelector(".run");
+  if (run === null) bar.removeAttribute("style");
+  else bar.style.width = `max(14px, ${Math.max(0, Math.min(100, run))}%)`;
+  tile.classList.toggle("warn", warn);
+  tile.classList.toggle("bright", bright && !warn);
+}
+
+function showRole(el, role, limit) {
+  const running = role.state === "running";
+  for (const key of ["port", "packets_in", "packets_out", "airtime_s", "share", "advert_at", "client"]) {
+    setText(el, key, fmt[key] ? fmt[key](role) : String(role[key]));
   }
-  const state = card.querySelector('[data-f="state"]');
-  state.className = "state " + (role.state === "running" ? "on" : "off") + (role.stale ? " stale" : "");
-  for (const button of card.querySelectorAll("[data-show]")) {
-    const wanted = button.dataset.show === "running" ? role.state === "running" : role.state !== "running";
+  setText(el, "state", role.stale ? "stale" : role.state);
+  const state = el.querySelector('[data-f="state"]');
+  if (state) state.className = running && !role.stale ? "on" : "off";
+  setText(el, "sub", `${role.name} · ${running ? `heard ${role.packets_in} · sent ${role.packets_out}` : role.state}`);
+  const level = el.querySelector('[data-f="level"]');
+  if (level) level.style.width = `${Math.min(100, (100 * role.airtime_s) / Math.max(0.001, role.share * limit))}%`;
+  if (el.classList.contains("device")) el.classList.toggle("lit", running);
+  for (const button of el.querySelectorAll("[data-show]")) {
+    const wanted = button.dataset.show === "running" ? running : !running;
     button.closest("form").hidden = !wanted;
   }
+}
+
+// A phone tile is half or a third of the width: it gets the short form of each answer, as in Amber Clad.
+const narrow = window.matchMedia("(max-width: 520px)");
+let lastSnapshot = null;
+narrow.addEventListener("change", () => lastSnapshot && showStrip(lastSnapshot));
+
+function showStrip(s) {
+  lastSnapshot = s;
+  const short = narrow.matches;
+  const roles = s.roles;
+  const running = roles.filter((r) => r.state === "running").length;
+  const heard = roles.reduce((sum, r) => sum + r.packets_in, 0);
+  const sent = roles.reduce((sum, r) => sum + r.packets_out, 0);
+  const lastAdvert = roles.map((r) => r.advert_at).filter(Boolean).sort().pop();
+  const used = (100 * s.airtime_used_s) / Math.max(0.001, s.airtime_limit_s);
+  const ok = s.modem === "ok";
+  const mhz = (s.frequency_hz / 1e6).toFixed(3);
+  setTile("radio", { value: ok ? "On air" : s.modem, caption: short ? `${mhz} MHz` : `${mhz} MHz · power ${s.tx_power_dbm}`, warn: !ok, bright: ok });
+  setTile("airtime", { value: `${s.airtime_used_s.toFixed(1)} s`, caption: short ? `of ${s.airtime_limit_s.toFixed(0)} s` : `of ${s.airtime_limit_s.toFixed(0)} s an hour`, run: used, warn: used >= 80 });
+  setTile("roles", { value: short ? `${running}/${roles.length}` : `${running} running`, caption: short ? "running" : `of ${roles.length}`, run: roles.length ? (100 * running) / roles.length : 0, warn: running < roles.length });
+  setTile("heard", { value: String(heard), caption: short ? "packets" : "packets since start" });
+  setTile("sent", { value: String(sent), caption: lastAdvert ? (short ? lastAdvert.slice(0, 5) : `last advert ${lastAdvert}`) : short ? "no advert" : "no advert yet" });
+  setText(document, "roles-note", `${running} of ${roles.length} running · tap a role for its settings`);
 }
 
 // The mark's mouth turns ember resin briefly whenever a role has sent since the last update.
@@ -42,14 +87,27 @@ function showSending(snapshot) {
 
 function show(snapshot) {
   showSending(snapshot);
-  setText(document, "modem", snapshot.modem);
-  setText(document, "frequency", (snapshot.frequency_hz / 1e6).toFixed(3));
-  setText(document, "tx_power_dbm", String(snapshot.tx_power_dbm));
-  setText(document, "airtime", `${snapshot.airtime_used_s.toFixed(1)} / ${snapshot.airtime_limit_s.toFixed(0)}`);
+  showStrip(snapshot);
   for (const role of snapshot.roles) {
-    const card = document.querySelector(`[data-role="${CSS.escape(role.name)}"]`);
-    if (card) showRole(card, role);
+    for (const el of document.querySelectorAll(`[data-role="${CSS.escape(role.name)}"]`)) showRole(el, role, snapshot.airtime_limit_s);
   }
+}
+
+// Tiles open their panel under the grid; one panel is open at a time, and opening the same one again closes it.
+function openPanel(key) {
+  for (const panel of document.querySelectorAll("[data-panel]")) {
+    const open = panel.dataset.panel === key && panel.hidden;
+    panel.hidden = !open;
+    if (open) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  for (const opener of document.querySelectorAll("[data-opens]")) {
+    const open = !document.querySelector(`[data-panel="${CSS.escape(opener.dataset.opens)}"]`)?.hidden;
+    opener.setAttribute("aria-expanded", String(open));
+    opener.closest(".device")?.classList.toggle("open", open);
+  }
+}
+for (const opener of document.querySelectorAll("[data-opens]")) {
+  opener.addEventListener("click", () => openPanel(opener.dataset.opens));
 }
 
 const live = document.querySelector('[data-f="live"]');
@@ -70,7 +128,7 @@ for (const form of document.querySelectorAll("form.act")) {
     const route = form.elements.route ? ` (${form.elements.route.selectedOptions[0].textContent})` : "";
     if (form.dataset.confirm && !window.confirm(form.dataset.confirm.replace(/\?$/, route + "?"))) return;
     const button = form.querySelector("button");
-    const note = form.closest(".block")?.querySelector('[data-f="message"]');
+    const note = form.closest(".block, .panel")?.querySelector('[data-f="message"]');
     button.disabled = true;
     try {
       const response = await fetch(form.action, {
@@ -87,7 +145,7 @@ for (const form of document.querySelectorAll("form.act")) {
       }
       const shown = form.querySelector('[data-f="key"]');
       if (shown && reply?.key) shown.textContent = reply.key;
-      if (response.ok && form.closest("details") && !shown) form.reset();
+      if (response.ok && form.closest(".panel") && !shown) form.reset();
       if (reply?.reload) setTimeout(() => window.location.reload(), 1200);
     } finally {
       button.disabled = false;

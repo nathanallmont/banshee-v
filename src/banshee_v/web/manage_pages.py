@@ -112,7 +112,7 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
             confirm=f"Remove {name}? It goes off the air; its key and state files are kept.",
         )
     )
-    return f'<details class="edit"><summary>Edit</summary>{"".join(parts)}</details>'
+    return f'<div class="edit">{"".join(parts)}</div>'
 
 
 def radio_editor(snapshot: dict[str, Any], csrf: str, version: str | None) -> str:
@@ -130,7 +130,7 @@ def radio_editor(snapshot: dict[str, Any], csrf: str, version: str | None) -> st
         confirm="Restart the radio? Every role goes off the air for a few seconds.",
     )
     if version is None:
-        return f'<details class="edit"><summary>Edit radio</summary>{restart}</details>'
+        return f'<div class="edit">{restart}</div>'
     inner = (
         hidden(csrf, version)
         + choice("region", "Region", regions, region_name, "radio")
@@ -160,7 +160,7 @@ def radio_editor(snapshot: dict[str, Any], csrf: str, version: str | None) -> st
         "Save radio",
         confirm="Save the radio settings? The radio restarts; every role is off the air briefly.",
     )
-    return f'<details class="edit"><summary>Edit radio</summary>{save}{restart}</details>'
+    return f'<div class="edit">{save}{restart}</div>'
 
 
 def add_role_form(csrf: str, version: str | None, has_guest: bool) -> str:
