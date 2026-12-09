@@ -231,7 +231,11 @@ def add_role_form(csrf: str, version: str | None, has_guest: bool) -> str:
         kinds.append(("room_server", "Room server"))
     inner = (
         hidden(csrf, version)
-        + choice("kind", "Kind", kinds, "companion", "add")
+        + (
+            choice("kind", "Kind", kinds, "companion", "add")
+            if len(kinds) > 1
+            else '<input type="hidden" name="kind" value="companion">'
+        )
         + field(
             "name",
             "Role name",

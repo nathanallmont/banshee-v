@@ -149,7 +149,8 @@ def console_body(
             '<button type="button" class="device add" data-opens="add" aria-expanded="false">'
             f'<span class="device-icon">{icon("add")}</span>'
             '<span class="device-name">Add role</span>'
-            '<span class="device-sub">companion or room server</span></button>'
+            f'<span class="device-sub">{"companion or room server" if has_guest else "companion"}'
+            "</span></button>"
         )
         panels += _panel("add", "Add role", add_role_form(csrf, version, has_guest))
     radio = _panel("radio", "Radio", radio_editor(snapshot, csrf, version)) if editable else ""
