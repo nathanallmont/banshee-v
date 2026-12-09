@@ -1,6 +1,6 @@
 # Requirement: radio backup, verify and restore
 
-Status: proposed, awaiting the owner. Backlog item 7.
+Status: agreed (owner, 2026-12-09). Backlog item 7.
 
 ## Purpose
 
