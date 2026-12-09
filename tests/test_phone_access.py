@@ -131,8 +131,8 @@ def test_app_start_records_the_apps_name_and_a_short_frame_none() -> None:
     ("address", "name", "shown"),
     [
         (None, None, None),
-        ("127.0.0.1", "test", "test · this device"),
-        ("::1", "MeshCore", "MeshCore · this device"),
+        ("127.0.0.1", "test", "test"),
+        ("::1", "MeshCore", "MeshCore"),
         ("192.168.1.50", "MeshCore", "MeshCore · 192.168.1.50"),
         ("192.168.1.50", None, "An app · 192.168.1.50"),
     ],

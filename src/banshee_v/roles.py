@@ -210,7 +210,7 @@ class CompanionRole:
     adverts = True
 
     def client(self) -> str | None:
-        """The app connected now, by its own name and where it is (a companion serves one)."""
+        """The app connected now, by its own name, and its address if it is on another machine."""
         address = getattr(self._server, "client", None)
         if address is None:
             return None
@@ -219,7 +219,7 @@ class CompanionRole:
             here = ipaddress.ip_address(address.split("%", 1)[0]).is_loopback
         except ValueError:
             here = False
-        return f"{name} · this device" if here else f"{name} · {address}"
+        return name if here else f"{name} · {address}"
 
     def state(self) -> dict[str, Any] | None:
         """The running companion's contacts, channels and settings, as its state file holds them."""
