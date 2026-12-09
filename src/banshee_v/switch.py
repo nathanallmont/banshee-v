@@ -85,6 +85,7 @@ class VirtualRadio:
         self.packets_in = 0
         self.packets_out = 0
         self.last_activity = switch.clock()
+        self.last_result: TxResult | None = None
         self._tasks: set[asyncio.Future[Any]] = set()
 
     def begin(self) -> bool:
@@ -108,6 +109,7 @@ class VirtualRadio:
     async def send(self, data: bytes) -> Mapping[str, Any] | None:
         """openHop's contract: transmission metadata on success, None on any failure."""
         result = await self._switch.transmit(self.role, data)
+        self.last_result = result
         if not result.sent:
             return None
         self.packets_out += 1

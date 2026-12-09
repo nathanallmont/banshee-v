@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import ipaddress
 import tomllib
 from collections.abc import Mapping, Set
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from banshee_v.advert import check_node_name
 from banshee_v.airtime import LoraSettings
 from banshee_v.budget import AirtimeBudget
+from banshee_v.network import home_network
+from banshee_v.regions import REGIONS, preset_of
 
 ROLE_KINDS = frozenset({"companion", "guest"})
 SEND_RULES = frozenset({"room_server"})
@@ -38,6 +42,8 @@ class RoleSettings:
     port: int
     node_name: str = ""
     bind: str = LOOPBACK
+    # AC14: phone access. Off the host, a companion accepts only these addresses (and loopback).
+    allow: tuple[str, ...] = ()
     # Companions only: contacts, channels, name and settings across restarts.
     state_file: Path | None = None
     # Guests only (ADR 0002).
@@ -47,6 +53,17 @@ class RoleSettings:
     config_template: Path | None = None
     config_file: Path | None = None
     send_rule: str = ""
+    # Guests only: MeshCore's flood advert interval, 0 (off) or 3 to 168 hours.
+    advert_interval_hours: int | None = None
+
+
+@dataclass(frozen=True)
+class AdminSettings:
+    """The admin screen (ADR 0004): off unless [admin] is in the file."""
+
+    listen: str
+    port: int
+    admin_file: Path
 
 
 @dataclass(frozen=True)
@@ -63,6 +80,9 @@ class Settings:
     health_interval_s: float
     # The Heltec V4.3's front-end receive amplifier; None leaves the modem as it is (item 74).
     receive_amplifier: bool | None = None
+    admin: AdminSettings | None = None
+    # AC5: when set, only the region's presets and power; None leaves the file's own values.
+    region: str | None = None
 
     @property
     def shares(self) -> dict[str, float]:
@@ -91,7 +111,12 @@ def load_settings(path: Path) -> Settings:
     """Load and check the settings file; relative key paths are taken from the file's folder."""
     with path.open("rb") as handle:
         data = tomllib.load(handle)
-    _table(data, "settings", {"radio", "modem", "service", "airtime", "health", "roles"})
+    return check_settings(data, path.parent)
+
+
+def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
+    """The one set of rules for the file and the admin screen alike (AC4)."""
+    _table(data, "settings", {"radio", "modem", "service", "airtime", "health", "roles"}, {"admin"})
     radio, airtime, health = data["radio"], data["airtime"], data["health"]
     _table(
         radio,
@@ -104,7 +129,7 @@ def load_settings(path: Path) -> Settings:
             "frequency_hz",
             "tx_power_dbm",
         },
-        {"receive_amplifier"},
+        {"receive_amplifier", "region"},
     )
     receive_amplifier = radio.get("receive_amplifier")
     if receive_amplifier is not None and not isinstance(receive_amplifier, bool):
@@ -119,6 +144,7 @@ def load_settings(path: Path) -> Settings:
     )
     frequency_hz = _in_range(radio, "frequency_hz", FREQUENCY_HZ, "radio")
     tx_power_dbm = _in_range(radio, "tx_power_dbm", TX_POWER_DBM, "radio")
+    region = _region(radio, lora, frequency_hz, tx_power_dbm)
     service = data["service"]
     _table(service, "service", {"health_file", "health_interval_s"})
     health_interval_s = float(_get(service, "health_interval_s", (int, float), "service"))
@@ -130,7 +156,7 @@ def load_settings(path: Path) -> Settings:
     raw_roles = data["roles"]
     if not isinstance(raw_roles, list) or not raw_roles:
         raise ValueError("settings: at least one [[roles]] entry is needed")
-    roles = tuple(_role(entry, i, path.parent) for i, entry in enumerate(raw_roles))
+    roles = tuple(_role(entry, i, base) for i, entry in enumerate(raw_roles))
     _unique([r.name for r in roles], "role name")
     _unique([str(r.port) for r in roles], "port")
     settings = Settings(
@@ -141,10 +167,12 @@ def load_settings(path: Path) -> Settings:
         roles=roles,
         frequency_hz=frequency_hz,
         tx_power_dbm=tx_power_dbm,
-        modem=_modem(data["modem"], path.parent),
-        health_file=_path(_get(service, "health_file", str, "service"), path.parent),
+        modem=_modem(data["modem"], base),
+        health_file=_path(_get(service, "health_file", str, "service"), base),
         health_interval_s=health_interval_s,
         receive_amplifier=receive_amplifier,
+        region=region,
+        admin=_admin(data["admin"], base, roles) if "admin" in data else None,
     )
     # The budget's own checks cover fractions, the window and shares over the total.
     try:
@@ -167,7 +195,7 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
         raise ValueError(f"{where}.kind must be one of {', '.join(sorted(ROLE_KINDS))}")
     common = {"name", "kind", "share", "key_file", "port"}
     if kind == "companion":
-        _table(entry, where, common | {"node_name", "state_file"}, {"bind"})
+        _table(entry, where, common | {"node_name", "state_file"}, {"bind", "allow"})
     else:
         _table(
             entry,
@@ -175,21 +203,29 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
             common
             | {"host_key_file", "token_file", "command", "config_template", "config_file"}
             | {"send_rule"},
+            {"node_name", "advert_interval_hours"},
         )
     port = _in_range(entry, "port", (1024, 65_535), where)
+    node_name = ""
+    if "node_name" in entry:
+        try:
+            node_name = check_node_name(_get(entry, "node_name", str, where))
+        except ValueError as err:
+            raise ValueError(f"{where}.node_name: {err}") from None
     role = RoleSettings(
         name=_get(entry, "name", str, where),
         kind=kind,
         share=float(_get(entry, "share", (int, float), where)),
         key_file=_path(_get(entry, "key_file", str, where), base),
         port=port,
+        node_name=node_name,
     )
     if kind == "companion":
         bind = _get(entry, "bind", str, where) if "bind" in entry else LOOPBACK
         return replace(
             role,
-            node_name=_get(entry, "node_name", str, where),
             bind=bind,
+            allow=_allow(entry, bind, where),
             state_file=_path(_get(entry, "state_file", str, where), base),
         )
     command = _get(entry, "command", list, where)
@@ -198,8 +234,14 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
     rule = _get(entry, "send_rule", str, where)
     if rule not in SEND_RULES:
         raise ValueError(f"{where}.send_rule must be one of {', '.join(sorted(SEND_RULES))}")
+    interval = None
+    if "advert_interval_hours" in entry:
+        interval = _get(entry, "advert_interval_hours", int, where)
+        if interval != 0 and not 3 <= interval <= 168:
+            raise ValueError(f"{where}.advert_interval_hours must be 0 (off) or 3 to 168")
     return replace(
         role,
+        advert_interval_hours=interval,
         host_key_file=_path(_get(entry, "host_key_file", str, where), base),
         token_file=_path(_get(entry, "token_file", str, where), base),
         command=tuple(command),
@@ -207,6 +249,23 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
         config_file=_path(_get(entry, "config_file", str, where), base),
         send_rule=rule,
     )
+
+
+def _allow(entry: Mapping[str, Any], bind: str, where: str) -> tuple[str, ...]:
+    """AC14: listening beyond the host needs a list of home-network client addresses."""
+    raw = _get(entry, "allow", list, where) if "allow" in entry else []
+    allow = []
+    for value in raw:
+        try:
+            address = str(ipaddress.ip_address(value))
+        except (TypeError, ValueError):
+            raise ValueError(f"{where}.allow must list IP addresses") from None
+        if not home_network(address):
+            raise ValueError(f"{where}.allow: {address} is not on the home network")
+        allow.append(address)
+    if bind != LOOPBACK and not allow:
+        raise ValueError(f"{where}.allow must list the phones' addresses to listen beyond the host")
+    return tuple(allow)
 
 
 def _unique(values: list[str], what: str) -> None:
@@ -230,6 +289,41 @@ def _modem(data: Any, base: Path) -> ModemSettings:
         port=_in_range(data, "port", (1, 65_535), "modem"),
         token_file=_path(_get(data, "token_file", str, "modem"), base),
     )
+
+
+def _admin(data: Any, base: Path, roles: tuple[RoleSettings, ...]) -> AdminSettings:
+    if not isinstance(data, dict):
+        raise ValueError("admin must be a table")
+    _table(data, "admin", {"listen", "port", "admin_file"})
+    listen = _get(data, "listen", str, "admin")
+    try:
+        ipaddress.ip_address(listen)
+    except ValueError:
+        raise ValueError("admin.listen must be an IP address") from None
+    port = _in_range(data, "port", (1024, 65535), "admin")
+    if port in {role.port for role in roles}:
+        raise ValueError("admin.port is already a role's port")
+    return AdminSettings(listen, port, _path(_get(data, "admin_file", str, "admin"), base))
+
+
+def _region(
+    radio: Mapping[str, Any], lora: LoraSettings, frequency_hz: int, power: int
+) -> str | None:
+    if "region" not in radio:
+        return None
+    name: str = _get(radio, "region", str, "radio")
+    region = REGIONS.get(name)
+    if region is None:
+        raise ValueError(f"radio.region must be one of {', '.join(sorted(REGIONS))}")
+    if power > region.max_tx_power_dbm:
+        raise ValueError(
+            f"radio.tx_power_dbm must be at most {region.max_tx_power_dbm} in {region.label}"
+        )
+    try:
+        preset_of(region, frequency_hz, lora.bandwidth_hz, lora.spreading_factor, lora.coding_rate)
+    except ValueError as err:
+        raise ValueError(f"radio.frequency_hz: {err}") from None
+    return name
 
 
 def _in_range(data: Mapping[str, Any], key: str, bounds: tuple[int, int], where: str) -> int:

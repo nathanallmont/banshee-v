@@ -14,6 +14,9 @@ tx_power_dbm = 10
 # Off suits Banshee: on, a strong node close by overloads the receiver. A modem without this control
 # stops the start.
 # receive_amplifier = false
+# Optional: hold the radio to a region's presets and power limit (the admin screen sets this).
+# "eu-uk-868" allows the narrow preset above and power up to 10.
+# region = "eu-uk-868"
 
 [modem]
 # "usb" with device, or "tcp" with host, port and token_file.
@@ -41,3 +44,15 @@ key_file = "/etc/banshee-v/keys/companion.key"
 state_file = "/var/lib/banshee-v/companion.json"
 node_name = "my-companion"
 port = 5000
+# Phone access (off by default): listen on the home network for these addresses only, so the
+# MeshCore app can connect over Wi-Fi. A companion serves one app at a time.
+# bind = "0.0.0.0"
+# allow = ["192.168.1.23"]
+
+# The admin screen (off unless this table is here). Home network only; open
+# http://<host>:8080/ and claim it with the one-time code from the service log. Plain HTTP on the
+# LAN: the password and any exported key cross the home Wi-Fi unencrypted.
+# [admin]
+# listen = "0.0.0.0"
+# port = 8080
+# admin_file = "/var/lib/banshee-v/admin.json"

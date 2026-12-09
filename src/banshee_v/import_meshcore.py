@@ -1,7 +1,8 @@
 """Moves a MeshCore radio's identity, contacts, channels and settings into a companion role, once.
 
 Reads High Charity's radio backup (version 2) from standard input, so the backup never lands on
-this machine's disk. Writes the role's key file and state file; refuses if either exists.
+this machine's disk. Writes the role's key file and state file; refuses if either exists. The
+admin screen exports a role in the same form (AC6) and imports one into a new companion (AC7).
 """
 
 from __future__ import annotations
@@ -115,6 +116,57 @@ def companion_state(backup: dict[str, Any]) -> dict[str, Any]:
             for c in backup["channels"]
         ],
     }
+
+
+def export_backup(key: bytes, state: dict[str, Any]) -> dict[str, Any]:
+    """A role's identity and companion state as a version 2 backup: the inverse of the import."""
+    from openhop_core.protocol.identity import LocalIdentity
+
+    from banshee_v.keys import meshcore_private_key
+
+    prefs = state["prefs"]
+    telemetry = (
+        (prefs.get("telemetry_mode_base", 0) & 0x03)
+        | (prefs.get("telemetry_mode_location", 0) & 0x03) << 2
+        | (prefs.get("telemetry_mode_environment", 0) & 0x03) << 4
+    )
+    contacts = []
+    for c in state["contacts"]:
+        length = c.get("out_path_len", -1)
+        path = bytes.fromhex(c.get("out_path", ""))
+        contacts.append(
+            {
+                "publicKey": c["public_key"],
+                "type": c.get("adv_type", 0),
+                "flags": c.get("flags", 0),
+                "outPathLen": UNKNOWN_PATH if length < 0 else length,
+                "outPath": path.ljust(64, bytes(1))[:64].hex(),
+                "name": c.get("name", ""),
+                "lastAdvert": c.get("last_advert_timestamp", 0),
+                "lat": round(c.get("gps_lat", 0.0) * 1e6),
+                "lon": round(c.get("gps_lon", 0.0) * 1e6),
+            }
+        )
+    backup = {
+        "version": BACKUP_VERSION,
+        "privateKey": meshcore_private_key(key).hex(),
+        "publicKey": LocalIdentity(key).get_public_key().hex(),
+        "name": prefs.get("node_name", ""),
+        "location": {
+            "lat": round(prefs.get("latitude", 0.0) * 1e6),
+            "lon": round(prefs.get("longitude", 0.0) * 1e6),
+        },
+        "other": {
+            "manualAddContacts": prefs.get("manual_add_contacts", 0),
+            "telemetry": telemetry,
+            "advertLocPolicy": prefs.get("advert_loc_policy", 0),
+            "multiAcks": prefs.get("multi_acks", 0),
+        },
+        "channels": [dict(c) for c in state["channels"]],
+        "contacts": contacts,
+    }
+    _check(backup)
+    return backup
 
 
 def import_backup(role: RoleSettings, backup: Any) -> dict[str, Any]:

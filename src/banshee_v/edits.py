@@ -1,0 +1,161 @@
+"""The admin screen's changes as edits to the settings file's data (AC15).
+
+Each returns a function the settings file applies before its full check (AC4); nothing here
+decides whether a value is allowed, so the file and the screen share one set of rules.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from banshee_v.regions import REGIONS
+from banshee_v.settings import Settings
+
+Raw = dict[str, Any]
+Edit = Callable[[Raw], None]
+KINDS = ("companion", "room_server")
+
+
+def role_entry(raw: Raw, name: str) -> dict[str, Any]:
+    for entry in raw.get("roles", []):
+        if isinstance(entry, dict) and entry.get("name") == name:
+            return entry
+    raise KeyError(name)
+
+
+def number(text: str, what: str) -> float:
+    """A number typed on the screen; ValueError naming the field otherwise."""
+    try:
+        value = float(text)
+    except ValueError:
+        raise ValueError(f"{what} must be a number") from None
+    if not math.isfinite(value):
+        raise ValueError(f"{what} must be a number")
+    return value
+
+
+def whole(text: str, what: str) -> int:
+    value = number(text, what)
+    if value != int(value):
+        raise ValueError(f"{what} must be a whole number")
+    return int(value)
+
+
+def edit_role(
+    name: str,
+    *,
+    node_name: str | None = None,
+    share: float | None = None,
+    advert_interval_hours: int | None = None,
+) -> Edit:
+    def edit(raw: Raw) -> None:
+        entry = role_entry(raw, name)
+        if node_name is not None:
+            entry["node_name"] = node_name
+        if share is not None:
+            entry["share"] = share
+        if advert_interval_hours is not None:
+            entry["advert_interval_hours"] = advert_interval_hours
+
+    return edit
+
+
+def phone_access(name: str, on: bool, addresses: str) -> Edit:
+    """AC14: listen on the home network for the listed addresses only, or on the host only."""
+    allow = [a for a in addresses.replace(",", " ").split() if a]
+
+    def edit(raw: Raw) -> None:
+        entry = role_entry(raw, name)
+        if entry.get("kind") != "companion":
+            raise ValueError("phone access is for companions")
+        if on:
+            entry.update(bind="0.0.0.0", allow=allow)  # noqa: S104 - Checked by the allow list.
+        else:
+            entry.pop("bind", None)
+            entry.pop("allow", None)
+
+    return edit
+
+
+def remove_role(name: str) -> Edit:
+    """The role leaves the settings; its key and state files stay where they are."""
+
+    def edit(raw: Raw) -> None:
+        role_entry(raw, name)
+        raw["roles"] = [r for r in raw["roles"] if r.get("name") != name]
+
+    return edit
+
+
+def add_role(
+    settings: Settings, kind: str, name: str, node_name: str, port: int, share: float
+) -> Edit:
+    """A new companion or room server; its key is made on the host when it is built."""
+    if kind not in KINDS:
+        raise ValueError(f"kind must be one of {', '.join(KINDS)}")
+    if not name or not all(ch.isalnum() or ch in "-_" for ch in name):
+        raise ValueError("name must be letters, digits, - or _")
+    keys = settings.roles[0].key_file.parent
+    states = [r.state_file.parent for r in settings.roles if r.state_file is not None]
+    state = states[0] if states else keys.parent / "state"
+    entry: dict[str, Any] = {"name": name, "share": share, "port": port, "node_name": node_name}
+    entry["key_file"] = str(keys / f"{name}.key")
+    if kind == "companion":
+        entry.update(kind="companion", state_file=str(state / f"{name}.json"))
+    else:
+        model = next((r for r in settings.roles if r.kind == "guest"), None)
+        if model is None or model.config_template is None:
+            raise ValueError("a room server is added by copying one already set up by hand")
+        entry.update(
+            kind="guest",
+            host_key_file=str(keys / f"{name}-host.key"),
+            token_file=str(keys / f"{name}.token"),
+            command=list(model.command),
+            config_template=str(model.config_template),
+            config_file=str(_config_file(model.config_file, name)),
+            send_rule=model.send_rule,
+        )
+
+    def edit(raw: Raw) -> None:
+        raw["roles"].append(dict(entry))
+
+    return edit
+
+
+def _config_file(model: Path | None, name: str) -> Path:
+    if model is None:
+        raise ValueError("the room server to copy has no config file")
+    return model.parent / f"{name}{model.suffix}"
+
+
+def edit_radio(
+    *,
+    region: str,
+    preset: str,
+    tx_power_dbm: int,
+    receive_amplifier: bool | None,
+) -> Edit:
+    """AC5: region and preset set the frequency and LoRa settings together; power is checked."""
+    if region not in REGIONS or preset not in REGIONS[region].presets:
+        raise ValueError("radio.region: pick a region and one of its presets")
+    chosen = REGIONS[region].presets[preset]
+
+    def edit(raw: Raw) -> None:
+        radio = raw["radio"]
+        radio.update(
+            region=region,
+            frequency_hz=chosen.frequency_hz,
+            bandwidth_hz=chosen.bandwidth_hz,
+            spreading_factor=chosen.spreading_factor,
+            coding_rate=chosen.coding_rate,
+            tx_power_dbm=tx_power_dbm,
+        )
+        if receive_amplifier is None:
+            radio.pop("receive_amplifier", None)
+        else:
+            radio["receive_amplifier"] = receive_amplifier
+
+    return edit

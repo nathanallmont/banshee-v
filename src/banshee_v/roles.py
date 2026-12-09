@@ -10,11 +10,18 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
-from banshee_v.switch import RadioSwitch, VirtualRadio
+from banshee_v.advert import refusal
+from banshee_v.switch import RadioSwitch, TxResult, VirtualRadio
 
 log = logging.getLogger(__name__)
 
 State = Literal["stopped", "running", "crashed"]
+# AC13: at most one advert per role a minute from the screen.
+ADVERT_GAP_S = 60.0
+
+
+class AdvertRefusedError(Exception):
+    """An advert the screen asked for did not go; the message says why."""
 
 
 class Role(Protocol):
@@ -50,6 +57,37 @@ class RoleManager:
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._radios: dict[str, VirtualRadio] = {}
         self._crashed: set[str] = set()
+        self._advert_at: dict[str, float] = {}
+        self.advert_sent: dict[str, float] = {}  # Wall-clock time of each role's last advert.
+
+    def role(self, name: str) -> Role | None:
+        return self._roles.get(name)
+
+    def running(self, name: str) -> bool:
+        return name in self._tasks
+
+    def adverts(self, name: str) -> bool:
+        return bool(getattr(self._roles[name], "adverts", False))
+
+    async def advert(self, name: str, flood: bool, wall: Callable[[], float] = time.time) -> None:
+        """Send one advert for a running role, through the budget; AdvertRefusedError if not."""
+        role = self._roles[name]
+        if not self.adverts(name):
+            raise AdvertRefusedError(f"{name} does not send adverts")
+        if name not in self._tasks:
+            raise AdvertRefusedError(f"{name} is not running")
+        now = self._clock()
+        since = now - self._advert_at.get(name, -ADVERT_GAP_S)
+        if since < ADVERT_GAP_S:
+            raise AdvertRefusedError(
+                f"one advert a minute; try again in {int(ADVERT_GAP_S - since) + 1} s"
+            )
+        result: TxResult | None = await role.advert(flood)  # type: ignore[attr-defined]
+        if result is None or not result.sent:
+            raise AdvertRefusedError(f"advert not sent: {refusal(result)}")
+        self._advert_at[name] = now
+        self.advert_sent[name] = wall()
+        log.info("role %s sent a %s advert", name, "flood" if flood else "zero-hop")
 
     async def start(self, name: str) -> None:
         role = self._roles[name]
@@ -79,6 +117,23 @@ class RoleManager:
     async def restart(self, name: str) -> None:
         await self.stop(name)
         await self.start(name)
+
+    async def replace(self, name: str, role: Role, *, start: bool = False) -> None:
+        """Swap in a role built from changed settings; it runs again if it was running."""
+        running = name in self._tasks
+        if name in self._roles:
+            await self.stop(name)
+        self._roles[name] = role
+        if running or start:
+            await self.start(name)
+
+    async def remove(self, name: str) -> None:
+        """Stop a role and forget it; its key and state files stay where they are."""
+        await self.stop(name)
+        del self._roles[name]
+        self._crashed.discard(name)
+        self._advert_at.pop(name, None)
+        self.advert_sent.pop(name, None)
 
     async def start_all(self) -> None:
         for name in self._roles:
@@ -136,6 +191,7 @@ class CompanionRole:
         port: int,
         state_file: Path,
         radio_config: Mapping[str, int],
+        allow: tuple[str, ...] = (),
     ) -> None:
         self._seed = seed
         # What the companion reports to apps; the shared radio itself cannot be retuned through it.
@@ -144,7 +200,43 @@ class CompanionRole:
         self._bind = bind
         self._port = port
         self._state_file = state_file
+        self._allow = allow
+        self._server: Any = None
         self.listening: tuple[str, int] | None = None
+        self._companion: Any = None
+        self._radio: VirtualRadio | None = None
+
+    adverts = True
+
+    def client(self) -> str | None:
+        """The address of the app connected now, if any (a companion serves one at a time)."""
+        return getattr(self._server, "client", None)
+
+    def state(self) -> dict[str, Any] | None:
+        """The running companion's contacts, channels and settings, as its state file holds them."""
+        return None if self._companion is None else dict(self._companion.snapshot())
+
+    def location(self) -> tuple[float, float] | None:
+        """The running companion's advertised location, or None (not shared, or stopped)."""
+        prefs = getattr(self._companion, "prefs", None)
+        if prefs is None or not prefs.advert_loc_policy:
+            return None
+        return (prefs.latitude, prefs.longitude)
+
+    def set_prefs(self, prefs: Mapping[str, Any]) -> bool:
+        """Change the running companion's settings, saved as the app's are; False if stopped."""
+        if self._companion is None:
+            return False
+        for key, value in prefs.items():
+            setattr(self._companion.prefs, key, value)
+        self._companion.mark_changed()
+        return True
+
+    async def advert(self, flood: bool) -> TxResult | None:
+        if self._companion is None or self._radio is None:
+            return None
+        await self._companion.advertise(flood)
+        return self._radio.last_result
 
     def public_key(self) -> bytes:
         from openhop_core.protocol.identity import LocalIdentity
@@ -166,15 +258,21 @@ class CompanionRole:
             radio_config=self.radio_config,
         )
         server = PersistentFrameServer(
-            companion, identity.get_public_key()[:1].hex(), port=self._port, bind_address=self._bind
+            companion,
+            identity.get_public_key()[:1].hex(),
+            port=self._port,
+            bind_address=self._bind,
+            allow=self._allow,
         )
         await companion.start()
         saving = asyncio.create_task(companion.keep_saved())
         try:
             await server.start()
             self.listening = (self._bind, self._port)
+            self._companion, self._radio, self._server = companion, radio, server
             await asyncio.Event().wait()
         finally:
+            self._companion = self._radio = self._server = None
             self.listening = None
             await server.stop()
             saving.cancel()

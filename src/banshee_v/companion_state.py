@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import ipaddress
 import json
-import os
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,9 @@ from openhop_core.companion.companion_radio import CompanionRadio
 from openhop_core.companion.frame_server.server import CompanionFrameServer
 from openhop_core.companion.models import Channel
 
+from banshee_v.files import write_atomic
+
+log = logging.getLogger(__name__)
 VERSION = 1
 # Writes wait this long after a change, so a busy mesh costs the SD card one write a minute at most.
 SAVE_DELAY_S = 60.0
@@ -55,17 +59,19 @@ def read_state(path: Path) -> dict[str, Any] | None:
 
 def write_state(path: Path, state: dict[str, Any], *, exclusive: bool = False) -> None:
     """Replace the file in one step, owner-only; with exclusive, never replace one that exists."""
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if exclusive and path.exists():
         raise FileExistsError(f"companion state {path} already exists")
-    temporary = path.with_name(f".{path.name}.tmp")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
-    fd = os.open(temporary, flags, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        json.dump({"version": VERSION, **state}, handle, indent=1)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(temporary, path)
+    write_atomic(path, json.dumps({"version": VERSION, **state}, indent=1))
+
+
+def set_prefs(path: Path, prefs: dict[str, Any]) -> None:
+    """Change saved settings of a stopped companion; a companion never run has nothing to change."""
+    state = read_state(path)
+    if state is None:
+        return
+    state.pop("version")
+    state["prefs"].update(prefs)
+    write_state(path, state)
 
 
 class PersistentCompanion(CompanionRadio):  # type: ignore[misc]
@@ -131,7 +137,46 @@ class PersistentCompanion(CompanionRadio):  # type: ignore[misc]
 
 
 class PersistentFrameServer(CompanionFrameServer):  # type: ignore[misc]
-    """Save hooks routed to the state file, plus MeshCore's raw-packet log push."""
+    """Save hooks routed to the state file, plus MeshCore's raw-packet log push.
+
+    AC14: only loopback and the allowed addresses may connect, checked before openHop's
+    one-client eviction, so a refused address can never push the phone off. Every connection
+    is logged, and the address holding the companion is kept for the screen.
+    """
+
+    def __init__(self, *args: Any, allow: tuple[str, ...] = (), **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._allow = frozenset(allow)
+        self.client: str | None = None
+
+    def allowed(self, address: str | None) -> bool:
+        if not address:
+            return False
+        try:
+            ip = ipaddress.ip_address(address.split("%", 1)[0])
+        except ValueError:
+            return False
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        return ip.is_loopback or str(ip) in self._allow
+
+    async def _handle_client(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        peer = writer.get_extra_info("peername")
+        address = str(peer[0]) if peer else None
+        if not self.allowed(address):
+            log.warning("companion port %s refused a client from %s", self.port, address)
+            writer.close()
+            return
+        log.info("companion port %s: client %s connected", self.port, address)
+        self.client = address
+        try:
+            await super()._handle_client(reader, writer)
+        finally:
+            if self.client == address:
+                self.client = None
+            log.info("companion port %s: client %s left", self.port, address)
 
     # openHop leaves this push to the host; MeshCore sends it and the Live feed needs it.
     def _setup_push_callbacks(self) -> None:
