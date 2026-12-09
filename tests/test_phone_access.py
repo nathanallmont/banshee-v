@@ -86,3 +86,71 @@ def test_phone_access_is_switched_per_companion(tmp_path: Path) -> None:
         assert (first.bind, first.allow) == ("127.0.0.1", ())
 
     run(tmp_path, body)
+
+
+@pytest.mark.parametrize(
+    ("raw", "shown"),
+    [
+        (b"MeshCore", "MeshCore"),
+        (b"MeshCore\x00junk", "MeshCore"),
+        (b"  High\x07 Charity\n", "High Charity"),
+        (b"\xff\xfeapp", "��app"),
+        (b"x" * 80, "x" * 32),
+        (b"", None),
+        (b"\x00", None),
+        (b"\x01\x02", None),
+    ],
+)
+def test_an_apps_own_name_is_made_safe_to_show(raw: bytes, shown: str | None) -> None:
+    from banshee_v.companion_state import app_name
+
+    assert app_name(raw) == shown
+
+
+def test_app_start_records_the_apps_name_and_a_short_frame_none() -> None:
+    from openhop_core.companion.frame_server.server import CompanionFrameServer
+
+    check = server(())
+    seen: list[bytes] = []
+
+    async def base(self: Any, data: bytes) -> None:
+        seen.append(data)
+
+    original = CompanionFrameServer._cmd_app_start
+    CompanionFrameServer._cmd_app_start = base
+    try:
+        asyncio.run(check._cmd_app_start(bytes([1]) + bytes(6) + b"MeshCore"))
+        assert check.app_name == "MeshCore" and len(seen) == 1
+        asyncio.run(check._cmd_app_start(b"\x01"))
+        assert check.app_name is None and len(seen) == 2
+    finally:
+        CompanionFrameServer._cmd_app_start = original
+
+
+@pytest.mark.parametrize(
+    ("address", "name", "shown"),
+    [
+        (None, None, None),
+        ("127.0.0.1", "test", "test · this device"),
+        ("::1", "MeshCore", "MeshCore · this device"),
+        ("192.168.1.50", "MeshCore", "MeshCore · 192.168.1.50"),
+        ("192.168.1.50", None, "An app · 192.168.1.50"),
+    ],
+)
+def test_the_screen_names_the_app_and_where_it_is(
+    tmp_path: Path, address: str | None, name: str | None, shown: str | None
+) -> None:
+    from types import SimpleNamespace
+
+    from banshee_v.roles import CompanionRole
+
+    role = CompanionRole(
+        seed=bytes(range(32)),
+        node_name="n",
+        bind="127.0.0.1",
+        port=5000,
+        state_file=tmp_path / "s.json",
+        radio_config={},
+    )
+    role._server = SimpleNamespace(client=address, app_name=name)
+    assert role.client() == shown

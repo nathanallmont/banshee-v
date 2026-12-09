@@ -29,9 +29,10 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
         hidden(csrf, version)
         + field(
             "node_name",
-            f"Node name (up to {NAME_MAX_BYTES} bytes)",
+            "Node name",
             role["node_name"],
             scope=scope,
+            title=f"Up to {NAME_MAX_BYTES} bytes",
             maxlength=NAME_MAX_BYTES,
             required="",
         )
@@ -51,10 +52,12 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
         hours = role["advert_interval_hours"]
         main += field(
             "advert_interval_hours",
-            "Flood advert every (hours; 0 off, or 3 to 168)",
+            "Flood advert (hours)",
             "" if hours is None else hours,
             "number",
             scope=scope,
+            placeholder="0 for off, or 3 to 168",
+            title="0 for off, or 3 to 168",
             min="0",
             max="168",
             step="1",
@@ -94,16 +97,18 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
             hidden(csrf, version)
             + choice(
                 "access",
-                "Phone access (MeshCore app over Wi-Fi)",
-                [("off", "Off: this host only"), ("on", "On: the addresses below")],
+                "Phone access",
+                [("off", "Off: this device only"), ("on", "On: the phone addresses")],
                 "on" if role["phone_access"] else "off",
                 scope,
             )
             + field(
                 "allow",
-                "Phone addresses allowed (home network, space or comma between)",
+                "Phone addresses",
                 " ".join(role["allow"]),
                 scope=scope,
+                placeholder="e.g. 192.168.1.20",
+                title="Home network addresses, separated by spaces or commas",
                 autocomplete="off",
             )
         )
@@ -226,11 +231,17 @@ def add_role_form(csrf: str, version: str | None, has_guest: bool) -> str:
         kinds.append(("room_server", "Room server"))
     inner = (
         hidden(csrf, version)
-        + choice("kind", "Kind", kinds, "companion", "add")
+        + (
+            choice("kind", "Kind", kinds, "companion", "add")
+            if len(kinds) > 1
+            else '<input type="hidden" name="kind" value="companion">'
+        )
         + field(
             "name",
-            "Role name (letters, digits, - or _)",
+            "Role name",
             scope="add",
+            placeholder="e.g. kitchen",
+            title="Letters, digits, - or _",
             required="",
             pattern="[A-Za-z0-9_-]+",
             maxlength=40,
@@ -253,14 +264,20 @@ def add_role_form(csrf: str, version: str | None, has_guest: bool) -> str:
         hidden(csrf, version)
         + field(
             "backup",
-            "MeshCore backup file (version 2 JSON)",
+            "Backup file",
             kind="file",
             scope="imp",
             accept=".json,application/json",
             required="",
         )
         + field(
-            "name", "Role name", scope="imp", required="", pattern="[A-Za-z0-9_-]+", maxlength=40
+            "name",
+            "Role name",
+            scope="imp",
+            required="",
+            pattern="[A-Za-z0-9_-]+",
+            maxlength=40,
+            title="Letters, digits, - or _",
         )
         + field("port", "Port", "", "number", scope="imp", min="1024", max="65535", required="")
         + field(
@@ -295,9 +312,10 @@ def admin_forms(csrf: str) -> str:
         )
         + field(
             "new",
-            "New password (12 or more characters)",
+            "New password",
             kind="password",
             scope="pw",
+            placeholder="12 or more characters",
             autocomplete="new-password",
             required="",
             minlength="12",

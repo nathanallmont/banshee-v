@@ -65,10 +65,11 @@ def _error(message: str | None) -> str:
     return f'<p class="error" role="alert">{escape(message)}</p>' if message else ""
 
 
-def _field(name: str, label: str, kind: str = "password", auto: str = "off") -> str:
+def _field(name: str, label: str, kind: str = "password", auto: str = "off", hint: str = "") -> str:
+    extra = f' placeholder="{escape(hint)}"' if hint else ""
     return (
         f'<label for="{name}">{escape(label)}</label>'
-        f'<input id="{name}" name="{name}" type="{kind}" autocomplete="{auto}" required>'
+        f'<input id="{name}" name="{name}" type="{kind}" autocomplete="{auto}" required{extra}>'
     )
 
 
@@ -78,7 +79,7 @@ def setup_page(csrf: str, error: str | None = None) -> str:
         f'<input type="hidden" name="csrf" value="{escape(csrf)}">'
         "<p>Create the admin password to finish setting up this radio.</p>"
         f"{_error(error)}"
-        + _field("password", "Password (at least 12 characters)", auto="new-password")
+        + _field("password", "Password", auto="new-password", hint="At least 12 characters")
         + _field("confirm", "Confirm password", auto="new-password")
         + '<button type="submit">Create password</button></form>'
     )

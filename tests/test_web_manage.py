@@ -206,3 +206,13 @@ def test_a_preset_in_the_file_is_checked_at_start(
     assert load_settings(write(tmp_path, text)).preset == "eu-uk-narrow"
     with pytest.raises(ValueError, match=re.escape(message)):
         load_settings(write(tmp_path, change(text)))
+
+
+def test_without_a_room_server_to_copy_add_role_offers_companion_only(tmp_path: Path) -> None:
+    async def body(client: Any, form: dict[str, str], control: Any) -> None:
+        home = await (await client.get("/")).text()
+        assert '<input type="hidden" name="kind" value="companion">' in home
+        assert 'name="kind"><option' not in home
+        assert '<span class="device-sub">companion</span>' in home
+
+    run(tmp_path, body)

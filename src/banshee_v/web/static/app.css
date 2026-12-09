@@ -50,6 +50,16 @@ label { font: 500 11px/1.2 "JetBrains Mono", monospace; letter-spacing: 0.08em; 
   color: var(--hi-text-secondary); margin-top: 10px; }
 input, select { font: 400 15px "Manrope", sans-serif; color: var(--hi-text); background: var(--hi-bg);
   border: 1px solid var(--hi-border); border-radius: 6px; padding: 10px 12px; min-height: 44px; }
+/* Dark lists: the open drop-down follows the theme, not the browser's grey. */
+:root { color-scheme: dark; }
+option { background: var(--hi-panel); color: var(--hi-text); }
+input::placeholder { color: var(--hi-text-secondary); opacity: 0.7; }
+/* A save's reply sits beside its own button. */
+/* The row is one column wide and may run past it, so a reply never resizes the columns. */
+.act-row { grid-column: 1; display: flex; align-items: center; gap: 16px; width: max-content; max-width: calc(100vw - 80px); }
+.act-row .note { margin: 0; }
+.act-row button { flex: none; white-space: nowrap; }
+.edit-form .act-row button { margin-top: 4px; }
 input:focus, select:focus, button:focus-visible { outline: 2px solid var(--hi-accent-bright); outline-offset: 1px; }
 button { font: 400 16px/1 "Bebas Neue", sans-serif; letter-spacing: 0.12em; color: var(--hi-on-accent);
   background: var(--hi-accent-deep); border: 1px solid var(--hi-accent); border-radius: 6px;

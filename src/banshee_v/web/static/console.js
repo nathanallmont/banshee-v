@@ -133,6 +133,25 @@ source.onerror = () => {
   live.className = "live lost";
 };
 
+// Each form's reply is shown beside its own button.
+function noteFor(form) {
+  let note = form.querySelector(':scope > [data-f="message"]');
+  if (!note) {
+    note = document.createElement("p");
+    note.dataset.f = "message";
+    note.setAttribute("role", "status");
+    note.setAttribute("aria-live", "polite");
+    const button = form.querySelector("button");
+    if (button) {
+      const row = document.createElement("div");
+      row.className = "act-row";
+      button.replaceWith(row);
+      row.append(button, note);
+    }
+  }
+  return note;
+}
+
 // After a save the form keeps what was saved; only passwords, keys and files are cleared.
 function settle(form) {
   for (const el of form.elements) {
@@ -148,7 +167,7 @@ for (const form of document.querySelectorAll("form.act")) {
     const route = form.elements.route ? ` (${form.elements.route.selectedOptions[0].textContent})` : "";
     if (form.dataset.confirm && !window.confirm(form.dataset.confirm.replace(/\?$/, route + "?"))) return;
     const button = form.querySelector("button");
-    const note = form.closest(".block, .panel")?.querySelector('[data-f="message"]');
+    const note = noteFor(form);
     button.disabled = true;
     try {
       const response = await fetch(form.action, {
