@@ -25,7 +25,19 @@ MeshCore runs one role per board. Its roadmap lists "multiple virtual nodes on o
 | Language     | Python 3.11 or later, matching openHop Core (3.10+) and Raspberry Pi OS (3.11)              |
 | Engine       | openHop Core, pinned to an exact version, added when the radio switch is built               |
 | Our code     | Role lifecycle, airtime budget, loopback, health and settings only                           |
-| Upstream     | Anything that belongs in openHop goes there as a pull request, not into a fork               |
+| Upstream     | Anything that belongs in openHop goes there as a pull request. While it waits, banshee-v may run on its own fork carrying only that change (see Amendment) |
 | Site data    | None in this repo: no locations, keys, node names or people; each deployment keeps its own settings file outside the repo |
 | Quality      | ruff (format and lint), mypy strict, pytest, hashed lockfile, CI on every pull request       |
 | Licence      | MIT, matching MeshCore and openHop                                                           |
+
+## Amendment, 2026-12-10: short-lived forks
+
+Decided by the owner. The original rule (no fork) was written by Claude in PR 1 and never put to the owner as a decision.
+
+| Part        | Rule                                                                                                              |
+| ----------- | ----------------------------------------------------------------------------------------------------------------- |
+| When        | A change banshee-v needs is already sent upstream as a pull request                                              |
+| Fork        | `nathanallmont/openhop_core` and `nathanallmont/openhop_repeater`: the pinned upstream release plus only that change |
+| Pin         | An exact fork commit, hashed in the lockfile, as any other dependency                                            |
+| Exit        | When upstream releases the change, pin upstream again and drop the fork commit                                   |
+| First use   | Advert feature 2 (backlog item 12)                                                                                |

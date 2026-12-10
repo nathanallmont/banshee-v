@@ -22,9 +22,25 @@ A hypervisor for MeshCore: run several MeshCore nodes (a companion, a room serve
 
 Status: live on one home radio, a Heltec V4 on a Raspberry Pi. Packaging for other people is planned. Design: `docs/design/admin-screen.md`; requirements: `docs/requirements/`.
 
+## Recognising banshee-v nodes
+
+Every advert a banshee-v role sends (companion, room server, repeater) carries MeshCore's optional feature 2 field set to `0x5642` ("BV"). It sits inside the signed part of the advert, so it cannot be copied onto another node's advert.
+
+To read it, take an advert's appdata (after the 32-byte key, 4-byte time and 64-byte signature):
+
+| Byte(s)                    | Meaning                                               |
+| -------------------------- | ----------------------------------------------------- |
+| 1: flags                   | `0x40` set means feature 2 is present                 |
+| 8: latitude and longitude  | Only if flags has `0x10`                              |
+| 2: feature 1               | Only if flags has `0x20`                              |
+| 2: feature 2, little-endian | `0x5642` means a banshee-v node                      |
+| Rest: name                 | As usual                                              |
+
+MeshCore apps and firmware ignore the field and read the advert as before. banshee-v's own repeater does not relay adverts or anonymous requests from other marked nodes.
+
 ## Why
 
-MeshCore runs one role per board today ([its roadmap](https://github.com/meshcore-dev/MeshCore) lists virtual nodes as not started). openHop already hosts several identities on one radio; banshee-v adds the management layer on top and sends fixes upstream rather than forking.
+MeshCore runs one role per board today ([its roadmap](https://github.com/meshcore-dev/MeshCore) lists virtual nodes as not started). openHop already hosts several identities on one radio; banshee-v adds the management layer on top and sends fixes upstream, running on a short-lived fork only while a fix waits for an openHop release ([ADR 0001](docs/adr/0001-build-on-openhop.md)).
 
 ## Requirements
 

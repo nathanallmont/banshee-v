@@ -24,7 +24,7 @@ A third node on the same radio that relays other nodes' packets to extend the me
 
 The switch keeps a short record (ten minutes) of a fingerprint of every packet's payload that any role except a repeater sends. A relayed copy keeps the same payload and only gains path bytes, so the repeater's send rule refuses any packet whose payload fingerprint is in that record. This covers group messages too, which carry no sender.
 
-Other banshee-v nodes are recognised only once the discreet advert marker exists (backlog). Until then AC3's second half is a hook that matches nothing.
+Other banshee-v nodes are recognised by the advert marker (item 12, docs/requirements/advert-marker.md): their adverts and anonymous requests are not relayed; packets that name their sender by one byte only cannot be told apart.
 
 ## Edge cases the tests must cover
 
