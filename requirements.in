@@ -1,4 +1,5 @@
 # Runtime: the pinned engine, the serial port library and the admin screen's web server; compiled to requirements.lock with hashes.
-openhop-core==1.1.4
+# openHop Core 1.1.4 plus advert feature 2, from the owner's fork until upstream releases it (ADR 0001 amendment).
+openhop-core @ https://github.com/nathanallmont/openhop_core/releases/download/v1.1.4-bv1/openhop_core-1.1.4+bv1-py3-none-any.whl
 pyserial==3.5
 aiohttp==3.14.5

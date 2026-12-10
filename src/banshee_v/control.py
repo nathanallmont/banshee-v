@@ -15,6 +15,7 @@ from typing import Any
 from banshee_v import room_passwords
 from banshee_v.budget import AirtimeBudget
 from banshee_v.companion_state import read_state, set_prefs
+from banshee_v.edits import guest_location
 from banshee_v.roles import AdvertRefusedError, Role, RoleManager
 from banshee_v.settings import RoleSettings, Settings
 from banshee_v.settings_file import Raw, SettingsFile
@@ -133,15 +134,25 @@ class Control:
             log.info("admin set path hash size %d on %s", size, ", ".join(changed))
         return changed
 
-    async def set_location(self, name: str, at: tuple[float, float] | None) -> str:
-        """A companion's advertised location, or none; kept in its state like the app's."""
+    async def set_location(
+        self, name: str, at: tuple[float, float] | None, version: str = ""
+    ) -> str:
+        """A role's advertised location, or none.
+
+        A companion keeps it in its state, like the app's. A room server or repeater keeps it
+        in the settings file; the role restarts and its next advert carries it.
+        """
         spec = next((r for r in self.settings.roles if r.name == name), None)
         if spec is None:
             raise KeyError(name)
-        if spec.kind != "companion" or spec.state_file is None:
-            raise ValueError("location is set here for companions only")
         if at is not None and not (-90 <= at[0] <= 90 and -180 <= at[1] <= 180):
             raise ValueError("latitude must be -90 to 90 and longitude -180 to 180")
+        if spec.kind == "guest":
+            await self.change(version, guest_location(name, at))
+            log.info("admin set the location of %s", name)
+            return "Location saved; the role restarts and its next advert carries it."
+        if spec.state_file is None:
+            raise ValueError("this role has no location")
         prefs = location_prefs(at)
         role = self._manager.role(name) if self._manager is not None else None
         if role is None or not getattr(role, "set_prefs", lambda _: False)(prefs):

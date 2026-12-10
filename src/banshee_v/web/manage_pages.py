@@ -69,10 +69,12 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
                 f"{base}/passwords", hidden(csrf, None) + _passwords(scope, False), "Save passwords"
             )
         )
-    if role["kind"] == "companion":
+    if role["kind"] in ("companion", "guest"):
         where = role["location"] or ["", ""]
+        # A guest's location is in the settings file, so its forms carry the file's version.
+        kept = version if role["kind"] == "guest" else None
         place = (
-            hidden(csrf, None)
+            hidden(csrf, kept)
             + field(
                 "latitude",
                 "Latitude",
@@ -97,7 +99,7 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
             )
         )
         parts.append(form(f"{base}/location", place, "Save location"))
-        parts.append(form(f"{base}/location/clear", hidden(csrf, None), "No location", quiet=True))
+        parts.append(form(f"{base}/location/clear", hidden(csrf, kept), "No location", quiet=True))
     if role["kind"] == "companion":
         phone = (
             hidden(csrf, version)

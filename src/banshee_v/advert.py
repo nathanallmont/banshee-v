@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from typing import Protocol
 
+from banshee_v.marker import MARK
 from banshee_v.switch import TxResult, VirtualRadio
 
 # MeshCore's node name field is 32 bytes with a terminating zero.
@@ -50,7 +51,12 @@ def refusal(result: TxResult | None) -> str:
 
 
 async def send_built_advert(
-    radio: VirtualRadio | None, seed: bytes, name: str, flags: int, flood: bool
+    radio: VirtualRadio | None,
+    seed: bytes,
+    name: str,
+    flags: int,
+    flood: bool,
+    location: tuple[float, float] | None = None,
 ) -> TxResult | None:
     """Sign and send an advert for an identity banshee-v holds, as its role."""
     from openhop_core.protocol.constants import ADVERT_FLAG_HAS_NAME
@@ -62,6 +68,9 @@ async def send_built_advert(
     packet = PacketBuilder.create_advert(
         local_identity=LocalIdentity(seed),
         name=name,
+        lat=location[0] if location else 0.0,
+        lon=location[1] if location else 0.0,
+        feature2=MARK,  # Item 12: the banshee-v marker, signed with the rest.
         flags=flags | ADVERT_FLAG_HAS_NAME,
         route_type="flood" if flood else "direct",
     )

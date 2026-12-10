@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "banshee-v"
-version = "0.1.0"
+version = "0.2.0"
 description = "A hypervisor for MeshCore: several MeshCore roles on one LoRa radio, built on openHop."
 readme = "README.md"
 license = "MIT"
@@ -35,8 +35,8 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S", "N"]
 [tool.mypy]
 python_version = "3.11"
 strict = true
-mypy_path = "src"
-files = ["src", "tests"]
+mypy_path = ["src", "scripts"]
+files = ["src", "tests", "scripts/release_check.py"]
 
 [[tool.mypy.overrides]]
 module = ["openhop_core.*"]
@@ -45,6 +45,6 @@ follow_imports = "skip"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "tests"]
+pythonpath = ["src", "tests", "scripts"]
 norecursedirs = ["tests/integration"]
 addopts = "-q --strict-markers"

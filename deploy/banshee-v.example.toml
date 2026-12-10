@@ -14,8 +14,8 @@ tx_power_dbm = 10
 # Off suits Banshee: on, a strong node close by overloads the receiver. A modem without this control
 # stops the start.
 # receive_amplifier = false
-# Optional: the MeshCore preset in use, or "custom"; either holds power to 10 (the admin screen
-# sets this). A preset's name must match the settings above; the older region = "eu-uk-868" reads
+# Optional: the MeshCore preset in use, or "custom"; power may be up to 22 (keep to your local
+# limit; the admin screen sets this). A preset's name must match the settings above; the older region = "eu-uk-868" reads
 # as preset "eu-uk-narrow".
 # preset = "eu-uk-narrow"
 
@@ -29,6 +29,8 @@ health_file = "/run/banshee-v/health.json"
 health_interval_s = 30
 # Echoes of each role's packets heard from repeaters, one line each, written once a minute.
 echo_log = "/var/lib/banshee-v/echoes.jsonl"
+# Keys of other banshee-v nodes heard (item 12), kept across restarts; without it, memory only.
+marked_nodes_file = "/var/lib/banshee-v/marked-nodes.json"
 
 [airtime]
 # Every role together stays under this fraction of any rolling window.

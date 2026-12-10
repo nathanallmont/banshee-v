@@ -4,8 +4,8 @@
 file), so the admin screen loads nothing from the internet; refresh it with
 `scripts/refresh_presets.py`. Entries the Heltec V4 cannot use (outside 863 to 928 MHz) or that
 are malformed are left out. MeshCore says the presets are suggestions and any setting is allowed
-where local law permits; banshee-v's power ceiling is the same everywhere: the chip setting 10 on
-a Heltec V4, the owner's UK limit, as no other region's limit has been verified.
+where local law permits. banshee-v allows the SX1262 chip's full range, up to 22, as the MeshCore
+app does (owner, 10 Dec 2026); keeping within the local limit is the operator's to set.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from typing import Any
 
 from banshee_v.airtime import BANDWIDTHS_HZ
 
-MAX_TX_POWER_DBM = 10
+MAX_TX_POWER_DBM = 22
 BAND_HZ = (863_000_000, 928_000_000)  # The Heltec V4's band.
 SPREADING_FACTORS = range(5, 13)
 CODING_RATES = range(5, 9)

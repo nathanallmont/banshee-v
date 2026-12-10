@@ -22,9 +22,56 @@ A hypervisor for MeshCore: run several MeshCore nodes (a companion, a room serve
 
 Status: live on one home radio, a Heltec V4 on a Raspberry Pi. Packaging for other people is planned. Design: `docs/design/admin-screen.md`; requirements: `docs/requirements/`.
 
+## Install and update
+
+On a Debian or Raspberry Pi OS host with `git` and `python3-venv`, take a release from [Releases](https://github.com/nathanallmont/banshee-v/releases) and check it before installing (replace `X.Y.Z`; the last check needs the GitHub CLI `gh`):
+
+```
+curl -LO https://github.com/nathanallmont/banshee-v/releases/download/vX.Y.Z/banshee-v-X.Y.Z.tar.gz
+curl -LO https://github.com/nathanallmont/banshee-v/releases/download/vX.Y.Z/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+gh attestation verify banshee-v-X.Y.Z.tar.gz --repo nathanallmont/banshee-v
+tar -xzf banshee-v-X.Y.Z.tar.gz && cd banshee-v-X.Y.Z
+```
+
+`sha256sum` proves the download is whole; `gh attestation verify` proves GitHub's CI built it from that version's tag. Each release also carries the Python package (`banshee_v-X.Y.Z-py3-none-any.whl`) for anyone building on banshee-v. Then, in the unpacked folder (or a copy of this repository), as root:
+
+```
+sudo bash deploy/install.sh
+sudo systemctl restart banshee-v
+```
+
+The same two commands install banshee-v the first time and update it later. The installer:
+
+| Step | What |
+| ---- | ---- |
+| banshee-v | Into `/opt/banshee-v/venv`, every package hash-checked (`requirements.lock`) |
+| Room servers and repeaters | Their program, openhop_repeater, into `/opt/banshee-v/guest-venv` at the versions in `deploy/guest.lock`; reinstalled only when that file changes |
+| Templates | `room-server.yaml.template` and `repeater.yaml.template` in `/etc/banshee-v`, only when missing |
+| Settings | `/etc/banshee-v/banshee-v.toml` from the example, only when missing; edit it, then `systemctl enable --now banshee-v` |
+| Modem | A udev rule so only banshee-v uses the USB modem |
+
+A host set up by hand with `/opt/banshee-v/room-venv` is moved to `guest-venv`: the settings are rewritten (the old copy kept as `banshee-v.toml.before-guest-venv`), and `room-venv` is removed by the next install once banshee-v has restarted.
+
+## Recognising banshee-v nodes
+
+Every advert a banshee-v role sends (companion, room server, repeater) carries MeshCore's optional feature 2 field set to `0x5642` ("BV"). It sits inside the signed part of the advert, so it cannot be copied onto another node's advert.
+
+To read it, take an advert's appdata (after the 32-byte key, 4-byte time and 64-byte signature):
+
+| Byte(s)                    | Meaning                                               |
+| -------------------------- | ----------------------------------------------------- |
+| 1: flags                   | `0x40` set means feature 2 is present                 |
+| 8: latitude and longitude  | Only if flags has `0x10`                              |
+| 2: feature 1               | Only if flags has `0x20`                              |
+| 2: feature 2, little-endian | `0x5642` means a banshee-v node                      |
+| Rest: name                 | As usual                                              |
+
+MeshCore apps and firmware ignore the field and read the advert as before. banshee-v's own repeater does not relay adverts or anonymous requests from other marked nodes.
+
 ## Why
 
-MeshCore runs one role per board today ([its roadmap](https://github.com/meshcore-dev/MeshCore) lists virtual nodes as not started). openHop already hosts several identities on one radio; banshee-v adds the management layer on top and sends fixes upstream rather than forking.
+MeshCore runs one role per board today ([its roadmap](https://github.com/meshcore-dev/MeshCore) lists virtual nodes as not started). openHop already hosts several identities on one radio; banshee-v adds the management layer on top and sends fixes upstream, running on a short-lived fork only while a fix waits for an openHop release ([ADR 0001](docs/adr/0001-build-on-openhop.md)).
 
 ## Requirements
 

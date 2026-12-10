@@ -2,6 +2,7 @@
 # Installs banshee-v natively with systemd; run as root from a checkout of the repo.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
+command -v git >/dev/null || { echo "install git first (sudo apt install git): room servers and repeaters need it" >&2; exit 1; }
 id banshee-v >/dev/null 2>&1 || useradd --system --home /var/lib/banshee-v --shell /usr/sbin/nologin banshee-v
 install -d -m 0755 /opt/banshee-v
 install -d -m 0700 -o banshee-v -g banshee-v /etc/banshee-v /etc/banshee-v/keys /var/lib/banshee-v
@@ -14,6 +15,19 @@ if [ ! -f /etc/banshee-v/banshee-v.toml ]; then
   echo "Edit /etc/banshee-v/banshee-v.toml (frequency, transmit power, modem, roles), then: systemctl enable --now banshee-v"
 fi
 systemctl daemon-reload
+
+# Room servers and repeaters (item 5): their program and templates, then any settings still
+# pointing at the hand-made room-venv move to guest-venv. room-venv goes once nothing runs from it.
+bash "$repo/deploy/install-guest.sh"
+/opt/banshee-v/venv/bin/python -m banshee_v.guest_install /etc/banshee-v/banshee-v.toml
+if [ -d /opt/banshee-v/room-venv ]; then
+  if pgrep -f /opt/banshee-v/room-venv/ >/dev/null; then
+    echo "room-venv is still in use; restart banshee-v, then run this again to remove it"
+  else
+    rm -rf /opt/banshee-v/room-venv
+    echo "removed /opt/banshee-v/room-venv"
+  fi
+fi
 
 # A USB modem belongs to banshee-v only (matched by serial number), and ModemManager keeps off it.
 # Named to sort early, so a later rule for the same port (another program's) wins when it exists.

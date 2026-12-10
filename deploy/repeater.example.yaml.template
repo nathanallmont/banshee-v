@@ -31,3 +31,5 @@ storage:
   storage_dir: "/var/lib/banshee-v/{{name}}"
 http:
   enabled: false
+mesh:
+  advert_feature2: 22082  # 0x5642, the banshee-v advert marker (item 12); banshee-v sets it at each start

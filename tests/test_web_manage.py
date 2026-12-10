@@ -15,15 +15,15 @@ from banshee_v.web.app import build_app
 from banshee_v.web.auth import AdminStore, Lockout, Sessions
 from banshee_v.web.console import Console
 from test_control import started
-from test_settings_keys import GOOD, write
+from test_settings_keys import GOOD, GUEST, write
 from test_web_console import PASSWORD
 
 LEGACY = 'tx_power_dbm = 10\nregion = "eu-uk-868"'
 
 
-def run(tmp_path: Path, body: Any) -> None:
+def run(tmp_path: Path, body: Any, text: str | None = None) -> None:
     async def main() -> None:
-        control, manager, budget, _ = await started(tmp_path)
+        control, manager, budget, _ = await started(tmp_path, *([text] if text else []))
         console = Console(manager, control.settings, airtime_used_s=budget.used_s, control=control)
         store = AdminStore(tmp_path / "admin.json")
         store.complete_setup(PASSWORD)
@@ -96,8 +96,8 @@ def test_add_and_remove_a_role(tmp_path: Path) -> None:
 def test_radio_preset_power_cap_and_saving_restarts(tmp_path: Path) -> None:
     async def body(client: Any, form: dict[str, str], control: Any) -> None:
         radio = {"preset": "usa", "receive_amplifier": "off"}
-        status, reply = await post(client, "/radio", {**form, **radio, "tx_power_dbm": "11"})
-        assert status == 400 and "at most 10" in reply["message"]
+        status, reply = await post(client, "/radio", {**form, **radio, "tx_power_dbm": "23"})
+        assert status == 400 and "-9 to 22" in reply["message"]
         assert not control.restart.is_set()
         status, reply = await post(client, "/radio", {**form, **radio, "tx_power_dbm": "8"})
         assert status == 200 and control.restart.is_set()
@@ -163,7 +163,7 @@ def test_location_for_a_companion(tmp_path: Path) -> None:
     async def body(client: Any, form: dict[str, str], control: Any) -> None:
         here = {"csrf": form["csrf"], "latitude": "51.5", "longitude": "-0.1"}
         status, reply = await post(client, "/roles/companion/location", here)
-        assert status == 200 and reply["reload"] is False
+        assert status == 200 and reply["reload"] is True
         status, reply = await post(client, "/roles/companion/location", {**here, "latitude": "91"})
         assert status == 400 and "latitude" in reply["message"]
         status, reply = await post(
@@ -172,6 +172,28 @@ def test_location_for_a_companion(tmp_path: Path) -> None:
         assert status == 200 and reply["reload"] is True
 
     run(tmp_path, body)
+
+
+def test_location_for_a_room_server_or_repeater(tmp_path: Path) -> None:
+    async def body(client: Any, form: dict[str, str], control: Any) -> None:
+        home = await (await client.get("/")).text()
+        assert 'action="/roles/room/location"' in home
+        here = {**form, "latitude": "51.5", "longitude": "-0.12"}
+        status, reply = await post(client, "/roles/room/location", here)
+        assert status == 200 and "restarts" in reply["message"]
+        assert load_settings(control.file.path).roles[-1].location == (51.5, -0.12)
+        status, reply = await post(client, "/roles/room/location", {**here, "longitude": "181"})
+        assert status == 400 and "longitude" in reply["message"]
+        home = await (await client.get("/")).text()
+        version = re.search(r'name="version" value="([^"]+)"', home)
+        assert version
+        status, reply = await post(
+            client, "/roles/room/location/clear", {**form, "version": version.group(1)}
+        )
+        assert status == 200
+        assert load_settings(control.file.path).roles[-1].location == (0.0, 0.0)
+
+    run(tmp_path, body, GOOD.replace("share = 0.04", "share = 0.03") + GUEST)
 
 
 def test_change_password_and_sign_out_everywhere(tmp_path: Path) -> None:
@@ -195,7 +217,7 @@ def test_change_password_and_sign_out_everywhere(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        (lambda text: text.replace(LEGACY, LEGACY.replace("= 10", "= 12")), "at most 10"),
+        (lambda text: text.replace(LEGACY, LEGACY.replace("= 10", "= 23")), "-9 to 22"),
         (lambda text: text.replace("869618000", "868000000"), "radio.frequency_hz"),
         (lambda text: text.replace("eu-uk-868", "mars"), "radio.region must be one of"),
         (lambda text: text.replace('region = "eu-uk-868"', 'preset = "usa"'), "USA preset"),

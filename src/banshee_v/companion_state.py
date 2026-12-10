@@ -19,6 +19,7 @@ from openhop_core.companion.frame_server.server import CompanionFrameServer
 from openhop_core.companion.models import Channel
 
 from banshee_v.files import write_atomic
+from banshee_v.marker import MARK
 
 log = logging.getLogger(__name__)
 VERSION = 1
@@ -100,6 +101,7 @@ class PersistentCompanion(CompanionRadio):  # type: ignore[misc]
         self._loading = False
 
     def _load_prefs(self) -> None:
+        self.prefs.advert_feature2 = MARK  # Item 12: every advert says banshee-v; never saved.
         saved = {} if self._saved is None else self._saved["prefs"]
         if self._path_hash_mode is not None and "path_hash_mode" not in saved:
             self.prefs.path_hash_mode = self._path_hash_mode

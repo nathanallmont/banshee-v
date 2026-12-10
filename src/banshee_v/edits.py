@@ -65,6 +65,19 @@ def edit_role(
     return edit
 
 
+def guest_location(name: str, at: tuple[float, float] | None) -> Edit:
+    """A room server's or repeater's advertised location; none is 0, 0, as MeshCore has it."""
+    lat, lon = at if at is not None else (0.0, 0.0)
+
+    def edit(raw: Raw) -> None:
+        entry = role_entry(raw, name)
+        if entry.get("kind") != "guest":
+            raise ValueError("this location is for room servers and repeaters")
+        entry.update(latitude=lat, longitude=lon)
+
+    return edit
+
+
 def phone_access(name: str, on: bool, addresses: str) -> Edit:
     """AC14: listen on the home network for the listed addresses only, or on the host only."""
     allow = [a for a in addresses.replace(",", " ").split() if a]

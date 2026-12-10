@@ -1,6 +1,7 @@
 """A guest's openHop config: written from its template on the first start, then kept as openHop
 saves it, changes made from the MeshCore app included. At each start banshee-v refreshes only the
-parts it owns (identity, modem link, radio, storage, name, advert interval, repeat mode) and any
+parts it owns (identity, modem link, radio, storage, name, advert interval, repeat mode, the
+banshee-v advert marker) and any
 passwords set on the admin screen since the last start."""
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import yaml  # type: ignore[import-untyped]
 from banshee_v import room_passwords
 from banshee_v.files import write_atomic
 from banshee_v.guest import render_config
+from banshee_v.marker import MARK
 
 Path_ = tuple[str | int, ...]
 _ROOM = ("identities", "room_servers", 0)
@@ -44,10 +46,18 @@ OWNED: dict[str, list[Path_]] = {
         (*_ROOM, "settings", "node_name"),
     ],
 }
+# Where each kind of guest keeps its advertised location (openhop_repeater reads these).
+LOCATION: dict[str, tuple[Path_, Path_]] = {
+    "repeater": (("repeater", "latitude"), ("repeater", "longitude")),
+    "room_server": ((*_ROOM, "settings", "latitude"), (*_ROOM, "settings", "longitude")),
+}
 # Set on the admin screen and from the app alike: the app's value stays until the screen's changes.
 SHARED: dict[str, list[Path_]] = {
-    "repeater": [("repeater", "send_advert_interval_hours")],
-    "room_server": [(*_ROOM, "settings", "flood_advert_interval_hours")],
+    "repeater": [("repeater", "send_advert_interval_hours"), *LOCATION["repeater"]],
+    "room_server": [
+        (*_ROOM, "settings", "flood_advert_interval_hours"),
+        *LOCATION["room_server"],
+    ],
 }
 PASSWORDS: dict[str, dict[str, Path_]] = {
     "repeater": {
@@ -59,6 +69,8 @@ PASSWORDS: dict[str, dict[str, Path_]] = {
         "guest_password": (*_ROOM, "settings", "guest_password"),
     },
 }
+# Item 12: openhop_repeater (our fork until upstream releases it) puts this in its own adverts.
+MARKER: Path_ = ("mesh", "advert_feature2")
 _MISSING = object()
 
 
@@ -100,6 +112,20 @@ def _fresh(template: Path, values: dict[str, str], secrets: Path) -> dict[str, A
     return yaml.safe_load(text)  # type: ignore[no-any-return]
 
 
+def _mark_written(out: Path) -> None:
+    """Item 12: the marker in a config just written from its template, keeping its layout."""
+    written = _load(out)
+    if _get(written, MARKER) == MARK:
+        return
+    if "mesh" not in written:
+        text = out.read_text("utf-8")
+        tail = "" if text.endswith("\n") else "\n"
+        write_atomic(out, f"{text}{tail}mesh:\n  advert_feature2: {MARK}\n")
+        return
+    _set(written, MARKER, MARK)
+    write_atomic(out, yaml.safe_dump(written, allow_unicode=True, sort_keys=False))
+
+
 def _screen_file(out: Path) -> Path:
     return out.with_name(out.name + ".screen.json")
 
@@ -122,14 +148,33 @@ def _apply_shared(kept: dict[str, Any], fresh: dict[str, Any], rule: str, record
     write_atomic(record, json.dumps(now) + "\n")
 
 
-def prepare(template: Path, out: Path, values: dict[str, str], secrets: Path, rule: str) -> None:
-    """Write or refresh the guest's config before it starts; keep a copy of its passwords."""
+def prepare(
+    template: Path,
+    out: Path,
+    values: dict[str, str],
+    secrets: Path,
+    rule: str,
+    location: tuple[float, float] | None = None,
+) -> None:
+    """Write or refresh the guest's config before it starts; keep a copy of its passwords.
+
+    A location from the screen is shared like the advert interval: it goes in when it changes.
+    """
     rule = rule if rule in OWNED else "room_server"
     fresh = _fresh(template, values, secrets)
+    if location is not None:
+        for path, coordinate in zip(LOCATION[rule], location, strict=True):
+            _set(fresh, path, coordinate)
     if not out.exists() or any(_get(fresh, p) is _MISSING for p in PASSWORDS[rule].values()):
         # First start, or a hand-made template laid out differently: write it whole.
         render_config(template, out, {**values, **room_passwords.for_config(secrets)})
-        _apply_shared(_load(out), fresh, rule, _screen_file(out))  # Records the screen's values.
+        written = _load(out)
+        _apply_shared(written, fresh, rule, _screen_file(out))  # Records the screen's values.
+        if location is not None:
+            for path, coordinate in zip(LOCATION[rule], location, strict=True):
+                _set(written, path, coordinate)
+            write_atomic(out, yaml.safe_dump(written, allow_unicode=True, sort_keys=False))
+        _mark_written(out)
         room_passwords.mirror(secrets, room_passwords.read(secrets))
         return
     kept = _load(out)
@@ -140,6 +185,7 @@ def prepare(template: Path, out: Path, values: dict[str, str], secrets: Path, ru
     _apply_shared(kept, fresh, rule, _screen_file(out))
     for kind, value in room_passwords.pending(secrets).items():
         _set(kept, PASSWORDS[rule][kind], value)
+    _set(kept, MARKER, MARK)
     write_atomic(out, yaml.safe_dump(kept, allow_unicode=True, sort_keys=False))
     found = {kind: _get(kept, path) for kind, path in PASSWORDS[rule].items()}
     room_passwords.mirror(secrets, {k: str(v) for k, v in found.items() if v is not _MISSING})

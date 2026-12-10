@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ from banshee_v.keys import (
     load_or_create_token,
     meshcore_private_key,
 )
+from banshee_v.marker import MARKED_NODES
 from banshee_v.presets import PRESETS
 from banshee_v.roles import CompanionRole, Role, check_unique_first_bytes
 from banshee_v.send_rules import OWN_PACKETS, repeater_rule, room_server_rule
@@ -130,7 +132,9 @@ def _guest(settings: Settings, spec: RoleSettings, taken: set[int]) -> tuple[Rol
         values["advert_interval_hours"] = str(spec.advert_interval_hours)
     if spec.node_name:
         values["node_name"] = spec.node_name
-        advert = _advert(seed, spec.node_name, repeater=spec.send_rule == "repeater")
+        advert = _advert(
+            seed, spec.node_name, repeater=spec.send_rule == "repeater", location=spec.location
+        )
     template, out = spec.config_template, spec.config_file
     secrets = room_passwords.path_for(spec.key_file, spec.name)
     command = [part.replace("{{config_file}}", str(out)) for part in spec.command]
@@ -145,22 +149,31 @@ def _guest(settings: Settings, spec: RoleSettings, taken: set[int]) -> tuple[Rol
         ),
         token=token,
         port=spec.port,
-        tx_filter=repeater_rule(OWN_PACKETS)
+        tx_filter=repeater_rule(OWN_PACKETS, is_banshee=_marked_but_not(public))
         if spec.send_rule == "repeater"
         else room_server_rule(public),
-        prepare=lambda: guest_config.prepare(template, out, values, secrets, spec.send_rule),
+        prepare=lambda: guest_config.prepare(
+            template, out, values, secrets, spec.send_rule, spec.location
+        ),
         advert=advert,
     )
     return role, public, _public_key(host_seed)
 
 
-def _advert(seed: bytes, name: str, *, repeater: bool) -> Any:
+def _marked_but_not(mine: bytes) -> Callable[[bytes], bool]:
+    """Item 12: another banshee-v node's packet, so the repeater leaves it alone."""
+    return lambda packet: MARKED_NODES.is_from(packet, mine=mine)
+
+
+def _advert(
+    seed: bytes, name: str, *, repeater: bool, location: tuple[float, float] | None = None
+) -> Any:
     """A guest's advert as banshee-v sends it: a room server's, or a repeater's."""
     from openhop_core.protocol.constants import ADVERT_FLAG_IS_REPEATER, ADVERT_FLAG_IS_ROOM_SERVER
 
     flag = ADVERT_FLAG_IS_REPEATER if repeater else ADVERT_FLAG_IS_ROOM_SERVER
 
     async def advert(radio: Any, flood: bool) -> Any:
-        return await send_built_advert(radio, seed, name, flag, flood)
+        return await send_built_advert(radio, seed, name, flag, flood, location)
 
     return advert

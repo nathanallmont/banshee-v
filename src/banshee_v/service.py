@@ -20,6 +20,7 @@ from banshee_v.build import SYNC_WORD, build_roles
 from banshee_v.control import Control
 from banshee_v.echoes import EchoTracker
 from banshee_v.files import write_atomic
+from banshee_v.marker import MARKED_NODES
 from banshee_v.roles import RoleManager
 from banshee_v.send_rules import OWN_PACKETS
 from banshee_v.settings import Settings, load_settings
@@ -29,6 +30,17 @@ from banshee_v.web.console import Console
 from banshee_v.web.server import start_admin
 
 log = logging.getLogger("banshee_v")
+
+
+def on_heard(echoes: EchoTracker | None) -> Callable[[bytes, int | None, float | None], None]:
+    """Every packet heard goes to the marked-node record (item 12) and the echo tracker (item 6)."""
+
+    def heard(packet: bytes, rssi: int | None, snr: float | None) -> None:
+        MARKED_NODES.heard(packet, rssi, snr)
+        if echoes is not None:
+            echoes.heard(packet, rssi, snr)
+
+    return heard
 
 
 def sd_notify(message: str) -> None:
@@ -90,6 +102,8 @@ async def run_service(
     """
     control = Control(SettingsFile(settings_path), settings, build_roles) if settings_path else None
     echoes = EchoTracker(settings.echo_log)  # Item 6: kept across radio restarts.
+    if settings.marked_nodes_file is not None:
+        MARKED_NODES.keep_in(settings.marked_nodes_file)  # Item 12: kept across restarts.
     console = Console(None, settings, airtime_used_s=lambda: 0.0, control=control, echoes=echoes)
     admin: list[Any] = []  # The admin screen's runner, once started; it outlives radio restarts.
     flushing = asyncio.create_task(echoes.keep_flushed())
@@ -134,7 +148,7 @@ async def _run_radio(
         settings.lora,
         on_sent=OWN_PACKETS.note,
         on_sent_by=echoes.sent if echoes else None,
-        on_heard=echoes.heard if echoes else None,
+        on_heard=on_heard(echoes),
     )
     manager = RoleManager(switch, roles, stale_after_s=settings.stale_after_s)
     console.attach(manager, settings, budget.used_s)
