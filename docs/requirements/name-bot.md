@@ -15,9 +15,9 @@ The bot is a new banshee-v role, `kind = "bot"`: its own identity, advert and ai
 | AC1  | Admin screen: Add role offers Name bot, with a node name (default "Names") and an airtime share. It adverts like a companion, carrying the banshee-v marker |
 | AC2  | `name <first name>` by direct message saves that name against the sender's public key and replies "Saved: <name>. Anyone on the mesh can now look you up. Send 'forget me' to remove it." |
 | AC3  | A first name is 1 to 20 letters, with hyphens and apostrophes allowed inside it. Anything else is refused with the rule, and nothing is saved |
-| AC4  | `who <node name>` replies with the first name of each opted-in node advertising that name ("Banshee⚡ is Nathan"). When several nodes share the name, each gets its own line with the first 4 hex digits of its key. A node that hasn't opted in gets "Not listed" and nothing else, so the reply never shows whether the node is known |
+| AC4  | `who is <node name>` (or `who <node name>`) replies with the first name of each opted-in node advertising that name ("Banshee⚡ is Nathan"). Matching ignores letter case, emoji, symbols and spaces, so `who is banshee` finds "Banshee⚡". When several nodes share the name, each gets its own line with the first 4 hex digits of its key. A node that hasn't opted in gets "Not listed" and nothing else, so the reply never shows whether the node is known |
 | AC5  | `forget me` deletes the sender's entry at once, from the file too, and replies "Removed" |
-| AC6  | `help`, or anything it doesn't recognise, replies with the three commands in one message |
+| AC6  | `help`, or anything it doesn't recognise, replies with the three commands (`name <first name>`, `who is <node name>`, `forget me`) in one message |
 | AC7  | Names are kept in `service.name_bot_file` (JSON, mode 600, written atomically) and survive restarts. Nothing else is kept: no message text, no who-asked-whom |
 | AC8  | Only direct messages are answered. Channel messages, adverts and other packets are ignored |
 | AC9  | Replies go through the airtime budget. When the bot's share is used up, replies wait; at most one reply per sender per 10 seconds, extras dropped |
@@ -30,6 +30,8 @@ The bot is a new banshee-v role, `kind = "bot"`: its own identity, advert and ai
 | `name` sent again | The new name replaces the old one |
 | Command in any letter case, extra spaces | Understood |
 | `who` for a node name the bot has never heard | "Not listed" |
+| `who is banshee` when the node is "Banshee⚡" | Found |
+| `who is banshee` when "Banshee⚡" and "BANSHEE" are both listed | Both, one line each with key digits |
 | `forget me` from a node with no entry | "Removed" (the same reply, so it shows nothing) |
 | Damaged names file at start | Logged; the bot starts with no names and keeps the damaged file aside |
 | Name with an emoji or a digit | Refused (AC3) |
