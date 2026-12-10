@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call: # the release workflow runs every check at the tag first
 permissions:
   contents: read
 jobs:

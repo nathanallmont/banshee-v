@@ -24,7 +24,17 @@ Status: live on one home radio, a Heltec V4 on a Raspberry Pi. Packaging for oth
 
 ## Install and update
 
-On a Debian or Raspberry Pi OS host with `git` and `python3-venv`, from a copy of this repository, as root:
+On a Debian or Raspberry Pi OS host with `git` and `python3-venv`, take a release from [Releases](https://github.com/nathanallmont/banshee-v/releases) and check it before installing (replace `X.Y.Z`; the last check needs the GitHub CLI `gh`):
+
+```
+curl -LO https://github.com/nathanallmont/banshee-v/releases/download/vX.Y.Z/banshee-v-X.Y.Z.tar.gz
+curl -LO https://github.com/nathanallmont/banshee-v/releases/download/vX.Y.Z/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+gh attestation verify banshee-v-X.Y.Z.tar.gz --repo nathanallmont/banshee-v
+tar -xzf banshee-v-X.Y.Z.tar.gz && cd banshee-v-X.Y.Z
+```
+
+`sha256sum` proves the download is whole; `gh attestation verify` proves GitHub's CI built it from that version's tag. Each release also carries the Python package (`banshee_v-X.Y.Z-py3-none-any.whl`) for anyone building on banshee-v. Then, in the unpacked folder (or a copy of this repository), as root:
 
 ```
 sudo bash deploy/install.sh
