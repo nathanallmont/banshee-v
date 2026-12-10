@@ -22,6 +22,27 @@ A hypervisor for MeshCore: run several MeshCore nodes (a companion, a room serve
 
 Status: live on one home radio, a Heltec V4 on a Raspberry Pi. Packaging for other people is planned. Design: `docs/design/admin-screen.md`; requirements: `docs/requirements/`.
 
+## Install and update
+
+On a Debian or Raspberry Pi OS host with `git` and `python3-venv`, from a copy of this repository, as root:
+
+```
+sudo bash deploy/install.sh
+sudo systemctl restart banshee-v
+```
+
+The same two commands install banshee-v the first time and update it later. The installer:
+
+| Step | What |
+| ---- | ---- |
+| banshee-v | Into `/opt/banshee-v/venv`, every package hash-checked (`requirements.lock`) |
+| Room servers and repeaters | Their program, openhop_repeater, into `/opt/banshee-v/guest-venv` at the versions in `deploy/guest.lock`; reinstalled only when that file changes |
+| Templates | `room-server.yaml.template` and `repeater.yaml.template` in `/etc/banshee-v`, only when missing |
+| Settings | `/etc/banshee-v/banshee-v.toml` from the example, only when missing; edit it, then `systemctl enable --now banshee-v` |
+| Modem | A udev rule so only banshee-v uses the USB modem |
+
+A host set up by hand with `/opt/banshee-v/room-venv` is moved to `guest-venv`: the settings are rewritten (the old copy kept as `banshee-v.toml.before-guest-venv`), and `room-venv` is removed by the next install once banshee-v has restarted.
+
 ## Recognising banshee-v nodes
 
 Every advert a banshee-v role sends (companion, room server, repeater) carries MeshCore's optional feature 2 field set to `0x5642` ("BV"). It sits inside the signed part of the advert, so it cannot be copied onto another node's advert.
