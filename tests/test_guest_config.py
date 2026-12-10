@@ -137,3 +137,32 @@ def test_upgrading_keeps_an_interval_already_set_in_the_app(tmp_path: Path) -> N
     (tmp_path / "relay.yaml.screen.json").unlink()  # A config from before the record existed.
     guest_config.prepare(template, out, VALUES, secrets, "repeater")
     assert load(out)["repeater"]["send_advert_interval_hours"] == 24
+
+
+@pytest.mark.parametrize(
+    ("rule", "where"),
+    [("repeater", ("repeater",)), ("room_server", ("identities", "room_servers", 0, "settings"))],
+)
+def test_a_location_from_the_screen_goes_into_the_guests_config(
+    tmp_path: Path, rule: str, where: tuple[str | int, ...]
+) -> None:
+    def at(data: dict) -> tuple[object, object]:  # type: ignore[type-arg]
+        for step in where:
+            data = data[step]
+        return data.get("latitude"), data.get("longitude")
+
+    template, out, secrets = setup(tmp_path, rule)
+    assert at(load(out)) == (None, None)  # No location until one is set.
+    guest_config.prepare(template, out, VALUES, secrets, rule, location=(51.5, -0.12))
+    assert at(load(out)) == (51.5, -0.12)
+    # Set from the app later, it stays until the screen changes it again.
+    data = load(out)
+    node = data
+    for step in where:
+        node = node[step]
+    node["latitude"], node["longitude"] = 52.0, 1.0
+    save(out, data)
+    guest_config.prepare(template, out, VALUES, secrets, rule, location=(51.5, -0.12))
+    assert at(load(out)) == (52.0, 1.0)
+    guest_config.prepare(template, out, VALUES, secrets, rule, location=(0.0, 0.0))
+    assert at(load(out)) == (0.0, 0.0)  # No location: MeshCore leaves 0, 0 out of the advert.

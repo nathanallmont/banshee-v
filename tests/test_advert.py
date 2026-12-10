@@ -140,6 +140,21 @@ def test_a_built_advert_is_signed_by_the_identity_and_names_it() -> None:
     assert packet.payload[:32] == LocalIdentity(SEED).get_public_key()
     assert b"My Room" in packet.payload
     assert asyncio.run(send_built_advert(None, SEED, "x", 0, True)) is None
+    assert not packet.payload[100] & 0x10  # No location given, none sent.
+    asyncio.run(
+        send_built_advert(
+            radio,  # type: ignore[arg-type]
+            SEED,
+            "My Room",
+            ADVERT_FLAG_IS_ROOM_SERVER,
+            flood=False,
+            location=(51.5, -0.12),
+        )
+    )
+    placed = Packet()
+    assert placed.read_from(radio.data)
+    assert placed.payload[100] & 0x10
+    assert int.from_bytes(placed.payload[101:105], "little", signed=True) == 51_500_000
 
 
 @pytest.mark.parametrize(

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Room servers and repeaters have a location on their role card, as companions do (admin screen AC15). It is kept in the settings file (`latitude`, `longitude`; none is 0, 0), goes into the guest's config like the advert interval (a location set from the MeshCore app stays until the screen changes it), and is in the adverts the screen sends. Saving restarts the role.
 - A companion's backup downloads under the node's name (`Banshee⚡-backup.json`), not the role's; a name with no usable characters falls back to the role's.
 
 ## 0.2.0 (2026-12-10)
