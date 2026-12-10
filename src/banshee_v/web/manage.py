@@ -5,8 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from typing import Any
+from urllib.parse import quote
 
 from aiohttp import web
 
@@ -195,13 +197,36 @@ def _control(request: web.Request) -> Control:
     return control
 
 
-def _download(text: str, filename: str, kind: str) -> web.Response:
+def _download(text: str, filename: str, kind: str, ascii_name: str | None = None) -> web.Response:
     """A file for the browser to save; the headers middleware marks it never to be cached."""
     return web.Response(
         text=text,
         content_type=kind,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": disposition(filename, ascii_name or filename)},
     )
+
+
+# Characters no file name may hold on Windows, macOS or Linux.
+UNSAFE_IN_FILE_NAME = re.compile(r'[\x00-\x1f\x7f/\\:*?"<>|]')
+
+
+def backup_file_name(node_name: str, role: str) -> tuple[str, str]:
+    """A backup's file name from the node's name, and a plain-ASCII one for old browsers.
+
+    The role's name stands in when the node's name leaves nothing usable.
+    """
+
+    def tidy(text: str) -> str:
+        return re.sub(r"\s+", " ", UNSAFE_IN_FILE_NAME.sub("-", text)).strip(" .")
+
+    full = tidy(node_name) or role
+    plain = tidy(full.encode("ascii", "ignore").decode()) or role
+    return f"{full}-backup.json", f"{plain}-backup.json"
+
+
+def disposition(filename: str, ascii_name: str) -> str:
+    """Content-Disposition naming the file in UTF-8 (RFC 6266), with a plain fallback."""
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename, safe='')}"
 
 
 async def show_key(request: web.Request) -> web.StreamResponse:
@@ -226,7 +251,8 @@ async def download_backup(request: web.Request) -> web.StreamResponse:
         raise web.HTTPNotFound() from None
     except (OSError, ValueError) as err:
         return reply(f"Not exported: {err}.", 400)
-    return _download(json.dumps(backup, indent=1), f"{name}-backup.json", "application/json")
+    filename, ascii_name = backup_file_name(str(backup.get("name", "")), name)
+    return _download(json.dumps(backup, indent=1), filename, "application/json", ascii_name)
 
 
 async def import_key(request: web.Request, control: Control, form: Form) -> str:

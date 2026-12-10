@@ -137,3 +137,22 @@ def test_import_a_backup_as_a_new_companion(tmp_path: Path) -> None:
     run(tmp_path, body)
     names = sorted(p.name for p in tmp_path.rglob("*") if p.is_file())
     assert not any(n == "b.json" for n in names)  # The upload is not kept.
+
+
+@pytest.mark.parametrize(
+    ("node_name", "ascii_name", "utf8_name"),
+    [
+        ("Banshee⚡", "Banshee-backup.json", "Banshee%E2%9A%A1-backup.json"),
+        ("Home / Base", "Home - Base-backup.json", "Home%20-%20Base-backup.json"),
+        ("⚡", "companion-backup.json", "%E2%9A%A1-backup.json"),
+        ("", "companion-backup.json", "companion-backup.json"),
+    ],
+)
+def test_backup_file_is_named_after_the_node(
+    node_name: str, ascii_name: str, utf8_name: str
+) -> None:
+    from banshee_v.web.manage import backup_file_name, disposition
+
+    header = disposition(*backup_file_name(node_name, "companion"))
+    assert f'filename="{ascii_name}"' in header
+    assert f"filename*=UTF-8''{utf8_name}" in header
