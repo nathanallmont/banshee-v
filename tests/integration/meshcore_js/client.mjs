@@ -38,6 +38,10 @@ process.stdout.write(
     push,
     rxLog: heard,
     contactsAfter: after.map((c) => c.advName),
+    // The heard advert as the app reads it (item 12: a marked advert reads as before).
+    visitor: after
+      .filter((c) => c.advName === "Visitor")
+      .map((c) => ({ type: c.type, lat: c.advLat, lon: c.advLon, publicKey: Buffer.from(c.publicKey).toString("hex") }))[0] ?? null,
   }) + "\n",
 );
 await conn.close();

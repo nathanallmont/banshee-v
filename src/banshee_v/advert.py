@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from typing import Protocol
 
+from banshee_v.marker import MARK
 from banshee_v.switch import TxResult, VirtualRadio
 
 # MeshCore's node name field is 32 bytes with a terminating zero.
@@ -62,6 +63,7 @@ async def send_built_advert(
     packet = PacketBuilder.create_advert(
         local_identity=LocalIdentity(seed),
         name=name,
+        feature2=MARK,  # Item 12: the banshee-v marker, signed with the rest.
         flags=flags | ADVERT_FLAG_HAS_NAME,
         route_type="flood" if flood else "direct",
     )

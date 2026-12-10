@@ -29,6 +29,8 @@ health_file = "/run/banshee-v/health.json"
 health_interval_s = 30
 # Echoes of each role's packets heard from repeaters, one line each, written once a minute.
 echo_log = "/var/lib/banshee-v/echoes.jsonl"
+# Keys of other banshee-v nodes heard (item 12), kept across restarts; without it, memory only.
+marked_nodes_file = "/var/lib/banshee-v/marked-nodes.json"
 
 [airtime]
 # Every role together stays under this fraction of any rolling window.

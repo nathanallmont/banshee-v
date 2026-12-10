@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- banshee-v advert marker (backlog item 12): every role's advert carries feature 2 = `0x5642`, signed, so anyone on the mesh can tell a banshee-v node (README). banshee-v keeps the keys of marked nodes it hears (in `service.marked_nodes_file` when set, so a restart keeps them), and its repeater does not relay their adverts or anonymous requests (other packets name their sender by one byte at most, so they cannot be told apart). openHop Core and openhop_repeater now come from the owner's forks with this one change, until upstream releases it (openhop_core#192, openhop_repeater#627; ADR 0001 amendment).
 - Echo tracking (backlog item 6, issue 25): each role's card shows how many of its sent packets were heard passed on by a repeater, and which repeaters (by path hash, with count and best SNR). Only repeats within the home radio's range are heard. Counts last until the service restarts; with `service.echo_log` set, each echo is also appended to that file once a minute (moved to `.1` past 1 MB). Trace packets are left out.
 
 ## 0.1.0 (2026-12-09)

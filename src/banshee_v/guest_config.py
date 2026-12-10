@@ -1,6 +1,7 @@
 """A guest's openHop config: written from its template on the first start, then kept as openHop
 saves it, changes made from the MeshCore app included. At each start banshee-v refreshes only the
-parts it owns (identity, modem link, radio, storage, name, advert interval, repeat mode) and any
+parts it owns (identity, modem link, radio, storage, name, advert interval, repeat mode, the
+banshee-v advert marker) and any
 passwords set on the admin screen since the last start."""
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import yaml  # type: ignore[import-untyped]
 from banshee_v import room_passwords
 from banshee_v.files import write_atomic
 from banshee_v.guest import render_config
+from banshee_v.marker import MARK
 
 Path_ = tuple[str | int, ...]
 _ROOM = ("identities", "room_servers", 0)
@@ -59,6 +61,8 @@ PASSWORDS: dict[str, dict[str, Path_]] = {
         "guest_password": (*_ROOM, "settings", "guest_password"),
     },
 }
+# Item 12: openhop_repeater (our fork until upstream releases it) puts this in its own adverts.
+MARKER: Path_ = ("mesh", "advert_feature2")
 _MISSING = object()
 
 
@@ -100,6 +104,20 @@ def _fresh(template: Path, values: dict[str, str], secrets: Path) -> dict[str, A
     return yaml.safe_load(text)  # type: ignore[no-any-return]
 
 
+def _mark_written(out: Path) -> None:
+    """Item 12: the marker in a config just written from its template, keeping its layout."""
+    written = _load(out)
+    if _get(written, MARKER) == MARK:
+        return
+    if "mesh" not in written:
+        text = out.read_text("utf-8")
+        tail = "" if text.endswith("\n") else "\n"
+        write_atomic(out, f"{text}{tail}mesh:\n  advert_feature2: {MARK}\n")
+        return
+    _set(written, MARKER, MARK)
+    write_atomic(out, yaml.safe_dump(written, allow_unicode=True, sort_keys=False))
+
+
 def _screen_file(out: Path) -> Path:
     return out.with_name(out.name + ".screen.json")
 
@@ -130,6 +148,7 @@ def prepare(template: Path, out: Path, values: dict[str, str], secrets: Path, ru
         # First start, or a hand-made template laid out differently: write it whole.
         render_config(template, out, {**values, **room_passwords.for_config(secrets)})
         _apply_shared(_load(out), fresh, rule, _screen_file(out))  # Records the screen's values.
+        _mark_written(out)
         room_passwords.mirror(secrets, room_passwords.read(secrets))
         return
     kept = _load(out)
@@ -140,6 +159,7 @@ def prepare(template: Path, out: Path, values: dict[str, str], secrets: Path, ru
     _apply_shared(kept, fresh, rule, _screen_file(out))
     for kind, value in room_passwords.pending(secrets).items():
         _set(kept, PASSWORDS[rule][kind], value)
+    _set(kept, MARKER, MARK)
     write_atomic(out, yaml.safe_dump(kept, allow_unicode=True, sort_keys=False))
     found = {kind: _get(kept, path) for kind, path in PASSWORDS[rule].items()}
     room_passwords.mirror(secrets, {k: str(v) for k, v in found.items() if v is not _MISSING})

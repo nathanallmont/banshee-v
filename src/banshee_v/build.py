@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ from banshee_v.keys import (
     load_or_create_token,
     meshcore_private_key,
 )
+from banshee_v.marker import MARKED_NODES
 from banshee_v.roles import CompanionRole, Role, check_unique_first_bytes
 from banshee_v.send_rules import OWN_PACKETS, repeater_rule, room_server_rule
 from banshee_v.settings import RoleSettings, Settings
@@ -136,13 +138,18 @@ def _guest(settings: Settings, spec: RoleSettings, taken: set[int]) -> tuple[Rol
         ),
         token=token,
         port=spec.port,
-        tx_filter=repeater_rule(OWN_PACKETS)
+        tx_filter=repeater_rule(OWN_PACKETS, is_banshee=_marked_but_not(public))
         if spec.send_rule == "repeater"
         else room_server_rule(public),
         prepare=lambda: guest_config.prepare(template, out, values, secrets, spec.send_rule),
         advert=advert,
     )
     return role, public, _public_key(host_seed)
+
+
+def _marked_but_not(mine: bytes) -> Callable[[bytes], bool]:
+    """Item 12: another banshee-v node's packet, so the repeater leaves it alone."""
+    return lambda packet: MARKED_NODES.is_from(packet, mine=mine)
 
 
 def _advert(seed: bytes, name: str, *, repeater: bool) -> Any:

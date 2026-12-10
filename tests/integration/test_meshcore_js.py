@@ -10,6 +10,7 @@ import socket
 from pathlib import Path
 
 import pytest
+from openhop_core.protocol.constants import ADVERT_FLAG_IS_CHAT_NODE
 from openhop_core.protocol.identity import LocalIdentity
 from openhop_core.protocol.packet_builder import PacketBuilder
 
@@ -17,6 +18,7 @@ from banshee_v.airtime import LoraSettings
 from banshee_v.budget import AirtimeBudget
 from banshee_v.import_meshcore import import_backup
 from banshee_v.keys import load_or_create_seed
+from banshee_v.marker import MARK
 from banshee_v.roles import CompanionRole, RoleManager
 from banshee_v.switch import RadioSwitch
 from fake_radio import FakeRadio
@@ -45,7 +47,11 @@ def test_meshcore_js_reads_node_info_contacts_channels_messages_adverts_and_pack
     role = companion_role(tmp_path)
     import_backup(role, backup())
     port = free_port()
-    visitor = PacketBuilder.create_self_advert(LocalIdentity(), "Visitor").write_to()
+    # Item 12 (AC3): the heard advert carries the banshee-v marker and a location.
+    stranger = LocalIdentity()
+    visitor = PacketBuilder.create_advert(
+        stranger, "Visitor", 51.5, -0.12, feature2=MARK, flags=ADVERT_FLAG_IS_CHAT_NODE
+    ).write_to()
 
     async def body() -> dict[str, object]:
         radio = FakeRadio()
@@ -104,5 +110,11 @@ def test_meshcore_js_reads_node_info_contacts_channels_messages_adverts_and_pack
     assert seen["channels"] == ["Public"]
     assert seen["push"] in {"advert", "new advert"}
     assert "Visitor" in seen["contactsAfter"]  # type: ignore[operator]
+    assert seen["visitor"] == {
+        "type": 1,  # A chat node.
+        "lat": 51_500_000,
+        "lon": -120_000,
+        "publicKey": stranger.get_public_key().hex(),
+    }
     # The raw packet with its signal, as MeshCore's firmware sends it.
     assert seen["rxLog"] == {"snr": -8.25, "rssi": -83, "bytes": len(visitor)}

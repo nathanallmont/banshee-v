@@ -826,9 +826,8 @@ mypy-extensions==1.2.0 \
     # via
     #   librt
     #   mypy
-openhop-core==1.1.4 \
-    --hash=sha256:4111e9edcda0c1665c40b2ef68f332d701f7c00eedf3cf2f507d03b789543e9e \
-    --hash=sha256:77c8b2db73dfb686090e2ee1103981ecbfe524bf19aebf0d3faeb9b18da262de
+openhop-core @ https://github.com/nathanallmont/openhop_core/releases/download/v1.1.4-bv1/openhop_core-1.1.4+bv1-py3-none-any.whl \
+    --hash=sha256:8b9da5888298adba11cc57f29940020608cdfd03c23af513c1fa80765c7c7a2a
     # via -r requirements.in
 packaging==26.4 \
     --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2 \

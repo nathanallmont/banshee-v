@@ -59,7 +59,9 @@ def test_app_changes_survive_a_restart(tmp_path: Path) -> None:
     save(out, data)
     guest_config.prepare(template, out, VALUES, secrets, "repeater")
     kept = load(out)
-    assert kept["repeater"]["cache_ttl"] == 99 and kept["mesh"] == {"flood_max": 3}
+    # The app's mesh settings stay; banshee-v adds only its advert marker (item 12).
+    assert kept["repeater"]["cache_ttl"] == 99
+    assert kept["mesh"] == {"flood_max": 3, "advert_feature2": 0x5642}
     assert kept["repeater"]["security"]["admin_password"] == "set-in-app"
     assert room_passwords.read(secrets)["admin_password"] == "set-in-app"  # Mirrored.
 
