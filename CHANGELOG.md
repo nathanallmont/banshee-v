@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Repeat Mode from the MeshCore app never takes a companion off the mesh (AC16): the app's radio save is acknowledged so its name and position still save, the shared radio is not retuned, and a companion never repeats other nodes' packets, even from an older saved setting.
+- Saving a MeshCore preset sets its path hash size (1 to 3 bytes per hop) on every companion (AC17): a running one changes in place with no restart, a stopped one in its state file, a new one starts with it. Custom settings, and presets that set no size (EU/UK Narrow among them), leave each companion's size alone. The role card shows each running companion's size.
 - Power can be set up to 22, the chip's maximum, as in the MeshCore app (it was capped at 10); keeping within the local legal limit is the operator's to set.
 - Room servers and repeaters have a location on their role card, as companions do (admin screen AC15). It is kept in the settings file (`latitude`, `longitude`; none is 0, 0), goes into the guest's config like the advert interval (a location set from the MeshCore app stays until the screen changes it), and is in the adverts the screen sends. Saving restarts the role.
 - A companion's backup downloads under the node's name (`Banshee⚡-backup.json`), not the role's; a name with no usable characters falls back to the role's.

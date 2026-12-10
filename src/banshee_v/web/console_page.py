@@ -107,18 +107,16 @@ def _role_panel(role: dict[str, Any], csrf: str, version: str | None) -> str:
         '<div><dt>Sent</dt><dd data-f="packets_out">-</dd></div>'
         '<div><dt>Airtime s</dt><dd data-f="airtime_s">-</dd></div>'
         '<div><dt>Share</dt><dd data-f="share">-</dd></div>'
+        # Always shown, so the facts fill whole rows: four across, or two on a phone.
+        '<div><dt>Last advert</dt><dd data-f="advert_at">-</dd></div>'
+        '<div><dt>Heard repeated</dt><dd data-f="echoed">-</dd></div>'
         + (
-            '<div><dt>Last advert</dt><dd data-f="advert_at">-</dd></div>'
-            if role["adverts"]
-            else ""
-        )
-        + '<div><dt>Heard repeated</dt><dd data-f="echoed">-</dd></div>'
-        + '<div><dt>Repeaters</dt><dd data-f="repeaters">-</dd></div>'
-        + (
-            '<div><dt>App connected</dt><dd data-f="client">-</dd></div>'
+            '<div class="half"><dt>App connected</dt><dd data-f="client">-</dd></div>'
+            '<div class="half"><dt>Path hash</dt><dd data-f="path_hash_bytes">-</dd></div>'
             if role["kind"] == "companion"
             else ""
         )
+        + '<div class="wide"><dt>Repeaters</dt><dd data-f="repeaters">-</dd></div>'
         + "</dl>"
     )
     inner = facts + advert + role_editor(role, csrf, version)

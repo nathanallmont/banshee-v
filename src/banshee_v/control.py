@@ -14,7 +14,7 @@ from typing import Any
 
 from banshee_v import room_passwords
 from banshee_v.budget import AirtimeBudget
-from banshee_v.companion_state import set_prefs
+from banshee_v.companion_state import read_state, set_prefs
 from banshee_v.edits import guest_location
 from banshee_v.roles import AdvertRefusedError, Role, RoleManager
 from banshee_v.settings import RoleSettings, Settings
@@ -88,13 +88,51 @@ class Control:
     async def change(self, version: str, edit: Edit) -> str:
         """Save one change and apply it; ValueError names a refused field and nothing changes."""
         async with self._lock:
-            built: dict[str, Mapping[str, Role]] = {}
+            new, roles = await self._save(version, edit)
+            return await self._apply(new, roles)
 
-            def vet(new: Settings) -> None:
-                built["roles"] = self._build_roles(new)  # Key checks, and new keys made here.
+    async def change_radio(self, version: str, edit: Edit, path_hash_size: int | None) -> str:
+        """A radio change; AC17: a preset's path hash size goes to every companion first."""
+        async with self._lock:
+            new, roles = await self._save(version, edit)
+            if path_hash_size is None:  # Custom settings: each companion keeps its size.
+                return await self._apply(new, roles)
+            changed = await self._set_path_hash(new, path_hash_size)
+            said = await self._apply(new, roles)
+            if changed:
+                hops = f"{path_hash_size} byte{'s' if path_hash_size > 1 else ''} per hop"
+                said += f" Path hash size {hops} on {', '.join(changed)}."
+            return said
 
-            new = await asyncio.to_thread(self.file.change, version, edit, vet)
-            return await self._apply(new, built["roles"])
+    async def _save(self, version: str, edit: Edit) -> tuple[Settings, Mapping[str, Role]]:
+        built: dict[str, Mapping[str, Role]] = {}
+
+        def vet(new: Settings) -> None:
+            built["roles"] = self._build_roles(new)  # Key checks, and new keys made here.
+
+        new = await asyncio.to_thread(self.file.change, version, edit, vet)
+        return new, built["roles"]
+
+    async def _set_path_hash(self, settings: Settings, size: int) -> list[str]:
+        """Each companion not already at this size, changed in place if running, else its file."""
+        mode, changed = size - 1, list[str]()
+        for spec in settings.roles:
+            if spec.kind != "companion" or spec.state_file is None:
+                continue
+            role = self._manager.role(spec.name) if self._manager is not None else None
+            now = getattr(role, "path_hash_size", lambda: None)()
+            if now is not None:  # Running: changed in place, saved as the app's changes are.
+                change = getattr(role, "set_prefs", lambda _: False)
+                if now != size and change({"path_hash_mode": mode}):
+                    changed.append(spec.name)
+                continue
+            state = await asyncio.to_thread(read_state, spec.state_file)
+            if state is not None and state["prefs"].get("path_hash_mode", 0) != mode:
+                await asyncio.to_thread(set_prefs, spec.state_file, {"path_hash_mode": mode})
+                changed.append(spec.name)
+        if changed:
+            log.info("admin set path hash size %d on %s", size, ", ".join(changed))
+        return changed
 
     async def set_location(
         self, name: str, at: tuple[float, float] | None, version: str = ""

@@ -8,6 +8,10 @@ const fmt = {
   advert_at: (r) => r.advert_at || "-",
   packets_in: (r) => String(r.packets_in),
   client: (r) => r.client || "none",
+  path_hash_bytes: (r) =>
+    r.path_hash_bytes
+      ? `${r.path_hash_bytes} byte${r.path_hash_bytes > 1 ? "s" : ""} per hop`
+      : "-",
   // Item 6: sent packets heard passed on by a repeater, and which repeaters (by path hash).
   echoed: (r) =>
     r.echoes && r.echoes.sent ? `${r.echoes.echoed} of ${r.echoes.sent} sent` : "-",
@@ -56,6 +60,7 @@ function showRole(el, role, limit) {
     "share",
     "advert_at",
     "client",
+    "path_hash_bytes",
     "echoed",
     "repeaters",
   ]) {
