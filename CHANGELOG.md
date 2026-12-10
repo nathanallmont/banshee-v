@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Power can be set up to 22, the chip's maximum, as in the MeshCore app (it was capped at 10); keeping within the local legal limit is the operator's to set.
+
 ## 0.2.0 (2026-12-10)
 
 - Releases on GitHub (docs/requirements/release.md): pushing a version tag `vX.Y.Z` makes CI run every check at the tag, then publish a release with the install bundle, the Python package, `SHA256SUMS` and GitHub build attestations, notes taken from this file. A tag that differs from `pyproject.toml`'s version, has no section here, or is already released is refused. README shows how to download, check and install a release.
