@@ -57,7 +57,8 @@ def sd_notify(message: str) -> None:
 def write_health(path: Path, report: dict[str, Any]) -> None:
     """Replace the health file in one step, so a reader never sees half of it."""
     # Rewritten often: no fsync, to spare the SD card; a lost update is replaced moments later.
-    write_atomic(path, json.dumps(report, indent=1, sort_keys=True), mode=0o644, fsync=False)
+    # Readable by the readers' group (docs/requirements/shared-readers.md); stable fields in README.
+    write_atomic(path, json.dumps(report, indent=1, sort_keys=True), fsync=False, shared=True)
 
 
 def build_radio(settings: Settings) -> PhysicalRadio:

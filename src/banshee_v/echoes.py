@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from banshee_v import readers
+
 log = logging.getLogger(__name__)
 ECHO_WINDOW_S = 120.0  # How long after a send a copy heard counts as its echo.
 TRACE = 0x09  # MeshCore's trace packets carry signal readings in their path; never echoes.
@@ -156,6 +158,7 @@ class EchoTracker:
             path.replace(path.with_name(path.name + ".1"))
         with path.open("a", encoding="utf-8", newline="\n") as handle:
             handle.write("".join(line + "\n" for line in lines))
+        readers.share(path)  # The readers' group may read it; the .1 copy keeps its mode.
 
     async def keep_flushed(self, every_s: float = FLUSH_EVERY_S) -> None:
         """Flush once a period, and once more when cancelled."""
