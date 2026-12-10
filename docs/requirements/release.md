@@ -53,4 +53,4 @@ Cost line: no cloud cost; no added load; home server not measured.
 | AC4 | `ci.yml` runs first as a called workflow; `scripts/release_check.py` (tests: `tests/test_release_check.py`); an existing release stops the run |
 | AC5 | `scripts/release_check.py` writes the changelog section as the notes |
 | AC6 | README "Install and update" |
-| AC7 | Open: tag 0.2.0 and try it on the Pi, each on the owner's go |
+| AC7 | Done 2026-12-10: 0.2.0 released by CI, downloaded on the Pi, checksum OK (attestations checked on the PC; the Pi has no `gh`), installed, all roles running |
