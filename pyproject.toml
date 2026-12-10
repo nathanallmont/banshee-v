@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "banshee-v"
-version = "0.1.0"
+version = "0.2.0"
 description = "A hypervisor for MeshCore: several MeshCore roles on one LoRa radio, built on openHop."
 readme = "README.md"
 license = "MIT"
