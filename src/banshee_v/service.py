@@ -102,6 +102,8 @@ async def run_service(
     """
     control = Control(SettingsFile(settings_path), settings, build_roles) if settings_path else None
     echoes = EchoTracker(settings.echo_log)  # Item 6: kept across radio restarts.
+    if settings.marked_nodes_file is not None:
+        MARKED_NODES.keep_in(settings.marked_nodes_file)  # Item 12: kept across restarts.
     console = Console(None, settings, airtime_used_s=lambda: 0.0, control=control, echoes=echoes)
     admin: list[Any] = []  # The admin screen's runner, once started; it outlives radio restarts.
     flushing = asyncio.create_task(echoes.keep_flushed())

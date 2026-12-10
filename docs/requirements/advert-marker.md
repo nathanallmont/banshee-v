@@ -45,7 +45,7 @@ Anyone on the mesh can tell that a node is a banshee-v virtual device, and so th
 | -------------------- | ------------------------------------------------------------------------------------------------------- |
 | Companion            | `PersistentCompanion` sets openHop's `advert_feature2` (fork of openHop Core, upstream PR openhop_core#192) |
 | Room server, repeater | Their config gets `mesh.advert_feature2` at every start (fork of openhop_repeater, upstream PR openhop_repeater#627); adverts banshee-v sends for them carry it too |
-| Recognition (AC4)    | `marker.py`: signed, marked adverts heard are kept (up to 1,000 keys; an unmarked advert forgets one). Kept in memory, so refilled from adverts after a restart |
+| Recognition (AC4)    | `marker.py`: signed, marked adverts heard are kept (up to 1,000 keys; an unmarked advert forgets one). Saved in `service.marked_nodes_file` when set (owner, 2026-12-10), so a restart keeps them |
 | Not relayed (AC4)    | Adverts and anonymous requests, which carry the sender's whole key. Other packets name the sender by one byte at most, shared by many nodes, so they are still relayed |
 | AC3                  | The meshcore.js test hears a marked advert with a location and reads its name, type, location and key |
 

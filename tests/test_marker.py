@@ -210,3 +210,61 @@ def test_the_service_feeds_every_packet_heard_to_the_marked_nodes_and_echoes() -
     assert got == [marked]
     assert LocalIdentity(bytes(range(9, 41))).get_public_key() in MARKED_NODES
     on_heard(None)(b"\xff", None, None)  # No echo tracker: still fine.
+
+
+def test_marked_nodes_are_saved_and_read_back_after_a_restart(tmp_path: Path) -> None:
+    file = tmp_path / "marked.json"
+    first = MarkedNodes()
+    first.keep_in(file)
+    first.heard(advert(NODE, MARK), None, None)
+    first.heard(advert(STRANGER, MARK), None, None)
+    first.heard(advert(STRANGER), None, None)  # Forgotten, and the file says so.
+    second = MarkedNodes()
+    second.keep_in(file)
+    assert NODE.get_public_key() in second
+    assert STRANGER.get_public_key() not in second
+    assert len(second) == 1
+
+
+def test_the_file_is_written_only_when_the_record_changes(tmp_path: Path) -> None:
+    file = tmp_path / "marked.json"
+    marked = MarkedNodes()
+    marked.keep_in(file)
+    marked.heard(advert(STRANGER), None, None)  # Unmarked and unknown: nothing to keep.
+    assert not file.exists()
+
+
+def test_a_damaged_file_starts_an_empty_record(tmp_path: Path) -> None:
+    for junk in ("not json", '{"keys": "x"}', '["zz"]', '["' + "ab" * 31 + '"]'):
+        file = tmp_path / "marked.json"
+        file.write_text(junk, "utf-8")
+        marked = MarkedNodes()
+        marked.keep_in(file)
+        assert len(marked) == 0
+        marked.heard(advert(NODE, MARK), None, None)  # And it is replaced by a good one.
+        again = MarkedNodes()
+        again.keep_in(file)
+        assert NODE.get_public_key() in again
+
+
+def test_the_saved_record_keeps_its_limit(tmp_path: Path) -> None:
+    file = tmp_path / "marked.json"
+    marked = MarkedNodes()
+    marked.keep_in(file)
+    for n in range(5):
+        marked.heard(advert(LocalIdentity(bytes([n + 60]) * 32), MARK), None, None)
+    small = MarkedNodes(limit=2)
+    small.keep_in(file)
+    newest = LocalIdentity(bytes([64]) * 32).get_public_key()
+    assert len(small) == 2 and newest in small
+
+
+def test_the_marked_nodes_file_is_set_in_the_service_table(tmp_path: Path) -> None:
+    from banshee_v.settings import load_settings
+    from test_settings_keys import GOOD, write
+
+    assert load_settings(write(tmp_path, GOOD)).marked_nodes_file is None
+    text = GOOD.replace(
+        "health_interval_s = 30\n", 'health_interval_s = 30\nmarked_nodes_file = "m.json"\n'
+    )
+    assert load_settings(write(tmp_path, text)).marked_nodes_file == tmp_path / "m.json"

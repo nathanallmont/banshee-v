@@ -8,9 +8,16 @@ requests. Other packets name their sender by one byte at most, which many nodes 
 
 from __future__ import annotations
 
+import json
+import logging
 import struct
 from collections import OrderedDict
 from dataclasses import dataclass
+from pathlib import Path
+
+from banshee_v.files import write_atomic
+
+log = logging.getLogger(__name__)
 
 MARK = 0x5642  # "BV": banshee-v.
 LIMIT = 1000  # Marked nodes kept; the oldest heard is dropped first.
@@ -76,6 +83,28 @@ class MarkedNodes:
     def __init__(self, limit: int = LIMIT) -> None:
         self._limit = limit
         self._keys: OrderedDict[bytes, None] = OrderedDict()
+        self._file: Path | None = None
+
+    def keep_in(self, file: Path) -> None:
+        """Read the record from file and save it there at every change, so a restart keeps it."""
+        self._file = file
+        self._keys.clear()
+        if not file.exists():
+            return
+        try:
+            saved = json.loads(file.read_text("utf-8"))
+            keys = [bytes.fromhex(key) for key in saved]
+            if not isinstance(saved, list) or any(len(key) != KEY_BYTES for key in keys):
+                raise ValueError("not a list of 32-byte keys")
+        except (ValueError, TypeError, UnicodeDecodeError) as err:
+            log.warning("marked nodes file %s is damaged (%s); starting an empty one", file, err)
+            return
+        for key in keys[-self._limit :]:
+            self._keys[key] = None
+
+    def _save(self) -> None:
+        if self._file is not None:
+            write_atomic(self._file, json.dumps([key.hex() for key in self._keys]) + "\n")
 
     def __len__(self) -> int:
         return len(self._keys)
@@ -89,12 +118,16 @@ class MarkedNodes:
         if advert is None:
             return
         if not advert.marked:
-            self._keys.pop(advert.key, None)
+            if self._keys.pop(advert.key, False) is None:
+                self._save()
             return
+        newest = next(reversed(self._keys), None) == advert.key
         self._keys.pop(advert.key, None)
         self._keys[advert.key] = None
         while len(self._keys) > self._limit:
             self._keys.popitem(last=False)
+        if not newest:  # Hearing the newest again changes nothing worth a write.
+            self._save()
 
     def is_from(self, packet: bytes, mine: bytes | None = None) -> bool:
         """Whether a packet came from a marked node other than mine, by its whole key."""
