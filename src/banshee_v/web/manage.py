@@ -81,7 +81,7 @@ async def set_location(request: web.Request, control: Control, form: Form) -> st
         edits.number(form.get("latitude", ""), "latitude"),
         edits.number(form.get("longitude", ""), "longitude"),
     )
-    return await control.set_location(name, at)
+    return await control.set_location(name, at, _version(form))
 
 
 async def room_passwords(request: web.Request, control: Control, form: Form) -> str:
@@ -93,7 +93,7 @@ async def room_passwords(request: web.Request, control: Control, form: Form) -> 
 
 
 async def clear_location(request: web.Request, control: Control, form: Form) -> str:
-    return await control.set_location(request.match_info["name"], None)
+    return await control.set_location(request.match_info["name"], None, _version(form))
 
 
 async def phone_access(request: web.Request, control: Control, form: Form) -> str:
@@ -269,7 +269,8 @@ def routes(app: web.Application) -> None:
     app.router.add_post("/roles/{name}/key/import", changing(import_key))
     app.router.add_post("/roles/{name}/backup", download_backup)
     app.router.add_post("/roles/{name}/edit", changing(edit_role))
-    app.router.add_post("/roles/{name}/location", changing(set_location, reload=False))
+    # Reloads: a room server or repeater saves to the settings file; the page needs its new version.
+    app.router.add_post("/roles/{name}/location", changing(set_location))
     # Reloads, so the emptied boxes show the screen's own truth.
     app.router.add_post("/roles/{name}/location/clear", changing(clear_location))
     app.router.add_post("/roles/{name}/remove", changing(remove_role))

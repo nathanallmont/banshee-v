@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Room servers and repeaters have a location on their role card, as companions do (admin screen AC15). It is kept in the settings file (`latitude`, `longitude`; none is 0, 0), goes into the guest's config like the advert interval (a location set from the MeshCore app stays until the screen changes it), and is in the adverts the screen sends. Saving restarts the role.
+
 ## 0.2.0 (2026-12-10)
 
 - Releases on GitHub (docs/requirements/release.md): pushing a version tag `vX.Y.Z` makes CI run every check at the tag, then publish a release with the install bundle, the Python package, `SHA256SUMS` and GitHub build attestations, notes taken from this file. A tag that differs from `pyproject.toml`'s version, has no section here, or is already released is refused. README shows how to download, check and install a release.

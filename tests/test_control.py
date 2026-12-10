@@ -36,8 +36,10 @@ class Built:
         return {spec.name: AdvertRole() for spec in settings.roles}
 
 
-async def started(tmp_path: Path) -> tuple[Control, RoleManager, AirtimeBudget, Built]:
-    path = write(tmp_path, GOOD)
+async def started(
+    tmp_path: Path, text: str = GOOD
+) -> tuple[Control, RoleManager, AirtimeBudget, Built]:
+    path = write(tmp_path, text)
     settings = load_settings(path)
     built = Built()
     budget = AirtimeBudget(
