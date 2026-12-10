@@ -96,8 +96,8 @@ def test_add_and_remove_a_role(tmp_path: Path) -> None:
 def test_radio_preset_power_cap_and_saving_restarts(tmp_path: Path) -> None:
     async def body(client: Any, form: dict[str, str], control: Any) -> None:
         radio = {"preset": "usa", "receive_amplifier": "off"}
-        status, reply = await post(client, "/radio", {**form, **radio, "tx_power_dbm": "11"})
-        assert status == 400 and "at most 10" in reply["message"]
+        status, reply = await post(client, "/radio", {**form, **radio, "tx_power_dbm": "23"})
+        assert status == 400 and "-9 to 22" in reply["message"]
         assert not control.restart.is_set()
         status, reply = await post(client, "/radio", {**form, **radio, "tx_power_dbm": "8"})
         assert status == 200 and control.restart.is_set()
@@ -217,7 +217,7 @@ def test_change_password_and_sign_out_everywhere(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        (lambda text: text.replace(LEGACY, LEGACY.replace("= 10", "= 12")), "at most 10"),
+        (lambda text: text.replace(LEGACY, LEGACY.replace("= 10", "= 23")), "-9 to 22"),
         (lambda text: text.replace("869618000", "868000000"), "radio.frequency_hz"),
         (lambda text: text.replace("eu-uk-868", "mars"), "radio.region must be one of"),
         (lambda text: text.replace('region = "eu-uk-868"', 'preset = "usa"'), "USA preset"),
