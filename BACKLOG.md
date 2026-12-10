@@ -7,14 +7,13 @@ Sorted by size, then item number. Item numbers are permanent; never reuse one. T
 
 **When**: **Next** is ready to start; **Waiting**, **Parked** and **Undecided** need the owner.
 
-Last reconciled: 2026-12-10 - items 5 and 12 done; items 13 (High Charity's reminder), 14 and 15 added (owner); 2026-12-09 - item 12 added (owner); items 6 and 7 built (owner's go); item 11 added (owner); item 4 done (owner's go); items 5 to 10 moved here from High Charity's backlog (its items 79, 82, 63, 64 and 78) and issue 25 added, so no banshee-v work lives there; items 1 and 2 built (AC16, AC17; owner's go); items 1 to 4 moved here from High Charity's backlog (its items 42, 80, 81 and 83), with the owner's agreement.
+Last reconciled: 2026-12-10 - item 13 done (PR 42 live); items 5 and 12 done; items 13 (High Charity's reminder), 14 and 15 added (owner); 2026-12-09 - item 12 added (owner); items 6 and 7 built (owner's go); item 11 added (owner); item 4 done (owner's go); items 5 to 10 moved here from High Charity's backlog (its items 79, 82, 63, 64 and 78) and issue 25 added, so no banshee-v work lives there; items 1 and 2 built (AC16, AC17; owner's go); items 1 to 4 moved here from High Charity's backlog (its items 42, 80, 81 and 83), with the owner's agreement.
 
 ## Open
 
 | #   | What it is                                                                                                       | Size | When    | Notes                                                                                                                                                                                                                         |
 | --- | ---------------------------------------------------------------------------------------------------------------- | ---- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 3   | Room server 24-hour reading (AC15): its memory, disk writes and airtime against the cost line                    | S    | Next    | Was High Charity 81. Due 2026-12-10, after 24 hours live (live since 2026-12-09 10:44 UTC; first figures 52 MB memory, 939 MB disk free). Read only; report the figures.                                                     |
-| 13 | Tell High Charity when PR 42 is live, so its banshee-v page can add Repeat Mode (accepted, but the shared radio is not retuned to 869.495 MHz and a companion never repeats) and path hash (a preset sets 1 to 3 bytes per hop on every companion, no restart) | S | Waiting | From High Charity 2026-12-10 (its item 89 closed; banshee-v owns the reminder). Waits for PR 42 to be merged and deployed. Nothing in High Charity changes until then. |
 | 14 | Console shows a companion's connections: refused addresses with an Allow button, and two apps pushing each other off | M | Next | Owner 2026-12-10, after the phone could not connect (its address had changed; hc-radio holds the one connection). Needs a requirement. |
 | 15 | Name bot: people opt in to put their first name to their node; others ask `who is <node name>` | L | Next | Owner 2026-12-10. Requirement agreed (`docs/requirements/name-bot.md`, PR 51). Replying needs the sender as a contact. |
 | 8 | The MeshCore hypervisor: the radio is a raw modem and MeshCore roles run as software on the host, each with its own keys | XL | Next | Was High Charity 63 (its ADR 0007). Companion, room server and repeater live on the Pi; the bot role is left. |
@@ -26,6 +25,7 @@ Last reconciled: 2026-12-10 - items 5 and 12 done; items 13 (High Charity's remi
 
 | #   | What it is | Done | Notes |
 | --- | ---------- | ---- | ----- |
+| 13 | Tell High Charity when PR 42 is live, for its banshee-v page | 2026-12-10 | PR 42 (`97a3f46`) live on the Pi; the owner was given the note to pass to High Charity. |
 | 5 | Room servers and repeaters on any host: the installer sets up their program and templates | 2026-12-10 | PR 47 (`b8f08e7`), live on the Pi 08:08 UTC: `/opt/banshee-v/guest-venv` (renamed from `room-venv`) from `deploy/guest.lock`; released in 0.2.0. |
 | 12 | banshee-v advert marker: every role's advert carries feature 2 = `0x5642`, signed | 2026-12-10 | PR 45 (`0c4c895`), live on the Pi. openHop forks until upstream releases openhop_core#192 and openhop_repeater#627; then pin upstream and drop the forks. |
 | 6   | Echo tracking: which repeaters pass on each role's packets (issue 25) | 2026-12-09 | PR 44, live on the Pi 2026-12-09 21:26 UTC (`05ead5c`): counts and repeaters on each role card; history in `service.echo_log` when set (not set on the Pi) |
