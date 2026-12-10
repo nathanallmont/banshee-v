@@ -1,6 +1,6 @@
 # Requirement: the installer sets up room servers and repeaters
 
-Status: draft for the owner's agreement (2026-12-10). Backlog item 5 (was High Charity 79).
+Status: agreed (owner, 2026-12-10). Backlog item 5 (was High Charity 79).
 
 ## Purpose
 
