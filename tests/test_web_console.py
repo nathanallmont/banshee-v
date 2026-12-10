@@ -253,3 +253,19 @@ def test_a_refused_advert_says_why(tmp_path: Path) -> None:
     manager.refuse = "advert not sent: its airtime share is used up"
     run(tmp_path, body, manager)
     assert manager.calls == []
+
+
+def test_a_repeater_tile_has_its_own_icon_not_the_room_servers() -> None:
+    from banshee_v.web.console_page import ICONS, _role_tile
+
+    role = {
+        "name": "r",
+        "node_name": "R",
+        "state": "running",
+        "kind": "guest",
+        "send_rule": "repeater",
+    }
+    assert ICONS["repeater"] in _role_tile(role, "csrf")
+    room = {**role, "send_rule": "room_server"}
+    assert ICONS["room"] in _role_tile(room, "csrf")
+    assert ICONS["repeater"] not in _role_tile(room, "csrf")
