@@ -229,3 +229,24 @@ def test_a_new_seed_is_made_until_acceptable(tmp_path: Path) -> None:
 
     seed = load_or_create_seed(tmp_path / "k.key", second_try)
     assert seed == seen[1]
+
+
+def test_a_guest_may_have_a_location(tmp_path: Path) -> None:
+    base = GOOD.replace("share = 0.04", "share = 0.03") + GUEST
+    settings = load_settings(write(tmp_path, base + "latitude = 51.5\nlongitude = -0.12\n"))
+    assert settings.roles[-1].location == (51.5, -0.12)
+    assert load_settings(write(tmp_path, base)).roles[-1].location is None
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        ("latitude = 51.5\n", "both latitude and longitude"),
+        ("latitude = 91\nlongitude = 0\n", "latitude must be -90 to 90"),
+        ("latitude = 0\nlongitude = 181\n", "longitude must be -180 to 180"),
+    ],
+)
+def test_a_bad_guest_location_is_refused(tmp_path: Path, extra: str, message: str) -> None:
+    base = GOOD.replace("share = 0.04", "share = 0.03") + GUEST
+    with pytest.raises(ValueError, match=message):
+        load_settings(write(tmp_path, base + extra))

@@ -55,6 +55,8 @@ class RoleSettings:
     send_rule: str = ""
     # Guests only: MeshCore's flood advert interval, 0 (off) or 3 to 168 hours.
     advert_interval_hours: int | None = None
+    # Guests only: the advertised location set on the admin screen; 0, 0 is none.
+    location: tuple[float, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -218,7 +220,7 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
             common
             | {"host_key_file", "token_file", "command", "config_template", "config_file"}
             | {"send_rule"},
-            {"node_name", "advert_interval_hours"},
+            {"node_name", "advert_interval_hours", "latitude", "longitude"},
         )
     port = _in_range(entry, "port", (1024, 65_535), where)
     node_name = ""
@@ -256,6 +258,7 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
             raise ValueError(f"{where}.advert_interval_hours must be 0 (off) or 3 to 168")
     return replace(
         role,
+        location=_location(entry, where),
         advert_interval_hours=interval,
         host_key_file=_path(_get(entry, "host_key_file", str, where), base),
         token_file=_path(_get(entry, "token_file", str, where), base),
@@ -264,6 +267,22 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
         config_file=_path(_get(entry, "config_file", str, where), base),
         send_rule=rule,
     )
+
+
+def _location(entry: Mapping[str, Any], where: str) -> tuple[float, float] | None:
+    """A guest's latitude and longitude, both or neither, in range."""
+    given = [key for key in ("latitude", "longitude") if key in entry]
+    if not given:
+        return None
+    if len(given) == 1:
+        raise ValueError(f"{where}: set both latitude and longitude, or neither")
+    lat = float(_get(entry, "latitude", (int, float), where))
+    lon = float(_get(entry, "longitude", (int, float), where))
+    if not -90 <= lat <= 90:
+        raise ValueError(f"{where}.latitude must be -90 to 90")
+    if not -180 <= lon <= 180:
+        raise ValueError(f"{where}.longitude must be -180 to 180")
+    return (lat, lon)
 
 
 def _allow(entry: Mapping[str, Any], bind: str, where: str) -> tuple[str, ...]:

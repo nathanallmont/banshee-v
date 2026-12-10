@@ -72,8 +72,12 @@ class Console:
         return client
 
     def _location(self, name: str) -> list[float] | None:
-        role = getattr(self._manager, "role", lambda _: None)(name)
-        where = getattr(role, "location", lambda: None)()
+        spec = next((r for r in self.settings.roles if r.name == name), None)
+        if spec is not None and spec.kind == "guest":
+            where = spec.location if spec.location != (0.0, 0.0) else None
+        else:
+            role = getattr(self._manager, "role", lambda _: None)(name)
+            where = getattr(role, "location", lambda: None)()
         return list(where) if where else None
 
     def snapshot(self) -> dict[str, Any]:
