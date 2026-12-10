@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A companion's backup downloads under the node's name (`Banshee⚡-backup.json`), not the role's; a name with no usable characters falls back to the role's.
+
 ## 0.2.0 (2026-12-10)
 
 - Releases on GitHub (docs/requirements/release.md): pushing a version tag `vX.Y.Z` makes CI run every check at the tag, then publish a release with the install bundle, the Python package, `SHA256SUMS` and GitHub build attestations, notes taken from this file. A tag that differs from `pyproject.toml`'s version, has no section here, or is already released is refused. README shows how to download, check and install a release.
