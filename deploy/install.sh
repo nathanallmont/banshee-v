@@ -4,6 +4,8 @@ set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 command -v git >/dev/null || { echo "install git first (sudo apt install git): room servers and repeaters need it" >&2; exit 1; }
 id banshee-v >/dev/null 2>&1 || useradd --system --home /var/lib/banshee-v --shell /usr/sbin/nologin banshee-v
+# Other programs may read the health file and echo log as members of this group (README).
+getent group banshee-v-read >/dev/null || groupadd --system banshee-v-read
 install -d -m 0755 /opt/banshee-v
 install -d -m 0700 -o banshee-v -g banshee-v /etc/banshee-v /etc/banshee-v/keys /var/lib/banshee-v
 python3 -m venv /opt/banshee-v/venv

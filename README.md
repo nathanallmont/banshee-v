@@ -53,6 +53,17 @@ The same two commands install banshee-v the first time and update it later. The 
 
 A host set up by hand with `/opt/banshee-v/room-venv` is moved to `guest-venv`: the settings are rewritten (the old copy kept as `banshee-v.toml.before-guest-venv`), and `room-venv` is removed by the next install once banshee-v has restarted.
 
+## Reading banshee-v's figures from another program
+
+Another program on the same host may read two files, read-only, once its user is in the group `banshee-v-read` (the installer makes the group; add a reader with `sudo usermod -aG banshee-v-read <user>`, then restart that program). Every other banshee-v file stays banshee-v's alone.
+
+| File | What it holds | Stable fields |
+| ---- | ------------- | ------------- |
+| `service.health_file` (`/run/banshee-v/health.json`) | Rewritten every `health_interval_s` | `airtime_used_s`: airtime used in the rolling window, seconds. `airtime_limit_s`: the legal allowance in that window, seconds |
+| `service.echo_log` (`/var/lib/banshee-v/echoes.jsonl`, when set) | One JSON object per line, appended once a minute; past 1 MB the file moves to `echoes.jsonl.1` and a new one starts | `at`: Unix time heard. `role`: the banshee-v role whose packet was repeated. `hops`: the copy's path length. `repeater`: the repeater's path hash, hex. `rssi`, `snr`: as heard |
+
+Fields may be added; these ones keep their names and meaning.
+
 ## Recognising banshee-v nodes
 
 Every advert a banshee-v role sends (companion, room server, repeater) carries MeshCore's optional feature 2 field set to `0x5642` ("BV"). It sits inside the signed part of the advert, so it cannot be copied onto another node's advert.
