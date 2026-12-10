@@ -1,6 +1,6 @@
 # Requirement: name bot
 
-Status: draft for the owner's agreement (2026-12-10).
+Status: agreed by the owner 2026-12-10.
 
 ## Purpose
 
