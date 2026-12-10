@@ -1,0 +1,69 @@
+# A version tag vX.Y.Z publishes a GitHub Release built here (docs/requirements/release.md).
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  ci:
+    # Every CI check, at the tag; a failure stops the release (AC4).
+    uses: ./.github/workflows/ci.yml
+  release:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release
+      id-token: write # sign the build attestations
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --require-hashes --no-deps -r requirements-dev.lock
+      - name: Tag, version and changelog agree (AC4, AC5)
+        run: python scripts/release_check.py "$TAG" "$RUNNER_TEMP/notes.md"
+      - name: A released tag is never replaced
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::$TAG is already released; a release is never replaced"
+            exit 1
+          fi
+      - name: Install bundle (AC2)
+        run: |
+          v="${TAG#v}"
+          mkdir dist
+          git archive --format=tar.gz --prefix="banshee-v-$v/" -o "dist/banshee-v-$v.tar.gz" "$TAG"
+          # The bundle holds exactly the repository at the tag.
+          mkdir "$RUNNER_TEMP/bundle"
+          tar -xzf "dist/banshee-v-$v.tar.gz" -C "$RUNNER_TEMP/bundle"
+          diff -r --exclude=.git --exclude=dist . "$RUNNER_TEMP/bundle/banshee-v-$v"
+      - name: Python package (AC2)
+        run: |
+          python -m build --wheel --no-isolation --outdir dist .
+          # It installs, with the locked dependencies, and runs.
+          python -m venv "$RUNNER_TEMP/w"
+          "$RUNNER_TEMP/w/bin/pip" install -q --require-hashes --no-deps -r requirements.lock
+          "$RUNNER_TEMP/w/bin/pip" install -q --no-deps dist/banshee_v-*-py3-none-any.whl
+          "$RUNNER_TEMP/w/bin/python" -c "import banshee_v.service, banshee_v.import_meshcore"
+      - name: Checksums (AC2)
+        working-directory: dist
+        run: sha256sum banshee-v-*.tar.gz banshee_v-*.whl > SHA256SUMS && cat SHA256SUMS
+      - name: Build attestations (AC3)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/banshee-v-*.tar.gz
+            dist/banshee_v-*.whl
+      - name: Publish (AC1)
+        run: |
+          gh release create "$TAG" --verify-tag --title "banshee-v ${TAG#v}" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            dist/banshee-v-*.tar.gz dist/banshee_v-*.whl dist/SHA256SUMS

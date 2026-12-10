@@ -1,6 +1,6 @@
 # Requirement: banshee-v releases on GitHub
 
-Status: draft for the owner's agreement (2026-12-10).
+Status: agreed by the owner 2026-12-10.
 
 ## Purpose
 
@@ -42,3 +42,15 @@ Anyone can install a known version of banshee-v from GitHub without cloning the 
 | Risk           | The bundle depends on GitHub for the forked openHop and the guest program at install time, as installs do today                                                  |
 
 Cost line: no cloud cost; no added load; home server not measured.
+
+## As built
+
+| AC | Where |
+| --- | --- |
+| AC1 | `.github/workflows/release.yml`, on tags `v*` |
+| AC2 | The workflow's bundle (`git archive` at the tag, checked to equal the checkout), package (`python -m build`, installed and imported) and checksum steps |
+| AC3 | `actions/attest-build-provenance` on the bundle and the package |
+| AC4 | `ci.yml` runs first as a called workflow; `scripts/release_check.py` (tests: `tests/test_release_check.py`); an existing release stops the run |
+| AC5 | `scripts/release_check.py` writes the changelog section as the notes |
+| AC6 | README "Install and update" |
+| AC7 | Open: tag 0.2.0 and try it on the Pi, each on the owner's go |
