@@ -1,6 +1,7 @@
 # The guest program (openhop_repeater) for room servers and repeaters, installed in /opt/banshee-v/guest-venv by deploy/install-guest.sh; CI installs it too. openhop_repeater is the owner's fork (upstream 633bced plus mesh.advert_feature2, ADR 0001 amendment).
 annotated-doc==0.0.7
 annotated-types==0.8.0
+backports.tarfile==1.2.0 ; python_version < "3.12"
 cffi==2.1.1
 cheroot==11.1.2
 CherryPy==18.10.0
