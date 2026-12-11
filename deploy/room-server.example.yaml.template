@@ -35,5 +35,10 @@ storage:
   storage_dir: "/var/lib/banshee-v/room"
 http:
   enabled: false
+# Spares the SD card: no host network history, no noise floor samples from the virtual radio
+# (banshee-v sets these at each start).
+metrics:
+  network_usage: false
+  noise_floor_interval_s: 0
 mesh:
   advert_feature2: 22082  # 0x5642, the banshee-v advert marker (item 12); banshee-v sets it at each start

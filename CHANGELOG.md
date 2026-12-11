@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Room servers and repeaters no longer write the host's network byte counts (every 10 s) or noise floor samples (every 30 s) to their database: about 350 MB a day each to the SD card, for figures with no use on a virtual radio. banshee-v sets `metrics.network_usage: false` and `metrics.noise_floor_interval_s: 0` in each guest's config at every start; `deploy/guest.lock` moves to the owner's openhop_repeater fork commit that adds both settings.
 - CI and release workflows use each GitHub action at a fixed commit, not a movable version tag, and checkout no longer leaves the token in the working copy.
 - The readers' group is looked up once per start, and a shared file already set right is left alone.
 - Another program on the host can read banshee-v's health file and echo log, read-only, as a member of the group `banshee-v-read` (made by the installer); the files' stable fields are in README. Every other file stays banshee-v's alone.
