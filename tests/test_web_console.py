@@ -158,6 +158,7 @@ def test_figures_are_pushed_and_carry_no_secrets(tmp_path: Path) -> None:
             line = await asyncio.wait_for(response.content.readline(), 5)
         snapshot = json.loads(line[6:])
         assert snapshot["airtime_used_s"] == 12.5
+        assert snapshot["airtime_window_s"] == 3600  # The airtime tile shows % of this.
         assert [r["name"] for r in snapshot["roles"]] == ["companion", "second"]
         assert snapshot["roles"][1]["state"] == "running"
         # The tile bar's allowance is the role's share of the window, not of the total limit.

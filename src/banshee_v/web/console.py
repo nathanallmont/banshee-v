@@ -131,6 +131,7 @@ class Console:
             "receive_amplifier": settings.receive_amplifier,
             "airtime_used_s": round(self._airtime_used_s(), 2),
             "airtime_limit_s": round(settings.total_fraction * settings.window_s, 2),
+            "airtime_window_s": settings.window_s,
             "roles": roles,
         }
 
