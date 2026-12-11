@@ -12,3 +12,8 @@ settings.local.*
 *.key
 keys/
 node_modules/
+
+# Owner's local notes, not kept on GitHub
+SUPPORTING-DATA.md
+BACKLOG.md
+docs/
