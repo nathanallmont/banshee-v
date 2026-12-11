@@ -1,7 +1,7 @@
 """A guest's openHop config: written from its template on the first start, then kept as openHop
 saves it, changes made from the MeshCore app included. At each start banshee-v refreshes only the
 parts it owns (identity, modem link, radio, storage, name, advert interval, repeat mode, the
-banshee-v advert marker) and any
+banshee-v advert marker, the quiet metrics) and any
 passwords set on the admin screen since the last start."""
 
 from __future__ import annotations
@@ -26,6 +26,13 @@ COMMON: list[Path_] = [
     ("storage", "storage_dir"),
     ("http", "enabled"),
 ]
+# Periodic writes the guest makes to its database that mean nothing on a virtual radio: the
+# host's network byte counts every 10 s and noise floor samples every 30 s (about 350 MB a day
+# to the SD card per guest). Set at every start; needs openhop_repeater's quiet-metrics change.
+QUIET: dict[Path_, Any] = {
+    ("metrics", "network_usage"): False,
+    ("metrics", "noise_floor_interval_s"): 0,
+}
 OWNED: dict[str, list[Path_]] = {
     "repeater": [
         *COMMON,
@@ -126,6 +133,24 @@ def _mark_written(out: Path) -> None:
     write_atomic(out, yaml.safe_dump(written, allow_unicode=True, sort_keys=False))
 
 
+def _quiet_written(out: Path) -> None:
+    """The quiet metrics in a config just written from its template, keeping its layout."""
+    written = _load(out)
+    if all(_get(written, path) == value for path, value in QUIET.items()):
+        return
+    if "metrics" not in written:
+        text = out.read_text("utf-8")
+        tail = "" if text.endswith("\n") else "\n"
+        lines = "".join(
+            f"  {path[-1]}: {yaml.safe_dump(value).split()[0]}\n" for path, value in QUIET.items()
+        )
+        write_atomic(out, f"{text}{tail}metrics:\n{lines}")
+        return
+    for path, value in QUIET.items():
+        _set(written, path, value)
+    write_atomic(out, yaml.safe_dump(written, allow_unicode=True, sort_keys=False))
+
+
 def _screen_file(out: Path) -> Path:
     return out.with_name(out.name + ".screen.json")
 
@@ -174,6 +199,7 @@ def prepare(
             for path, coordinate in zip(LOCATION[rule], location, strict=True):
                 _set(written, path, coordinate)
             write_atomic(out, yaml.safe_dump(written, allow_unicode=True, sort_keys=False))
+        _quiet_written(out)
         _mark_written(out)
         room_passwords.mirror(secrets, room_passwords.read(secrets))
         return
@@ -186,6 +212,8 @@ def prepare(
     for kind, value in room_passwords.pending(secrets).items():
         _set(kept, PASSWORDS[rule][kind], value)
     _set(kept, MARKER, MARK)
+    for path, value in QUIET.items():
+        _set(kept, path, value)
     write_atomic(out, yaml.safe_dump(kept, allow_unicode=True, sort_keys=False))
     found = {kind: _get(kept, path) for kind, path in PASSWORDS[rule].items()}
     room_passwords.mirror(secrets, {k: str(v) for k, v in found.items() if v is not _MISSING})

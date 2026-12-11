@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Room servers and repeaters no longer write the host's network byte counts (every 10 s) or noise floor samples (every 30 s) to their database: about 350 MB a day each to the SD card, for figures with no use on a virtual radio. banshee-v sets `metrics.network_usage: false` and `metrics.noise_floor_interval_s: 0` in each guest's config at every start; `deploy/guest.lock` moves to the owner's openhop_repeater fork commit that adds both settings.
+- CI and release workflows use each GitHub action at a fixed commit, not a movable version tag, and checkout no longer leaves the token in the working copy.
+- The readers' group is looked up once per start, and a shared file already set right is left alone.
 - Another program on the host can read banshee-v's health file and echo log, read-only, as a member of the group `banshee-v-read` (made by the installer); the files' stable fields are in README. Every other file stays banshee-v's alone.
 - Repeat Mode from the MeshCore app never takes a companion off the mesh (AC16): the app's radio save is acknowledged so its name and position still save, the shared radio is not retuned, and a companion never repeats other nodes' packets, even from an older saved setting.
 - Saving a MeshCore preset sets its path hash size (1 to 3 bytes per hop) on every companion (AC17): a running one changes in place with no restart, a stopped one in its state file, a new one starts with it. Custom settings, and presets that set no size (EU/UK Narrow among them), leave each companion's size alone. The role card shows each running companion's size.

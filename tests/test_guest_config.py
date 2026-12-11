@@ -166,3 +166,26 @@ def test_a_location_from_the_screen_goes_into_the_guests_config(
     assert at(load(out)) == (52.0, 1.0)
     guest_config.prepare(template, out, VALUES, secrets, rule, location=(0.0, 0.0))
     assert at(load(out)) == (0.0, 0.0)  # No location: MeshCore leaves 0, 0 out of the advert.
+
+
+@pytest.mark.parametrize("rule", ["repeater", "room_server"])
+def test_guests_never_write_host_network_or_noise_floor_history(tmp_path: Path, rule: str) -> None:
+    """Review 2026-12-11: about 350 MB a day per guest to the SD card, for figures with no use."""
+    template, out, secrets = setup(tmp_path, rule)
+    quiet = {"network_usage": False, "noise_floor_interval_s": 0}
+    assert load(out)["metrics"] == quiet  # First start.
+    data = load(out)
+    data["metrics"] = {"network_usage": True, "noise_floor_interval_s": 30, "rrd_enabled": False}
+    save(out, data)
+    guest_config.prepare(template, out, VALUES, secrets, rule)
+    assert load(out)["metrics"] == {**quiet, "rrd_enabled": False}  # Restored; others kept.
+
+
+def test_an_older_template_still_gets_quiet_metrics(tmp_path: Path) -> None:
+    old = tmp_path / "old.yaml.template"
+    text = (DEPLOY / "repeater.example.yaml.template").read_text("utf-8")
+    old.write_text(text.split("# Spares the SD card")[0] + "mesh: {}\n", "utf-8")
+    out, secrets = tmp_path / "relay.yaml", tmp_path / "relay.passwords.json"
+    room_passwords.save(secrets, "adm", "gst")
+    guest_config.prepare(old, out, VALUES, secrets, "repeater")
+    assert load(out)["metrics"] == {"network_usage": False, "noise_floor_interval_s": 0}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -93,3 +94,7 @@ send_rule = "room_server"
         await switch.stop()
 
     asyncio.run(body())
+    # Quiet metrics: the host's network history (sampled from the start, every 10 s) is never kept.
+    with sqlite3.connect(tmp_path / "room-data" / "repeater.db") as db:
+        assert db.execute("select count(*) from network_usage_batches").fetchone() == (0,)
+        assert db.execute("select count(*) from noise_floor").fetchone() == (0,)
