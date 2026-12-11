@@ -7,6 +7,7 @@ system with no POSIX groups) these files stay banshee-v's alone, like everything
 
 from __future__ import annotations
 
+import functools
 import os
 import sys
 from pathlib import Path
@@ -27,8 +28,12 @@ def _group_id(name: str) -> int | None:
     return gid
 
 
+@functools.cache
 def readers_gid() -> int | None:
-    """The readers' group, if it exists and banshee-v is in it; otherwise None."""
+    """The readers' group, if it exists and banshee-v is in it; otherwise None.
+
+    Looked up once: a process's groups are fixed when it starts, so a change needs a restart.
+    """
     if sys.platform == "win32":
         return None
     gid = _group_id(READERS_GROUP)
@@ -44,5 +49,8 @@ def share(path: Path) -> None:
     gid = readers_gid()
     if gid is None:
         return
-    os.chown(path, -1, gid)
-    os.chmod(path, SHARED_MODE)
+    now = path.stat()
+    if now.st_gid != gid:
+        os.chown(path, -1, gid)
+    if now.st_mode & 0o777 != SHARED_MODE:
+        os.chmod(path, SHARED_MODE)

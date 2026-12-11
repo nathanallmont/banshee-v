@@ -22,6 +22,14 @@ _getgid = getattr(os, "getgid", lambda: 0)
 _getgroups = getattr(os, "getgroups", list)
 
 
+@pytest.fixture(autouse=True)
+def _fresh_lookup() -> Any:
+    """readers_gid is looked up once per process; each test looks it up afresh."""
+    readers.readers_gid.cache_clear()
+    yield
+    readers.readers_gid.cache_clear()
+
+
 def _mode(path: Path) -> int:
     return stat.S_IMODE(path.stat().st_mode)
 
@@ -95,3 +103,30 @@ def test_the_echo_log_is_640_for_the_group(tmp_path: Path, monkeypatch: pytest.M
     finally:
         os.umask(old)
     assert _mode(tmp_path / "echoes.jsonl") == 0o640
+
+
+def test_the_group_is_looked_up_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+
+    def lookup(name: str) -> None:
+        calls.append(name)
+
+    monkeypatch.setattr(readers, "_group_id", lookup)
+    readers.readers_gid()
+    readers.readers_gid()
+    assert len(calls) <= 1  # None on Windows, where no lookup is made.
+
+
+@posix_only
+def test_a_file_already_shared_is_left_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(readers, "_group_id", lambda name: _getgid())
+    path = tmp_path / "echoes.jsonl"
+    path.write_text("x", encoding="utf-8")
+    readers.share(path)
+    changed: list[Path] = []
+    monkeypatch.setattr(os, "chmod", lambda p, m: changed.append(p))
+    monkeypatch.setattr(os, "chown", lambda p, u, g: changed.append(p))
+    readers.share(path)
+    assert changed == []
