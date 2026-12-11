@@ -237,9 +237,31 @@ def disposition(filename: str, ascii_name: str) -> str:
     return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename, safe='')}"
 
 
+async def _password_again(request: web.Request) -> web.Response | None:
+    """Console security AC6: the admin password once more before a key leaves; a refusal or None.
+
+    A wrong one counts towards the sign-in lock of the address that sent it (AC5).
+    """
+    lockout = request.app[LOCKOUT]
+    if lockout.locked_for(request.remote):
+        return reply("Not exported: too many wrong passwords; wait and try again.", 429)
+    password = str((await request.post()).get("password", ""))
+    if not await asyncio.to_thread(request.app[STORE].check_password, password):
+        lockout.failed(request.remote)
+        log.warning("admin export refused from %s: wrong password", request.remote)
+        return reply("Not exported: that password is not right.", 400)
+    lockout.succeeded(request.remote)
+    return None
+
+
 async def show_key(request: web.Request) -> web.StreamResponse:
     """AC6: the role's private key, shown to the signed-in admin as the MeshCore app shows it."""
     name = request.match_info["name"]
+    # An unknown role is a 404 before any password is asked.
+    if not any(r.name == name for r in _control(request).settings.roles):
+        raise web.HTTPNotFound()
+    if (refused := await _password_again(request)) is not None:
+        return refused
     try:
         key = identity.export_key(_control(request), name, str(request.remote))
     except KeyError:
@@ -253,6 +275,10 @@ async def show_key(request: web.Request) -> web.StreamResponse:
 
 async def download_backup(request: web.Request) -> web.StreamResponse:
     name = request.match_info["name"]
+    if not any(r.name == name for r in _control(request).settings.roles):
+        raise web.HTTPNotFound()
+    if (refused := await _password_again(request)) is not None:
+        return refused
     try:
         backup = identity.export_role_backup(_control(request), name, str(request.remote))
     except KeyError:

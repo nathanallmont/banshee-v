@@ -14,6 +14,7 @@ from banshee_v.identity import parse_key
 from banshee_v.import_meshcore import companion_state, export_backup
 from banshee_v.keys import load_or_create_seed, meshcore_private_key
 from banshee_v.settings import load_settings
+from test_web_console import PASSWORD
 from test_web_manage import run
 
 SEED = bytes(range(1, 33))
@@ -68,14 +69,15 @@ def test_show_and_download_never_log_or_cache_the_key(tmp_path: Path, caplog: An
     expected = meshcore_private_key((tmp_path / "keys" / "companion.key").read_bytes()).hex()
 
     async def body(client: Any, form: dict[str, str], control: Any) -> None:
-        shown = await client.post("/roles/companion/key", data={"csrf": form["csrf"]})
+        again = {"csrf": form["csrf"], "password": PASSWORD}
+        shown = await client.post("/roles/companion/key", data=again)
         assert (await shown.json())["key"] == expected
         assert shown.headers["Cache-Control"] == "no-store"
-        down = await client.post("/roles/companion/key/download", data={"csrf": form["csrf"]})
+        down = await client.post("/roles/companion/key/download", data=again)
         assert (await down.text()).strip() == expected
         assert "attachment" in down.headers["Content-Disposition"]
         assert down.headers["Cache-Control"] == "no-store"
-        backup = await client.post("/roles/companion/backup", data={"csrf": form["csrf"]})
+        backup = await client.post("/roles/companion/backup", data=again)
         data = json.loads(await backup.text())
         assert data["version"] == 2 and data["privateKey"] == expected
         assert (await client.post("/roles/companion/key", data={})).status == 403
@@ -156,3 +158,29 @@ def test_backup_file_is_named_after_the_node(
     header = disposition(*backup_file_name(node_name, "companion"))
     assert f'filename="{ascii_name}"' in header
     assert f"filename*=UTF-8''{utf8_name}" in header
+
+
+@pytest.mark.parametrize("path", ["key", "key/download", "backup"])
+def test_nothing_holding_the_key_leaves_without_the_password(
+    tmp_path: Path, monkeypatch: Any, path: str
+) -> None:
+    """Console security AC6: the admin password again; a wrong one counts towards the lock."""
+    from banshee_v.web import auth
+
+    keys_for(tmp_path)
+    expected = meshcore_private_key((tmp_path / "keys" / "companion.key").read_bytes()).hex()
+    monkeypatch.setattr(auth, "_who", lambda address: "192.168.1.9")  # Not the Pi itself.
+
+    async def body(client: Any, form: dict[str, str], control: Any) -> None:
+        url = f"/roles/companion/{path}"
+        for password in ("", "not the password"):
+            refused = await client.post(url, data={"csrf": form["csrf"], "password": password})
+            assert refused.status == 400
+            assert "password" in (await refused.json())["message"]
+            assert expected not in await refused.text()
+        for _ in range(auth.MAX_FAILURES - 2):
+            await client.post(url, data={"csrf": form["csrf"], "password": "wrong"})
+        locked = await client.post(url, data={"csrf": form["csrf"], "password": PASSWORD})
+        assert locked.status == 429 and expected not in await locked.text()
+
+    run(tmp_path, body)

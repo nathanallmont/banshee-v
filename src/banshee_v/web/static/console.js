@@ -286,18 +286,29 @@ for (const form of document.querySelectorAll("form.act")) {
       !window.confirm(form.dataset.confirm.replace(/\?$/, route + "?"))
     )
       return;
-    const button = form.querySelector("button");
+    const button = event.submitter || form.querySelector("button");
     const note = noteFor(form);
     button.disabled = true;
     try {
-      const response = await fetch(form.action, {
+      const submitter = event.submitter;
+      const response = await fetch(submitter?.formAction || form.action, {
         method: "POST",
         headers: { "X-CSRF": form.elements.csrf.value },
-        body: new FormData(form),
+        body: new FormData(form, submitter),
         credentials: "same-origin",
       });
       if (response.status === 401 || response.status === 403)
         window.location.reload();
+      const saved = response.headers.get("Content-Disposition") || "";
+      if (response.ok && saved.startsWith("attachment")) {
+        // A file to keep: save it under the name the screen gave it.
+        const name = /filename\*=UTF-8''([^;]+)/.exec(saved);
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(await response.blob());
+        link.download = name ? decodeURIComponent(name[1]) : "download";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      }
       const reply = response.headers
         .get("Content-Type")
         ?.startsWith("application/json")
@@ -311,7 +322,7 @@ for (const form of document.querySelectorAll("form.act")) {
       }
       const shown = form.querySelector('[data-f="key"]');
       if (shown && reply?.key) shown.textContent = reply.key;
-      if (response.ok && !shown) settle(form);
+      if (response.ok) settle(form);
       if (reply?.reload) setTimeout(() => window.location.reload(), 1200);
     } finally {
       button.disabled = false;
