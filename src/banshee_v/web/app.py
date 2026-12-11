@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import ipaddress
 import logging
 import secrets
 from collections.abc import Awaitable, Callable
@@ -224,8 +225,21 @@ async def console_page(request: web.Request) -> web.StreamResponse:
         editable=control is not None,
         has_guest=control is not None and any(r.kind == "guest" for r in control.settings.roles),
         free_ports=free,
+        host=_reached_at(request),
     )
     return _html(pages.layout("Console", body, wide=True, script="console.js"))
+
+
+def _reached_at(request: web.Request) -> str | None:
+    """This computer's address as the browser reached it: the one a phone on that network uses."""
+    sock = request.transport.get_extra_info("sockname") if request.transport else None
+    if not sock:
+        return None
+    ip = str(sock[0]).removeprefix("::ffff:")
+    try:
+        return None if ipaddress.ip_address(ip).is_loopback else ip
+    except ValueError:
+        return None
 
 
 async def role_action(request: web.Request) -> web.StreamResponse:

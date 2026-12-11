@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Each companion's card on the admin screen starts with where the MeshCore app connects: this computer's IP address and the TCP port (or a note to turn on phone access first). The port fact now reads "TCP port".
 - Room servers and repeaters run as their own user, `banshee-v-guest`, each in its own systemd unit (`banshee-v-guest@<role>.service`) that banshee-v starts and stops through a polkit rule allowing those units only. A guest can no longer read banshee-v's keys, settings, admin password or companion contacts, and the companion and admin screen refuse its connections from 127.0.0.1. The installer needs polkit (`sudo apt install polkitd`), makes the user, folder, unit and rule, and moves each guest's database to `/var/lib/banshee-v-guests/<role>` once; app changes in a guest's config are kept. Without the installer guests run as before, and banshee-v logs that they share its user.
 - banshee-v's own unit is locked down further (no capabilities; kernel, clock, hostname, namespaces, set-uid, personality, system calls and address families restricted).
 - The admin screen is served over HTTPS (port 8443, `admin.https_port`) with a certificate made on the host at first start and kept; its fingerprint is logged at each start. The old port (8080) only sends browsers to HTTPS. Cookies are Secure.

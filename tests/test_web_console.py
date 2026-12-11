@@ -252,6 +252,14 @@ def test_send_advert_zero_hop_or_flood_and_show_the_time(tmp_path: Path) -> None
     assert manager.calls == [("advert zero-hop", "companion"), ("advert flood", "companion")]
 
 
+def test_each_node_shows_its_tcp_port_for_the_app(tmp_path: Path) -> None:
+    async def body(client: Any, csrf: str, home: str) -> None:
+        assert "<dt>TCP port</dt>" in home  # The MeshCore app asks for a TCP port.
+        assert "<dt>Port</dt>" not in home
+
+    run(tmp_path, body)
+
+
 def test_a_refused_advert_says_why(tmp_path: Path) -> None:
     async def body(client: Any, csrf: str, home: str) -> None:
         reply = await client.post("/roles/companion/advert", data={"csrf": csrf, "route": "flood"})
@@ -278,3 +286,25 @@ def test_a_repeater_tile_has_its_own_icon_not_the_room_servers() -> None:
     room = {**role, "send_rule": "room_server"}
     assert ICONS["room"] in _role_tile(room, "csrf")
     assert ICONS["repeater"] not in _role_tile(room, "csrf")
+
+
+ALL = "0.0.0.0"  # noqa: S104 - a companion's bind as settings give it, not a socket here.
+SHOWN = "IP address <b>192.168.40.157</b>, TCP port <b>5001</b>"
+
+
+@pytest.mark.parametrize(
+    ("bind", "host", "shown"),
+    [
+        (ALL, "192.168.40.157", SHOWN),
+        ("192.168.40.157", None, SHOWN),
+        (ALL, None, "This computer's IP address, TCP port <b>5001</b>"),
+        ("127.0.0.1", "192.168.40.157", "Turn on phone access below first"),
+    ],
+)
+def test_a_companion_says_where_the_app_connects(bind: str, host: str | None, shown: str) -> None:
+    from banshee_v.web.console_page import _app_address
+
+    role = {"kind": "companion", "port": 5001, "bind": bind, "phone_access": bind != "127.0.0.1"}
+    line = _app_address(role, host)
+    assert "Connect the MeshCore app to" in line and shown in line
+    assert _app_address({**role, "kind": "guest"}, host) == ""  # Guests' ports are inside only.

@@ -109,6 +109,7 @@ class Console:
                     "advert_interval_hours": role.advert_interval_hours,
                     "location": self._location(role.name),
                     "phone_access": role.bind != "127.0.0.1",
+                    "bind": role.bind,
                     "allow": list(role.allow),
                     "client": self._client(role.name),
                     "path_hash_bytes": self._path_hash(role.name),

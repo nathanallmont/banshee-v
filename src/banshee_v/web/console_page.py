@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 from html import escape
 from typing import Any
 
@@ -86,7 +87,26 @@ def _role_tile(role: dict[str, Any], csrf: str) -> str:
     )
 
 
-def _role_panel(role: dict[str, Any], csrf: str, version: str | None) -> str:
+def _app_address(role: dict[str, Any], host: str | None) -> str:
+    """Where the MeshCore app connects, shown first so it is obvious (companions only)."""
+    if role["kind"] != "companion":
+        return ""
+    if not role.get("phone_access"):
+        text = "Turn on phone access below first"
+    else:
+        bind = str(role.get("bind") or "")
+        ip = host if not bind or ipaddress.ip_address(bind).is_unspecified else bind
+        text = (
+            f"IP address <b>{escape(ip)}</b>, TCP port <b>{escape(str(role['port']))}</b>"
+            if ip
+            else f"This computer's IP address, TCP port <b>{escape(str(role['port']))}</b>"
+        )
+    return f'<div class="wide"><dt>Connect the MeshCore app to</dt><dd>{text}</dd></div>'
+
+
+def _role_panel(
+    role: dict[str, Any], csrf: str, version: str | None, host: str | None = None
+) -> str:
     name = str(role["name"])
     advert = ""
     if role["adverts"]:
@@ -101,8 +121,9 @@ def _role_panel(role: dict[str, Any], csrf: str, version: str | None) -> str:
         )
     facts = (
         '<dl class="facts">'
-        '<div><dt>State</dt><dd data-f="state">-</dd></div>'
-        '<div><dt>Port</dt><dd data-f="port">-</dd></div>'
+        + _app_address(role, host)
+        + '<div><dt>State</dt><dd data-f="state">-</dd></div>'
+        '<div><dt>TCP port</dt><dd data-f="port">-</dd></div>'
         '<div><dt>Heard</dt><dd data-f="packets_in">-</dd></div>'
         '<div><dt>Sent</dt><dd data-f="packets_out">-</dd></div>'
         '<div><dt>Airtime s</dt><dd data-f="airtime_s">-</dd></div>'
@@ -139,7 +160,9 @@ def console_body(
     editable: bool = False,
     has_guest: bool = False,
     free_ports: list[int] | None = None,
+    host: str | None = None,
 ) -> str:
+    """host: this computer's address as the browser reached it, for the app's connect line."""
     if snapshot is None:
         return block("Console", "<p>The service has not started its roles.</p>")
     strip = (
@@ -153,7 +176,7 @@ def console_body(
     )
     roles = snapshot["roles"]
     tiles = "".join(_role_tile(role, csrf) for role in roles)
-    panels = "".join(_role_panel(role, csrf, version if editable else None) for role in roles)
+    panels = "".join(_role_panel(role, csrf, version if editable else None, host) for role in roles)
     if editable:
         tiles += (
             '<button type="button" class="device add" data-opens="add" aria-expanded="false">'
