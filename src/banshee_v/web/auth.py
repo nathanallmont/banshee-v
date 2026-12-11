@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import secrets
@@ -19,6 +20,7 @@ log = logging.getLogger(__name__)
 MIN_PASSWORD = 12
 MAX_PASSWORD = 1024
 IDLE_SECONDS = 12 * 3600
+MAX_SESSION_SECONDS = 7 * 24 * 3600  # Console security AC4: even a session in use ends.
 MAX_FAILURES = 5
 LOCK_SECONDS = 15 * 60
 # scrypt at about 16 MiB and a few tens of milliseconds on a Pi: slow to guess, cheap to sign in.
@@ -111,31 +113,64 @@ class AdminStore:
             return False
 
 
+MAX_TRACKED = 1024  # Addresses counted at once; the oldest are forgotten first.
+
+
+def _who(address: str | None) -> str | None:
+    """The key a lock is kept under: the address, an IPv6 one's /64, None for the Pi itself."""
+    try:
+        ip = ipaddress.ip_address((address or "").split("%", 1)[0])
+    except ValueError:
+        return address or ""
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    if ip.is_loopback:
+        return None
+    if isinstance(ip, ipaddress.IPv6Address):
+        return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+    return str(ip)
+
+
 class Lockout:
-    """Five wrong answers in a row lock sign-in for everyone for fifteen minutes."""
+    """Five wrong answers in a row from one address lock it out for fifteen minutes.
+
+    Console security AC5: other addresses are not affected, and the Pi itself (loopback) is
+    never locked, so the owner can always get in there. IPv6 addresses count by their /64.
+    """
 
     def __init__(self, clock: Clock = time.monotonic) -> None:
         self._clock = clock
-        self._failures = 0
-        self._until = 0.0
+        self._count: dict[str, tuple[int, float]] = {}  # failures, locked until
 
-    def locked_for(self) -> int:
-        """Seconds left on the lock, or 0."""
-        return max(0, int(self._until - self._clock() + 0.999))
+    def locked_for(self, address: str | None) -> int:
+        """Seconds left on this address's lock, or 0."""
+        who = _who(address)
+        if who is None or who not in self._count:
+            return 0
+        return max(0, int(self._count[who][1] - self._clock() + 0.999))
 
-    def failed(self) -> None:
-        self._failures += 1
-        if self._failures >= MAX_FAILURES:
-            self._failures = 0
-            self._until = self._clock() + LOCK_SECONDS
+    def failed(self, address: str | None) -> None:
+        who = _who(address)
+        if who is None:
+            return
+        failures, until = self._count.pop(who, (0, 0.0))
+        failures += 1
+        if failures >= MAX_FAILURES:
+            failures, until = 0, self._clock() + LOCK_SECONDS
             log.warning(
-                "admin sign-in locked for %d minutes after %d failures",
+                "admin sign-in locked for %s for %d minutes after %d failures",
+                who,
                 LOCK_SECONDS // 60,
                 MAX_FAILURES,
             )
+        self._count[who] = (failures, until)  # Newest last.
+        while len(self._count) > MAX_TRACKED:
+            del self._count[next(iter(self._count))]
 
-    def succeeded(self) -> None:
-        self._failures = 0
+    def succeeded(self, address: str | None) -> None:
+        who = _who(address)
+        if who is not None:
+            self._count.pop(who, None)
 
 
 class Sessions:
@@ -143,13 +178,14 @@ class Sessions:
 
     def __init__(self, clock: Clock = time.monotonic) -> None:
         self._clock = clock
-        self._live: dict[str, tuple[str, float]] = {}
+        self._live: dict[str, tuple[str, float, float]] = {}  # csrf, last seen, created
 
     def create(self) -> tuple[str, str]:
         """A new session token and its CSRF token."""
         self._expire()
         token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
-        self._live[token] = (csrf, self._clock())
+        now = self._clock()
+        self._live[token] = (csrf, now, now)
         return token, csrf
 
     def get(self, token: str) -> str | None:
@@ -157,12 +193,12 @@ class Sessions:
         entry = self._live.get(token)
         if entry is None:
             return None
-        csrf, seen = entry
+        csrf, seen, created = entry
         now = self._clock()
-        if now - seen > IDLE_SECONDS:
+        if now - seen > IDLE_SECONDS or now - created >= MAX_SESSION_SECONDS:
             del self._live[token]
             return None
-        self._live[token] = (csrf, now)
+        self._live[token] = (csrf, now, created)
         return csrf
 
     def end(self, token: str) -> None:
@@ -174,7 +210,18 @@ class Sessions:
         self._live.clear()
         return count
 
+    def end_others(self, token: str) -> int:
+        """Console security AC4: every session but this one ends; returns how many."""
+        others = [t for t in self._live if t != token]
+        for other in others:
+            del self._live[other]
+        return len(others)
+
     def _expire(self) -> None:
         now = self._clock()
-        for token in [t for t, (_, seen) in self._live.items() if now - seen > IDLE_SECONDS]:
+        for token in [
+            t
+            for t, (_, seen, created) in self._live.items()
+            if now - seen > IDLE_SECONDS or now - created >= MAX_SESSION_SECONDS
+        ]:
             del self._live[token]

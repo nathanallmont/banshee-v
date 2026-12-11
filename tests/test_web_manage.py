@@ -14,6 +14,7 @@ from banshee_v.settings import load_settings
 from banshee_v.web.app import build_app
 from banshee_v.web.auth import AdminStore, Lockout, Sessions
 from banshee_v.web.console import Console
+from banshee_v.web.keys import SESSIONS as SESSIONS_KEY
 from test_control import started
 from test_settings_keys import GOOD, GUEST, write
 from test_web_console import PASSWORD
@@ -204,8 +205,11 @@ def test_change_password_and_sign_out_everywhere(tmp_path: Path) -> None:
         assert status == 400 and "current password" in reply["message"]
         status, reply = await post(client, "/admin/password", {**change, "confirm": "other"})
         assert status == 400 and "differ" in reply["message"]
-        status, _ = await post(client, "/admin/password", {**change, "current": PASSWORD})
-        assert status == 200
+        other = client.app[SESSIONS_KEY].create()  # Another browser, signed in.
+        status, reply = await post(client, "/admin/password", {**change, "current": PASSWORD})
+        assert status == 200 and "signed out" in reply["message"]
+        assert client.app[SESSIONS_KEY].get(other[0]) is None  # Console security AC4.
+        assert (await client.get("/", allow_redirects=False)).status == 200  # This one stays.
         status, reply = await post(client, "/admin/sign-out-all", {"csrf": form["csrf"]})
         assert status == 200 and reply["reload"]
         response = await client.get("/", allow_redirects=False)

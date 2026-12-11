@@ -25,11 +25,10 @@ from banshee_v.web.auth import (
 )
 from banshee_v.web.console import Console
 from banshee_v.web.console_page import console_body
-from banshee_v.web.keys import CLOSING, CONSOLE, CSRF, LOCKOUT, SESSIONS, STORE
+from banshee_v.web.keys import CLOSING, CONSOLE, COOKIE, CSRF, LOCKOUT, SESSIONS, STORE
 
 log = logging.getLogger(__name__)
 
-COOKIE = "bv_session"
 FORM_COOKIE = "bv_form"  # Double-submit token for the two forms used before signing in.
 STATIC = Path(__file__).with_name("static")
 PUBLIC = frozenset({"/setup", "/sign-in"})
@@ -120,22 +119,22 @@ async def setup_post(request: web.Request) -> web.StreamResponse:
     form = await _checked_form(request)
     if form is None:
         return _form_page(pages.setup_page, "That page had gone stale; try again.", 403)
-    if lockout.locked_for():
-        return _form_page(pages.setup_page, _locked(lockout), 429)
+    if lockout.locked_for(request.remote):
+        return _form_page(pages.setup_page, _locked(lockout, request.remote), 429)
     if form.get("password") != form.get("confirm"):
         return _form_page(pages.setup_page, "The two passwords differ.", 400)
     try:
         await asyncio.to_thread(store.complete_setup, form.get("password", ""))
     except AuthError as error:
         if isinstance(error, WrongCodeError):
-            lockout.failed()
+            lockout.failed(request.remote)
         return _form_page(pages.setup_page, str(error), 400)
     log.info("admin password set from %s", request.remote)
     raise web.HTTPSeeOther("/sign-in")
 
 
-def _locked(lockout: Lockout) -> str:
-    minutes = (lockout.locked_for() + 59) // 60
+def _locked(lockout: Lockout, address: str | None) -> str:
+    minutes = (lockout.locked_for(address) + 59) // 60
     return f"Too many wrong tries. Sign-in is locked for {minutes} more minutes."
 
 
@@ -152,13 +151,13 @@ async def sign_in_post(request: web.Request) -> web.StreamResponse:
     form = await _checked_form(request)
     if form is None:
         return _form_page(pages.sign_in_page, "That page had gone stale; try again.", 403)
-    if lockout.locked_for():
-        return _form_page(pages.sign_in_page, _locked(lockout), 429)
+    if lockout.locked_for(request.remote):
+        return _form_page(pages.sign_in_page, _locked(lockout, request.remote), 429)
     if not await asyncio.to_thread(store.check_password, form.get("password", "")):
-        lockout.failed()
+        lockout.failed(request.remote)
         log.warning("admin sign-in failed from %s", request.remote)
         return _form_page(pages.sign_in_page, "That password is not right.", 401)
-    lockout.succeeded()
+    lockout.succeeded(request.remote)
     token, _ = request.app[SESSIONS].create()
     log.info("admin signed in from %s", request.remote)
     response = web.HTTPSeeOther("/")

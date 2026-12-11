@@ -12,8 +12,10 @@ from unittest.mock import Mock
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer, make_mocked_request
 
-from banshee_v.web.app import COOKIE, build_app, home_only
+from banshee_v.web import auth
+from banshee_v.web.app import build_app, home_only
 from banshee_v.web.auth import MAX_FAILURES, AdminStore, Lockout, Sessions
+from banshee_v.web.keys import COOKIE
 
 GOOD = "correct horse battery"
 Body = Callable[[TestClient[web.Request, web.Application], AdminStore], Awaitable[None]]
@@ -117,7 +119,11 @@ def test_posts_need_the_csrf_token(tmp_path: Path) -> None:
     run(tmp_path, body)
 
 
-def test_lockout_after_five_wrong_passwords(tmp_path: Path) -> None:
+def test_lockout_after_five_wrong_passwords(tmp_path: Path, monkeypatch: Any) -> None:
+    # The test client is on 127.0.0.1, which is never locked (console security AC5): here it
+    # stands in for a phone on the home network.
+    monkeypatch.setattr(auth, "_who", lambda address: "192.168.1.9")
+
     async def body(client: Any, store: AdminStore) -> None:
         await set_up(client, store)
         for _ in range(MAX_FAILURES):
@@ -125,6 +131,16 @@ def test_lockout_after_five_wrong_passwords(tmp_path: Path) -> None:
         locked = await sign_in(client)  # Even the right password waits out the lock.
         assert locked.status == 429
         assert "minutes" in await locked.text()
+
+    run(tmp_path, body)
+
+
+def test_the_pi_itself_signs_in_whatever_others_tried(tmp_path: Path) -> None:
+    async def body(client: Any, store: AdminStore) -> None:
+        await set_up(client, store)
+        for _ in range(MAX_FAILURES):
+            assert (await sign_in(client, "wrong password here")).status == 401
+        assert (await sign_in(client)).status == 303
 
     run(tmp_path, body)
 

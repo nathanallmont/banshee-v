@@ -14,6 +14,7 @@ from banshee_v.web.auth import (
     IDLE_SECONDS,
     LOCK_SECONDS,
     MAX_FAILURES,
+    MAX_SESSION_SECONDS,
     AdminStore,
     AuthError,
     Lockout,
@@ -147,29 +148,80 @@ def test_tokens_are_unique_and_long() -> None:
     assert all(len(t) >= 40 for t in tokens)
 
 
+PHONE = "192.168.1.9"
+
+
 def test_five_failures_lock_for_15_minutes() -> None:
     clock = Clock()
     lock = Lockout(clock)
     for _ in range(MAX_FAILURES - 1):
-        lock.failed()
-    assert lock.locked_for() == 0
-    lock.failed()
-    assert lock.locked_for() == LOCK_SECONDS
+        lock.failed(PHONE)
+    assert lock.locked_for(PHONE) == 0
+    lock.failed(PHONE)
+    assert lock.locked_for(PHONE) == LOCK_SECONDS
     clock.now += LOCK_SECONDS - 1
-    assert lock.locked_for() == 1
+    assert lock.locked_for(PHONE) == 1
     clock.now += 1
-    assert lock.locked_for() == 0
-    lock.failed()  # The count starts again after a lock.
-    assert lock.locked_for() == 0
+    assert lock.locked_for(PHONE) == 0
+    lock.failed(PHONE)  # The count starts again after a lock.
+    assert lock.locked_for(PHONE) == 0
 
 
 def test_success_clears_the_count() -> None:
     lock = Lockout(Clock())
     for _ in range(MAX_FAILURES - 1):
-        lock.failed()
-    lock.succeeded()
-    lock.failed()
-    assert lock.locked_for() == 0
+        lock.failed(PHONE)
+    lock.succeeded(PHONE)
+    lock.failed(PHONE)
+    assert lock.locked_for(PHONE) == 0
+
+
+def test_a_lock_holds_only_the_address_that_earned_it() -> None:
+    """Console security AC5: one device guessing never locks the owner out."""
+    lock = Lockout(Clock())
+    for _ in range(MAX_FAILURES):
+        lock.failed(PHONE)
+    assert lock.locked_for(PHONE) == LOCK_SECONDS
+    assert lock.locked_for("192.168.1.10") == 0
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "::1", "::ffff:127.0.0.1"])
+def test_the_pi_itself_is_never_locked_out(address: str) -> None:
+    lock = Lockout(Clock())
+    for _ in range(MAX_FAILURES * 3):
+        lock.failed(address)
+    assert lock.locked_for(address) == 0
+
+
+def test_ipv6_addresses_in_one_network_share_a_lock() -> None:
+    """Changing the last half of an IPv6 address does not start a fresh count."""
+    lock = Lockout(Clock())
+    for n in range(MAX_FAILURES):
+        lock.failed(f"fd00:1:2:3::{n + 1:x}")
+    assert lock.locked_for("fd00:1:2:3::99") == LOCK_SECONDS
+    assert lock.locked_for("fd00:1:2:4::1") == 0
+
+
+def test_password_change_ends_every_other_session() -> None:
+    """Console security AC4: the browser that changed it stays signed in."""
+    sessions = Sessions(Clock())
+    mine, csrf = sessions.create()
+    other, _ = sessions.create()
+    assert sessions.end_others(mine) == 1
+    assert sessions.get(mine) == csrf
+    assert sessions.get(other) is None
+
+
+def test_a_session_ends_after_7_days_even_in_use() -> None:
+    clock = Clock()
+    sessions = Sessions(clock)
+    token, _ = sessions.create()
+    for _ in range(14):
+        clock.now += IDLE_SECONDS - 1
+        sessions.get(token)
+    clock.now += 7 * 24 * 3600 - 14 * (IDLE_SECONDS - 1)
+    assert sessions.get(token) is None
+    assert MAX_SESSION_SECONDS == 7 * 24 * 3600
 
 
 # AC3: home network only.

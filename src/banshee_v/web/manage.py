@@ -17,7 +17,7 @@ from banshee_v.control import Control
 from banshee_v.presets import CUSTOM, PRESETS
 from banshee_v.settings_file import SettingsConflictError, SettingsDamagedError
 from banshee_v.web.auth import AuthError, WrongCodeError
-from banshee_v.web.keys import CONSOLE, LOCKOUT, STORE
+from banshee_v.web.keys import CONSOLE, COOKIE, LOCKOUT, SESSIONS, STORE
 
 log = logging.getLogger(__name__)
 Form = dict[str, str]
@@ -182,7 +182,7 @@ async def change_password(request: web.Request) -> web.StreamResponse:
 
 async def _new_password(request: web.Request, form: Form) -> str:
     lockout = request.app[LOCKOUT]
-    if lockout.locked_for():
+    if lockout.locked_for(request.remote):
         raise AuthError("too many wrong passwords; wait and try again.")
     if form.get("new", "") != form.get("confirm", ""):
         raise AuthError("the two new passwords differ.")
@@ -190,11 +190,12 @@ async def _new_password(request: web.Request, form: Form) -> str:
         store = request.app[STORE]
         await asyncio.to_thread(store.change_password, form.get("current", ""), form["new"])
     except WrongCodeError:
-        lockout.failed()
+        lockout.failed(request.remote)
         raise
-    lockout.succeeded()
-    log.info("admin password changed from %s", request.remote)
-    return "Password changed."
+    lockout.succeeded(request.remote)
+    ended = request.app[SESSIONS].end_others(request.cookies.get(COOKIE, ""))
+    log.info("admin password changed from %s; %d other sessions ended", request.remote, ended)
+    return "Password changed. Every other browser is signed out."
 
 
 def _control(request: web.Request) -> Control:
