@@ -18,6 +18,7 @@ from openhop_core.companion.companion_radio import CompanionRadio
 from openhop_core.companion.frame_server.server import CompanionFrameServer
 from openhop_core.companion.models import Channel
 
+from banshee_v import isolation
 from banshee_v.files import write_atomic
 from banshee_v.marker import MARK
 
@@ -193,6 +194,11 @@ class PersistentFrameServer(CompanionFrameServer):  # type: ignore[misc]
         address = str(peer[0]) if peer else None
         if not self.allowed(address):
             log.warning("companion port %s refused a client from %s", self.port, address)
+            writer.close()
+            return
+        if isolation.from_guest(peer, writer.get_extra_info("sockname")):
+            # Guest isolation AC3: a room server or repeater is on 127.0.0.1 but is not the host.
+            log.warning("companion port %s refused a room server or repeater", self.port)
             writer.close()
             return
         log.info("companion port %s: client %s connected", self.port, address)

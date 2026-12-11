@@ -11,7 +11,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from banshee_v import ports
+from banshee_v import isolation, ports
 from banshee_v.network import home_network
 from banshee_v.roles import AdvertRefusedError
 from banshee_v.settings_file import SettingsDamagedError
@@ -54,6 +54,17 @@ async def home_only(request: web.Request, handler: Handler) -> web.StreamRespons
             "admin screen refused %s %s from %s", request.method, request.path, request.remote
         )
         return web.Response(status=403, text="Home network only.")
+    transport = request.transport
+    if transport is not None and isolation.from_guest(
+        transport.get_extra_info("peername"), transport.get_extra_info("sockname")
+    ):
+        # Guest isolation AC3: a room server or repeater is on 127.0.0.1 but is not the owner.
+        log.warning(
+            "admin screen refused %s %s from a room server or repeater",
+            request.method,
+            request.path,
+        )
+        return web.Response(status=403, text="Not for room servers or repeaters.")
     return await handler(request)
 
 

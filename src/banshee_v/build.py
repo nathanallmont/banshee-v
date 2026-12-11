@@ -7,7 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from banshee_v import guest_config, room_passwords
+from banshee_v import guest_config, isolation, room_passwords
 from banshee_v.advert import send_built_advert
 from banshee_v.guest import GuestRole
 from banshee_v.keys import (
@@ -139,6 +139,26 @@ def _guest(settings: Settings, spec: RoleSettings, taken: set[int]) -> tuple[Rol
     secrets = room_passwords.path_for(spec.key_file, spec.name)
     command = [part.replace("{{config_file}}", str(out)) for part in spec.command]
     public = _public_key(seed)
+    rule, location = spec.send_rule, spec.location
+    isolated = isolation.enabled()
+    if isolated:
+        # Guest isolation: banshee-v's working copy stays in its own folder (config_file); the
+        # guest gets its own copy, and its database, in the guests' folder.
+        name = spec.name
+        values["config_file"] = str(isolation.guest_config(name))
+
+        def prepare() -> None:
+            isolation.take_back(isolation.guest_config(name), out)
+            guest_config.prepare(
+                template, out, values, secrets, rule, location, isolation.storage(name)
+            )
+            isolation.hand_over(out, isolation.handed_config(name))
+    else:
+        isolation.warn_shared()
+
+        def prepare() -> None:
+            guest_config.prepare(template, out, values, secrets, rule, location)
+
     role = GuestRole(
         command=command,
         config=ModemConfig(
@@ -152,10 +172,9 @@ def _guest(settings: Settings, spec: RoleSettings, taken: set[int]) -> tuple[Rol
         tx_filter=repeater_rule(OWN_PACKETS, is_banshee=_marked_but_not(public))
         if spec.send_rule == "repeater"
         else room_server_rule(public),
-        prepare=lambda: guest_config.prepare(
-            template, out, values, secrets, spec.send_rule, spec.location
-        ),
+        prepare=prepare,
         advert=advert,
+        unit=spec.name if isolated else None,
     )
     return role, public, _public_key(host_seed)
 
