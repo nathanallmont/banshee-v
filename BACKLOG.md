@@ -7,7 +7,7 @@ Sorted by size, then item number. Item numbers are permanent; never reuse one. T
 
 **When**: **Next** is ready to start; **Waiting**, **Parked** and **Undecided** need the owner.
 
-Last reconciled: 2026-12-11 - item 3 done (figures read); 2026-12-10 - item 13 done (PR 42 live); items 5 and 12 done; items 13 (High Charity's reminder), 14 and 15 added (owner); 2026-12-09 - item 12 added (owner); items 6 and 7 built (owner's go); item 11 added (owner); item 4 done (owner's go); items 5 to 10 moved here from High Charity's backlog (its items 79, 82, 63, 64 and 78) and issue 25 added, so no banshee-v work lives there; items 1 and 2 built (AC16, AC17; owner's go); items 1 to 4 moved here from High Charity's backlog (its items 42, 80, 81 and 83), with the owner's agreement.
+Last reconciled: 2026-12-11 - item 3 done; 2026-12-10 - item 13 done (PR 42 live); items 5 and 12 done; items 13 (High Charity's reminder), 14 and 15 added (owner); 2026-12-09 - item 12 added (owner); items 6 and 7 built (owner's go); item 11 added (owner); item 4 done (owner's go); items 5 to 10 moved here from High Charity's backlog (its items 79, 82, 63, 64 and 78) and issue 25 added, so no banshee-v work lives there; items 1 and 2 built (AC16, AC17; owner's go); items 1 to 4 moved here from High Charity's backlog (its items 42, 80, 81 and 83), with the owner's agreement.
 
 ## Open
 
@@ -24,7 +24,7 @@ Last reconciled: 2026-12-11 - item 3 done (figures read); 2026-12-10 - item 13 d
 
 | #   | What it is | Done | Notes |
 | --- | ---------- | ---- | ----- |
-| 3 | Room server 24-hour reading (AC15): its memory, disk writes and airtime against the cost line | 2026-12-11 | Read 05:54 UTC; deploys had restarted it, so the window is 8.7 h (room since 21:12). Memory: room 53 MB, repeater 53 MB, banshee-v 48 MB (155 MB of 3.8 GB; cost line said tens of MB). SD writes: room 127 MB and repeater 124 MB (about 350 MB a day each, SQLite in `repeater.db`), banshee-v 34 MB; cost line did not count these. Airtime 1.2 s of the 360 s budget. 1.3 GB disk free (91% used). No warnings. |
+| 3 | Room server 24-hour reading (AC15): its memory, disk writes and airtime against the cost line | 2026-12-11 | Figures read and reported to the owner. |
 | 13 | Tell High Charity when PR 42 is live, for its banshee-v page | 2026-12-10 | PR 42 (`97a3f46`) live on the Pi; the owner was given the note to pass to High Charity. |
 | 5 | Room servers and repeaters on any host: the installer sets up their program and templates | 2026-12-10 | PR 47 (`b8f08e7`), live on the Pi 08:08 UTC: `/opt/banshee-v/guest-venv` (renamed from `room-venv`) from `deploy/guest.lock`; released in 0.2.0. |
 | 12 | banshee-v advert marker: every role's advert carries feature 2 = `0x5642`, signed | 2026-12-10 | PR 45 (`0c4c895`), live on the Pi. openHop forks until upstream releases openhop_core#192 and openhop_repeater#627; then pin upstream and drop the forks. |
