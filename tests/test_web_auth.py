@@ -264,3 +264,18 @@ def test_home_addresses_are_allowed(address: str) -> None:
 )
 def test_other_addresses_are_refused(address: str | None) -> None:
     assert not home_network(address)
+
+
+def test_setup_codes_are_random_and_easy_to_type(tmp_path: Path) -> None:
+    codes = {AdminStore(tmp_path / f"a{n}" / "admin.json").setup_code for n in range(20)}
+    assert len(codes) == 20
+    for code in codes:
+        assert code is not None and len(code) == 9 and code[4] == "-"
+        assert not set(code) & set("01OIL")  # Nothing to misread.
+
+
+def test_a_set_up_console_has_no_setup_code(tmp_path: Path) -> None:
+    store = AdminStore(tmp_path / "admin.json")
+    store.complete_setup(GOOD)
+    assert AdminStore(tmp_path / "admin.json").setup_code is None
+    assert not (tmp_path / "setup-code.txt").exists()

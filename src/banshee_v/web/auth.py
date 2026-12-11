@@ -27,6 +27,19 @@ LOCK_SECONDS = 15 * 60
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**14, 8, 1
 
 Clock = Callable[[], float]
+# Console security AC7: the setup code, in letters and digits nobody misreads.
+CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+SETUP_CODE_FILE = "setup-code.txt"
+
+
+def new_setup_code() -> str:
+    """Eight random characters as two groups of four: about 40 bits."""
+    pick = "".join(secrets.choice(CODE_LETTERS) for _ in range(8))
+    return f"{pick[:4]}-{pick[4:]}"
+
+
+def _plain(code: str) -> str:
+    return "".join(ch for ch in code.upper() if ch.isalnum())
 
 
 class AuthError(Exception):
@@ -57,6 +70,8 @@ class AdminStore:
         self._lock = threading.Lock()
         self._stored: tuple[int, int, int, bytes, bytes] | None = None
         self.damaged = False
+        self.setup_code: str | None = None
+        self._code_file = path.with_name(SETUP_CODE_FILE)
         if path.exists():
             try:
                 self._stored = self._parse(path.read_text("utf-8"))
@@ -64,6 +79,12 @@ class AdminStore:
                 # Fail closed: never offer first run over a file someone may have tampered with.
                 self.damaged = True
                 log.error("admin file %s is damaged (%s); fix or remove it by hand", path, error)
+        if self.is_set_up():
+            self._code_file.unlink(missing_ok=True)
+        else:
+            # AC7: made afresh at each start until used; owner-only beside the admin file.
+            self.setup_code = new_setup_code()
+            write_atomic(self._code_file, self.setup_code + "\n")
 
     @staticmethod
     def _parse(text: str) -> tuple[int, int, int, bytes, bytes]:
@@ -79,12 +100,25 @@ class AdminStore:
     def is_set_up(self) -> bool:
         return self._stored is not None or self.damaged
 
-    def complete_setup(self, password: str) -> None:
-        """First run: the first password set wins; afterwards only change_password changes it."""
+    def complete_setup(self, password: str, code: str | None = None) -> None:
+        """First run: the first password set wins; afterwards only change_password changes it.
+
+        From the screen, code is what was typed: it must be the setup code (AC7); a wrong one
+        is a WrongCodeError. None is for code on the host itself (tests, tools).
+        """
         with self._lock:
             if self.is_set_up():
                 raise AuthError("The admin password is already set.")
+            if code is not None and not (
+                self.setup_code is not None
+                and hmac.compare_digest(_plain(code).encode(), _plain(self.setup_code).encode())
+            ):
+                raise WrongCodeError(
+                    "That setup code is not right; it is in the log: journalctl -u banshee-v"
+                )
             self._save(password)
+            self.setup_code = None
+            self._code_file.unlink(missing_ok=True)
 
     def change_password(self, current: str, new: str) -> None:
         """AC15: needs the current password; WrongCodeError if it is not right."""

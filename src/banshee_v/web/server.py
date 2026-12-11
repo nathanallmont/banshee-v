@@ -16,9 +16,12 @@ log = logging.getLogger(__name__)
 
 async def start_admin(admin: AdminSettings, console: Console) -> web.AppRunner | None:
     store = AdminStore(admin.admin_file)
-    if not store.is_set_up():
-        # AC1: the first visitor on the home network sets the password.
-        log.warning("admin screen first run: open it to set the admin password")
+    if store.setup_code is not None:
+        # AC1, console security AC7: whoever sets the password needs this code from the log.
+        log.warning(
+            "admin screen first run: open it and set the admin password with setup code %s",
+            store.setup_code,
+        )
     runner = web.AppRunner(build_app(store, Sessions(), Lockout(), console), access_log=None)
     try:
         await runner.setup()

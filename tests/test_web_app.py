@@ -40,6 +40,7 @@ def csrf_of(html: str) -> str:
 async def set_up(client: Any, store: AdminStore) -> None:
     page = await client.get("/setup")
     form = {"csrf": csrf_of(await page.text()), "password": GOOD, "confirm": GOOD}
+    form["code"] = str(store.setup_code)
     response = await client.post("/setup", data=form, allow_redirects=False)
     assert response.status == 303
 
@@ -82,6 +83,7 @@ def test_setup_refusals_leave_first_run_open(tmp_path: Path) -> None:
         csrf = csrf_of(await (await client.get("/setup")).text())
         for password, confirm in [("short", "short"), (GOOD, GOOD + "x")]:
             form = {"csrf": csrf, "password": password, "confirm": confirm}
+            form["code"] = str(store.setup_code)
             response = await client.post("/setup", data=form)
             assert response.status == 400
             text = await response.text()
@@ -186,3 +188,43 @@ def test_only_the_home_network_is_answered() -> None:
         assert (await home_only(_request_from("8.8.8.8"), handler)).status == 403
 
     asyncio.run(main())
+
+
+def test_first_run_needs_the_setup_code(tmp_path: Path, monkeypatch: Any) -> None:
+    """Console security AC7: someone else on the home network cannot claim the console."""
+    monkeypatch.setattr(auth, "_who", lambda address: "192.168.1.9")
+
+    async def body(client: Any, store: AdminStore) -> None:
+        code = store.setup_code
+        assert code and (tmp_path / "setup-code.txt").read_text("utf-8").strip() == code
+        page = await (await client.get("/setup")).text()
+        assert 'name="code"' in page and code not in page  # Asked for, never shown.
+        for wrong in ("", "AAAA-AAAA"):
+            form = {"csrf": csrf_of(page), "password": GOOD, "confirm": GOOD, "code": wrong}
+            response = await client.post("/setup", data=form)
+            assert response.status == 400 and "setup code" in await response.text()
+            page = await response.text()
+        assert not store.is_set_up()
+        # Typed loosely (lower case, spaces) it still counts; used once, then gone.
+        loose = code.lower().replace("-", " - ")
+        form = {"csrf": csrf_of(page), "password": GOOD, "confirm": GOOD, "code": loose}
+        assert (await client.post("/setup", data=form, allow_redirects=False)).status == 303
+        assert store.is_set_up() and store.setup_code is None
+        assert not (tmp_path / "setup-code.txt").exists()
+
+    run(tmp_path, body)
+
+
+def test_wrong_setup_codes_count_towards_the_lock(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.setattr(auth, "_who", lambda address: "192.168.1.9")
+
+    async def body(client: Any, store: AdminStore) -> None:
+        page = await (await client.get("/setup")).text()
+        for _ in range(MAX_FAILURES):
+            form = {"csrf": csrf_of(page), "password": GOOD, "confirm": GOOD, "code": "nope"}
+            page = await (await client.post("/setup", data=form)).text()
+        form = {"csrf": csrf_of(page), "password": GOOD, "confirm": GOOD}
+        form["code"] = str(store.setup_code)
+        assert (await client.post("/setup", data=form)).status == 429
+
+    run(tmp_path, body)
