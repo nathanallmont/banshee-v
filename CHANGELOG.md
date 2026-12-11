@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The admin screen is served over HTTPS (port 8443, `admin.https_port`) with a certificate made on the host at first start and kept; its fingerprint is logged at each start. The old port (8080) only sends browsers to HTTPS. Cookies are Secure.
+- First run needs a one-time setup code from `journalctl -u banshee-v`, so nobody else on the home network can claim the screen first.
+- Wrong passwords lock out only the address that sent them (an IPv6 address by its /64); the host itself is never locked out.
+- Showing or downloading a private key, or a companion's backup, asks for the admin password again.
+- Changing the admin password signs out every other browser; a session ends after 7 days even in use.
+- A guest's radio port is taken over only by a connection that gives its token; nothing else on the host can knock a room server or repeater off.
+- Role names in the settings file follow the admin screen's rule (letters, digits, - or _).
+- Adding a room server or repeater that is refused leaves no passwords file behind.
 - Room servers and repeaters no longer write the host's network byte counts (every 10 s) or noise floor samples (every 30 s) to their database: about 350 MB a day each to the SD card, for figures with no use on a virtual radio. banshee-v sets `metrics.network_usage: false` and `metrics.noise_floor_interval_s: 0` in each guest's config at every start; `deploy/guest.lock` moves to the owner's openhop_repeater fork commit that adds both settings.
 - CI and release workflows use each GitHub action at a fixed commit, not a movable version tag, and checkout no longer leaves the token in the working copy.
 - The readers' group is looked up once per start, and a shared file already set right is left alone.

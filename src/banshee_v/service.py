@@ -162,8 +162,7 @@ async def _run_radio(
             await set_receive_amplifier(radio, settings.receive_amplifier)
         await manager.start_all()
         if settings.admin is not None and not admin:
-            runner = await start_admin(settings.admin, console)
-            admin.extend([runner] if runner is not None else [])
+            admin.extend(await start_admin(settings.admin, console))
         notify("READY=1")
         log.info("started with roles %s", ", ".join(roles))
         while not stop.is_set() and not restart.is_set():

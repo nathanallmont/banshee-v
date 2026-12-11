@@ -53,6 +53,18 @@ The same two commands install banshee-v the first time and update it later. The 
 
 A host set up by hand with `/opt/banshee-v/room-venv` is moved to `guest-venv`: the settings are rewritten (the old copy kept as `banshee-v.toml.before-guest-venv`), and `room-venv` is removed by the next install once banshee-v has restarted.
 
+## The admin screen
+
+With an `[admin]` table in the settings, open `https://<host>:8443/` from a browser on the home network (`http://<host>:8080/` sends you there).
+
+| Step | What |
+| ---- | ---- |
+| Certificate | banshee-v makes its own the first time (`console-cert.pem` beside the admin file) and keeps it. Browsers warn that nobody vouches for it: check the fingerprint the browser shows against the one in `journalctl -u banshee-v` ("certificate SHA-256"), then accept it once |
+| First run | Set the admin password with the setup code from `journalctl -u banshee-v` (also in `setup-code.txt` beside the admin file, readable by banshee-v only). The code works once |
+| Signing in | Five wrong passwords from one address lock that address out for 15 minutes; the host itself (`https://localhost:8443/`) is never locked out |
+| Keys and backups | Showing or downloading a private key, or a companion's backup, asks for the admin password again |
+| Sessions | Changing the password signs out every other browser; any session ends after 12 hours unused or 7 days at most |
+
 ## Reading banshee-v's figures from another program
 
 Another program on the same host may read two files, read-only, once its user is in the group `banshee-v-read` (the installer makes the group; add a reader with `sudo usermod -aG banshee-v-read <user>`, then restart that program). Every other banshee-v file stays banshee-v's alone.

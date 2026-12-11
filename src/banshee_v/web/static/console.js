@@ -247,18 +247,20 @@ source.onerror = () => {
 
 // Each form's reply is shown beside its own button.
 function noteFor(form) {
-  let note = form.querySelector(':scope > [data-f="message"]');
+  let note = form.querySelector(
+    ':scope > [data-f="message"], :scope > .act-row > [data-f="message"]',
+  );
   if (!note) {
     note = document.createElement("p");
     note.dataset.f = "message";
     note.setAttribute("role", "status");
     note.setAttribute("aria-live", "polite");
-    const button = form.querySelector(':scope > button[type="submit"]');
-    if (button) {
+    const buttons = form.querySelectorAll(':scope > button[type="submit"]');
+    if (buttons.length) {
       const row = document.createElement("div");
       row.className = "act-row";
-      button.replaceWith(row);
-      row.append(button, note);
+      buttons[0].replaceWith(row);
+      row.append(...buttons, note);
     }
   }
   return note;
@@ -291,7 +293,11 @@ for (const form of document.querySelectorAll("form.act")) {
     button.disabled = true;
     try {
       const submitter = event.submitter;
-      const response = await fetch(submitter?.formAction || form.action, {
+      // A button's own formaction, if it has one (formAction alone falls back to the page).
+      const action = submitter?.hasAttribute("formaction")
+        ? submitter.formAction
+        : form.action;
+      const response = await fetch(action, {
         method: "POST",
         headers: { "X-CSRF": form.elements.csrf.value },
         body: new FormData(form, submitter),

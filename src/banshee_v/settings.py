@@ -64,8 +64,17 @@ class AdminSettings:
     """The admin screen (ADR 0004): off unless [admin] is in the file."""
 
     listen: str
-    port: int
+    port: int  # Plain HTTP: only sends browsers to https_port (console security AC8).
     admin_file: Path
+    https_port: int = 8443
+
+    @property
+    def cert_file(self) -> Path:
+        return self.admin_file.with_name("console-cert.pem")
+
+    @property
+    def key_file(self) -> Path:
+        return self.admin_file.with_name("console-key.pem")
 
 
 @dataclass(frozen=True)
@@ -339,7 +348,7 @@ def _modem(data: Any, base: Path) -> ModemSettings:
 def _admin(data: Any, base: Path, roles: tuple[RoleSettings, ...]) -> AdminSettings:
     if not isinstance(data, dict):
         raise ValueError("admin must be a table")
-    _table(data, "admin", {"listen", "port", "admin_file"})
+    _table(data, "admin", {"listen", "port", "admin_file"}, {"https_port"})
     listen = _get(data, "listen", str, "admin")
     try:
         ipaddress.ip_address(listen)
@@ -348,7 +357,13 @@ def _admin(data: Any, base: Path, roles: tuple[RoleSettings, ...]) -> AdminSetti
     port = _in_range(data, "port", (1024, 65535), "admin")
     if port in {role.port for role in roles}:
         raise ValueError("admin.port is already a role's port")
-    return AdminSettings(listen, port, _path(_get(data, "admin_file", str, "admin"), base))
+    https_port = (
+        _in_range(data, "https_port", (1024, 65535), "admin") if "https_port" in data else 8443
+    )
+    if https_port == port or https_port in {role.port for role in roles}:
+        raise ValueError("admin.https_port must differ from admin.port and every role's port")
+    admin_file = _path(_get(data, "admin_file", str, "admin"), base)
+    return AdminSettings(listen, port, admin_file, https_port)
 
 
 def _preset(

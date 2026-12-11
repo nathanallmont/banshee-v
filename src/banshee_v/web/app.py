@@ -67,6 +67,16 @@ async def headers(request: web.Request, handler: Handler) -> web.StreamResponse:
 
 
 @web.middleware
+async def https_only(request: web.Request, handler: Handler) -> web.StreamResponse:
+    """Over HTTPS: browsers keep to it, and cookies are only ever sent over it."""
+    response = await handler(request)
+    response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    for cookie in response.cookies.values():
+        cookie["secure"] = True
+    return response
+
+
+@web.middleware
 async def signed_in(request: web.Request, handler: Handler) -> web.StreamResponse:
     """AC2: all but setup, sign-in and assets need a live session; posts need its CSRF."""
     if request.path in PUBLIC or request.path.startswith("/static/"):
@@ -247,11 +257,18 @@ async def _closing(app: web.Application) -> None:
 
 
 def build_app(
-    store: AdminStore, sessions: Sessions, lockout: Lockout, console: Console | None = None
+    store: AdminStore,
+    sessions: Sessions,
+    lockout: Lockout,
+    console: Console | None = None,
+    *,
+    secure: bool = False,
 ) -> web.Application:
-    app = web.Application(
-        middlewares=[home_only, headers, signed_in], client_max_size=MAX_FORM_BYTES
-    )
+    """The screen; secure when served over HTTPS (console security AC8): Secure cookies, HSTS."""
+    middlewares = [home_only, headers, signed_in]
+    if secure:
+        middlewares.insert(1, https_only)
+    app = web.Application(middlewares=middlewares, client_max_size=MAX_FORM_BYTES)
     app[STORE], app[SESSIONS], app[LOCKOUT] = store, sessions, lockout
     app[CLOSING] = asyncio.Event()
     if console is not None:

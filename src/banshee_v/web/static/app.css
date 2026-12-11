@@ -228,8 +228,9 @@ input::placeholder {
 .act-row {
   grid-column: 1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 8px 16px;
   width: max-content;
   max-width: calc(100vw - 80px);
 }
