@@ -12,6 +12,14 @@ python3 -m venv /opt/banshee-v/venv
 /opt/banshee-v/venv/bin/pip install --require-hashes --no-deps -r "$repo/requirements.lock"
 /opt/banshee-v/venv/bin/pip install --no-deps "$repo"
 install -m 0644 "$repo/deploy/banshee-v.service" /etc/systemd/system/banshee-v.service
+# Guest isolation (review finding 11): room servers and repeaters run as banshee-v-guest, each in
+# its own unit, which banshee-v may start and stop through polkit and nothing more.
+command -v pkcheck >/dev/null || { echo "install polkit first (sudo apt install polkitd): banshee-v starts room servers and repeaters through it" >&2; exit 1; }
+id banshee-v-guest >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home /var/lib/banshee-v-guests --shell /usr/sbin/nologin banshee-v-guest
+install -d -m 2770 -o banshee-v-guest -g banshee-v-guest /var/lib/banshee-v-guests
+install -m 0644 "$repo/deploy/banshee-v-guest@.service" "/etc/systemd/system/banshee-v-guest@.service"
+install -d -m 0755 /etc/polkit-1/rules.d
+install -m 0644 "$repo/deploy/banshee-v.polkit.rules" /etc/polkit-1/rules.d/50-banshee-v.rules
 if [ ! -f /etc/banshee-v/banshee-v.toml ]; then
   install -m 0600 -o banshee-v -g banshee-v "$repo/deploy/banshee-v.example.toml" /etc/banshee-v/banshee-v.toml
   echo "Edit /etc/banshee-v/banshee-v.toml (frequency, transmit power, modem, roles), then: systemctl enable --now banshee-v"
@@ -22,6 +30,13 @@ systemctl daemon-reload
 # pointing at the hand-made room-venv move to guest-venv. room-venv goes once nothing runs from it.
 bash "$repo/deploy/install-guest.sh"
 /opt/banshee-v/venv/bin/python -m banshee_v.guest_install /etc/banshee-v/banshee-v.toml
+# Guest isolation AC4: each guest's database moves to /var/lib/banshee-v-guests, with banshee-v
+# (and so its guests) stopped while it moves.
+if /opt/banshee-v/venv/bin/python -m banshee_v.guest_move --needed /etc/banshee-v/banshee-v.toml; then
+  systemctl stop banshee-v 2>/dev/null || true
+  /opt/banshee-v/venv/bin/python -m banshee_v.guest_move /etc/banshee-v/banshee-v.toml
+  echo "banshee-v was stopped to move the guests' databases; start it again: systemctl start banshee-v"
+fi
 if [ -d /opt/banshee-v/room-venv ]; then
   if pgrep -f /opt/banshee-v/room-venv/ >/dev/null; then
     echo "room-venv is still in use; restart banshee-v, then run this again to remove it"

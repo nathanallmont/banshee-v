@@ -16,6 +16,7 @@ from banshee_v import room_passwords
 from banshee_v.budget import AirtimeBudget
 from banshee_v.companion_state import read_state, set_prefs
 from banshee_v.edits import guest_location
+from banshee_v.files import write_atomic
 from banshee_v.roles import AdvertRefusedError, Role, RoleManager
 from banshee_v.settings import RoleSettings, Settings
 from banshee_v.settings_file import Raw, SettingsFile
@@ -177,12 +178,26 @@ class Control:
         log.info("admin changed the passwords of %s", name)
         return f"Passwords saved; {name} restarted with them."
 
-    def save_new_room_passwords(self, name: str, admin: str, guest: str) -> None:
-        """Item 79: a new room's passwords, written before the room is added and first built."""
+    def save_new_room_passwords(self, name: str, admin: str, guest: str) -> Callable[[], None]:
+        """Item 79: a new room's passwords, written before the room is added and first built.
+
+        Returns the undo for a refused add (console security AC3): the file goes back to how it
+        was, removed if it was not there.
+        """
         if any(r.name == name for r in self.settings.roles):
             raise ValueError(f"{name} is already a role")
         keys = self.settings.roles[0].key_file.parent
-        room_passwords.save(room_passwords.path_for(keys / f"{name}.key", name), admin, guest)
+        path = room_passwords.path_for(keys / f"{name}.key", name)
+        before = path.read_bytes() if path.exists() else None
+        room_passwords.save(path, admin, guest)
+
+        def undo() -> None:
+            if before is None:
+                path.unlink(missing_ok=True)
+            else:
+                write_atomic(path, before.decode("utf-8"))
+
+        return undo
 
     async def restart_radio(self) -> None:
         log.info("admin restarted the radio")

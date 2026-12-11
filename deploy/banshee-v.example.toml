@@ -54,10 +54,12 @@ port = 5000
 # bind = "0.0.0.0"
 # allow = ["192.168.1.23"]
 
-# The admin screen (off unless this table is here). Home network only; open
-# http://<host>:8080/ and set the admin password (the first visitor sets it). Plain HTTP on the
-# LAN: the password and any exported key cross the home Wi-Fi unencrypted.
+# The admin screen (off unless this table is here). Home network only, over HTTPS with a
+# certificate made on this host at first start (browsers warn once; README). Open
+# https://<host>:8443/ (http://<host>:8080/ sends you there) and set the admin password with
+# the setup code from `journalctl -u banshee-v`.
 # [admin]
 # listen = "0.0.0.0"
 # port = 8080
+# https_port = 8443
 # admin_file = "/var/lib/banshee-v/admin.json"

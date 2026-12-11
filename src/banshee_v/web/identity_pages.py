@@ -13,20 +13,29 @@ def identity_forms(role: dict[str, Any], csrf: str) -> str:
     name = str(role["name"])
     base = f"/roles/{name}"
     plain = hidden(csrf, None)
-    show = (
+    # Console security AC6: nothing that holds the key leaves without the admin password again.
+    again = field(
+        "password",
+        "Admin password, to export",
+        kind="password",
+        scope=f"{name}-export",
+        required="",
+        autocomplete="current-password",
+    )
+    backup = (
+        f'<button type="submit" class="quiet" formaction="{escape(base)}/backup">'
+        "Download backup</button>"
+        if role["kind"] == "companion"
+        else ""
+    )
+    exports = (
         f'<form method="post" action="{escape(base)}/key" class="act edit-form show-key">'
-        f'{plain}<button type="submit" class="quiet">Show private key</button>'
+        f"{plain}{again}"
+        '<button type="submit" class="quiet">Show private key</button>'
+        f'<button type="submit" class="quiet" formaction="{escape(base)}/key/download">'
+        f"Download private key</button>{backup}"
         '<output class="key" data-f="key"></output></form>'
     )
-    files = (
-        f'<form method="post" action="{escape(base)}/key/download" class="edit-form">'
-        f'{plain}<button type="submit" class="quiet">Download private key</button></form>'
-    )
-    if role["kind"] == "companion":
-        files += (
-            f'<form method="post" action="{escape(base)}/backup" class="edit-form">'
-            f'{plain}<button type="submit" class="quiet">Download backup</button></form>'
-        )
     paste = plain + field(
         "key",
         "Private key to import",
@@ -44,4 +53,4 @@ def identity_forms(role: dict[str, Any], csrf: str) -> str:
         warn=True,
         confirm=f"Give {name} this identity? It restarts; the old key file is kept.",
     )
-    return f'<div class="identity"><h3>Identity</h3>{show}{files}{load}</div>'
+    return f'<div class="identity"><h3>Identity</h3>{exports}{load}</div>'

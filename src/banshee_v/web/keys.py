@@ -15,3 +15,4 @@ LOCKOUT = web.AppKey("lockout", Lockout)
 CSRF = web.RequestKey("csrf", str)
 CONSOLE = web.AppKey("console", Console)
 CLOSING = web.AppKey("closing", asyncio.Event)
+COOKIE = "bv_session"  # The session cookie.

@@ -64,8 +64,17 @@ class AdminSettings:
     """The admin screen (ADR 0004): off unless [admin] is in the file."""
 
     listen: str
-    port: int
+    port: int  # Plain HTTP: only sends browsers to https_port (console security AC8).
     admin_file: Path
+    https_port: int = 8443
+
+    @property
+    def cert_file(self) -> Path:
+        return self.admin_file.with_name("console-cert.pem")
+
+    @property
+    def key_file(self) -> Path:
+        return self.admin_file.with_name("console-key.pem")
 
 
 @dataclass(frozen=True)
@@ -203,6 +212,13 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
     return settings
 
 
+def check_role_name(name: str) -> str:
+    """A role's name: letters, digits, - or _ (it goes into file names, addresses and pages)."""
+    if not name or not all(ch.isalnum() or ch in "-_" for ch in name):
+        raise ValueError("role name must be letters, digits, - or _, with no spaces")
+    return name
+
+
 def _role(entry: Any, index: int, base: Path) -> RoleSettings:
     where = f"roles[{index}]"
     if not isinstance(entry, dict):
@@ -222,6 +238,10 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
             | {"send_rule"},
             {"node_name", "advert_interval_hours", "latitude", "longitude"},
         )
+    try:
+        name = check_role_name(_get(entry, "name", str, where))
+    except ValueError as err:
+        raise ValueError(f"{where}.name: {err}") from None
     port = _in_range(entry, "port", (1024, 65_535), where)
     node_name = ""
     if "node_name" in entry:
@@ -230,7 +250,7 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
         except ValueError as err:
             raise ValueError(f"{where}.node_name: {err}") from None
     role = RoleSettings(
-        name=_get(entry, "name", str, where),
+        name=name,
         kind=kind,
         share=float(_get(entry, "share", (int, float), where)),
         key_file=_path(_get(entry, "key_file", str, where), base),
@@ -328,7 +348,7 @@ def _modem(data: Any, base: Path) -> ModemSettings:
 def _admin(data: Any, base: Path, roles: tuple[RoleSettings, ...]) -> AdminSettings:
     if not isinstance(data, dict):
         raise ValueError("admin must be a table")
-    _table(data, "admin", {"listen", "port", "admin_file"})
+    _table(data, "admin", {"listen", "port", "admin_file"}, {"https_port"})
     listen = _get(data, "listen", str, "admin")
     try:
         ipaddress.ip_address(listen)
@@ -337,7 +357,13 @@ def _admin(data: Any, base: Path, roles: tuple[RoleSettings, ...]) -> AdminSetti
     port = _in_range(data, "port", (1024, 65535), "admin")
     if port in {role.port for role in roles}:
         raise ValueError("admin.port is already a role's port")
-    return AdminSettings(listen, port, _path(_get(data, "admin_file", str, "admin"), base))
+    https_port = (
+        _in_range(data, "https_port", (1024, 65535), "admin") if "https_port" in data else 8443
+    )
+    if https_port == port or https_port in {role.port for role in roles}:
+        raise ValueError("admin.https_port must differ from admin.port and every role's port")
+    admin_file = _path(_get(data, "admin_file", str, "admin"), base)
+    return AdminSettings(listen, port, admin_file, https_port)
 
 
 def _preset(

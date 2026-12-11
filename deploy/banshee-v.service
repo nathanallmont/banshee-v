@@ -13,15 +13,35 @@ RestartSec=5
 WatchdogSec=90
 User=banshee-v
 Group=banshee-v
-SupplementaryGroups=dialout plugdev banshee-v-read
+# banshee-v-guest: to hand room servers and repeaters their configs (guest isolation).
+SupplementaryGroups=dialout plugdev banshee-v-read banshee-v-guest
 RuntimeDirectory=banshee-v
 StateDirectory=banshee-v
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-ReadWritePaths=/etc/banshee-v
+ReadWritePaths=/etc/banshee-v -/var/lib/banshee-v-guests
 UMask=0077
+# Review finding 13: nothing banshee-v does needs more than this.
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target

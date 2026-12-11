@@ -91,6 +91,7 @@ def setup_page(csrf: str, error: str | None = None) -> str:
         f'<input type="hidden" name="csrf" value="{escape(csrf)}">'
         "<p>Create the admin password to finish setting up this radio.</p>"
         f"{_error(error)}"
+        + _field("code", "Setup code", kind="text", hint="From journalctl -u banshee-v")
         + _field("password", "Password", auto="new-password", hint="At least 12 characters")
         + _field("confirm", "Confirm password", auto="new-password")
         + '<button type="submit">Create password</button></form>'

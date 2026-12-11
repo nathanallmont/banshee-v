@@ -7,6 +7,7 @@ import json
 import logging
 import re
 import socket
+import ssl
 from pathlib import Path
 from typing import Any
 
@@ -179,10 +180,13 @@ def free_port() -> int:
 def test_the_service_serves_the_screen_and_logs_first_run(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    port = free_port()
+    port, secure = free_port(), free_port()
     extra = ADMIN.replace(ANY, "127.0.0.1").replace("8080", str(port))
+    extra += f"https_port = {secure}\n"
     settings = load_settings(settings_file(tmp_path, extra.replace('bind = "192.0.2.1"\n', "")))
     seen: list[int] = []
+    insecure = ssl.create_default_context()  # The screen's own certificate (AC8).
+    insecure.check_hostname, insecure.verify_mode = False, ssl.CERT_NONE
 
     async def body() -> None:
         stop = asyncio.Event()
@@ -199,13 +203,18 @@ def test_the_service_serves_the_screen_and_logs_first_run(
         async with aiohttp.ClientSession() as session:
             response = await session.get(f"http://127.0.0.1:{port}/", allow_redirects=False)
             seen.append(response.status)
+            assert response.headers["Location"] == f"https://127.0.0.1:{secure}/"
+            response = await session.get(
+                f"https://127.0.0.1:{secure}/", ssl=insecure, allow_redirects=False
+            )
+            seen.append(response.status)
         stop.set()
         await task
 
     with caplog.at_level(logging.WARNING):
         asyncio.run(body())
-    assert seen == [303]
-    assert "first run" in caplog.text
+    assert seen == [308, 303]
+    assert "first run" in caplog.text and "setup code" in caplog.text
 
 
 def test_a_busy_port_leaves_the_radio_running(

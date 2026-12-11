@@ -19,11 +19,12 @@ from banshee_v.marker import MARK
 
 Path_ = tuple[str | int, ...]
 _ROOM = ("identities", "room_servers", 0)
+STORAGE: Path_ = ("storage", "storage_dir")
 COMMON: list[Path_] = [
     ("radio_type",),
     ("radio",),
     ("modem_tcp",),
-    ("storage", "storage_dir"),
+    STORAGE,
     ("http", "enabled"),
 ]
 # Periodic writes the guest makes to its database that mean nothing on a virtual radio: the
@@ -180,13 +181,17 @@ def prepare(
     secrets: Path,
     rule: str,
     location: tuple[float, float] | None = None,
+    storage: Path | None = None,
 ) -> None:
     """Write or refresh the guest's config before it starts; keep a copy of its passwords.
 
     A location from the screen is shared like the advert interval: it goes in when it changes.
+    A storage folder given here (guest isolation) wins over the template's, like the rest it owns.
     """
     rule = rule if rule in OWNED else "room_server"
     fresh = _fresh(template, values, secrets)
+    if storage is not None:
+        _set(fresh, STORAGE, str(storage))
     if location is not None:
         for path, coordinate in zip(LOCATION[rule], location, strict=True):
             _set(fresh, path, coordinate)
@@ -195,8 +200,10 @@ def prepare(
         render_config(template, out, {**values, **room_passwords.for_config(secrets)})
         written = _load(out)
         _apply_shared(written, fresh, rule, _screen_file(out))  # Records the screen's values.
-        if location is not None:
-            for path, coordinate in zip(LOCATION[rule], location, strict=True):
+        if storage is not None:
+            _set(written, STORAGE, str(storage))
+        if location is not None or storage is not None:
+            for path, coordinate in zip(LOCATION[rule], location or (), strict=False):
                 _set(written, path, coordinate)
             write_atomic(out, yaml.safe_dump(written, allow_unicode=True, sort_keys=False))
         _quiet_written(out)

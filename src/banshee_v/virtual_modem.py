@@ -93,8 +93,18 @@ class ModemConfig:
         )
 
 
+@dataclass
+class _Link:
+    """One connection to the modem port; it serves the guest only once it gives the token."""
+
+    writer: asyncio.StreamWriter
+    authed: bool = False
+    configured: bool = False
+
+
 class VirtualModem:
-    """Serves one guest on 127.0.0.1; a new connection replaces the old one."""
+    """Serves one guest on 127.0.0.1; a connection that gives the token replaces the old one
+    (console security AC1), so nothing else on the host can knock the guest off."""
 
     def __init__(
         self,
@@ -113,9 +123,7 @@ class VirtualModem:
         self._port = port
         self._tx_filter = tx_filter
         self._server: asyncio.Server | None = None
-        self._writer: asyncio.StreamWriter | None = None
-        self._authed = False
-        self._configured = False
+        self._active: _Link | None = None
         self._started = time.monotonic()
         self.refused = 0
         self.address: tuple[str, int] = ("127.0.0.1", port)
@@ -123,7 +131,7 @@ class VirtualModem:
     @property
     def ready(self) -> bool:
         """True once a guest has signed in and asked for the right radio settings."""
-        return self._authed and self._configured and self._writer is not None
+        return self._active is not None and self._active.configured
 
     async def start(self) -> None:
         self._radio.set_rx_callback(self._on_rx)
@@ -131,61 +139,64 @@ class VirtualModem:
 
     async def stop(self) -> None:
         self._radio.set_rx_callback(None)
-        if self._writer is not None:
-            self._writer.close()
+        if self._active is not None:
+            self._active.writer.close()
         if self._server is not None:
             self._server.close()
             await self._server.wait_closed()
-        self._server = self._writer = None
+        self._server, self._active = None, None
 
     def _on_rx(self, data: bytes, rssi: int | None = None, snr: float | None = None) -> None:
-        if not self.ready or self._writer is None:
+        active = self._active
+        if active is None or not active.configured:
             return
         r = rssi if rssi is not None else 0
         s = round((snr if snr is not None else 0.0) * 10)
-        self._writer.write(frame(RX_PACKET, struct.pack("<hhh", r, s, r) + data))
+        active.writer.write(frame(RX_PACKET, struct.pack("<hhh", r, s, r) + data))
 
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        if self._writer is not None:
-            self._writer.close()
-        self._writer, self._authed, self._configured = writer, False, False
+        link = _Link(writer)
         buffer = bytearray()
         try:
             while chunk := await reader.read(4096):
                 buffer += chunk
                 for cmd, payload in _parse(buffer):
-                    reply = await self._handle(cmd, payload)
+                    reply = await self._handle(link, cmd, payload)
                     if reply is not None:
                         writer.write(reply)
                         await writer.drain()
         except (ConnectionError, OSError):
             pass
         finally:
-            if self._writer is writer:
-                self._writer, self._authed, self._configured = None, False, False
+            if self._active is link:
+                self._active = None
             writer.close()
             with contextlib.suppress(ConnectionError, OSError):
                 await writer.wait_closed()
 
-    async def _handle(self, cmd: int, payload: bytes) -> bytes | None:
+    async def _handle(self, link: _Link, cmd: int, payload: bytes) -> bytes | None:
         if cmd == AUTH:
-            self._authed = hmac.compare_digest(payload, self._token)
-            if not self._authed:
+            link.authed = hmac.compare_digest(payload, self._token)
+            if not link.authed:
                 log.warning("guest on port %d gave a wrong token", self._port)
-            return frame(AUTH_OK) if self._authed else frame(ERROR, bytes([ERR_UNAUTHORIZED]))
-        if not self._authed:
+                return frame(ERROR, bytes([ERR_UNAUTHORIZED]))
+            if self._active is not None and self._active is not link:
+                self._active.writer.close()  # The guest reconnected: the old link goes.
+            self._active = link
+            return frame(AUTH_OK)
+        if not link.authed:
             return frame(ERROR, bytes([ERR_UNAUTHORIZED]))
         if cmd == PING:
             return frame(PING)
         if cmd == SET_CONFIG:
-            self._configured = self._config.matches(payload)
-            if not self._configured:
+            link.configured = self._config.matches(payload)
+            if not link.configured:
                 log.warning("guest on port %d asked for other radio settings", self._port)
                 return frame(ERROR, bytes([ERR_INVALID_CONFIG]))
             return frame(CONFIG_RESP, self._config.packed())
         if cmd == GET_CONFIG:
             return frame(CONFIG_RESP, self._config.packed())
-        if not self._configured:
+        if not link.configured:
             return frame(ERROR, bytes([ERR_INVALID_CONFIG]))
         return await self._handle_running(cmd, payload)
 

@@ -14,6 +14,7 @@ from banshee_v.settings import load_settings
 from banshee_v.web.app import build_app
 from banshee_v.web.auth import AdminStore, Lockout, Sessions
 from banshee_v.web.console import Console
+from banshee_v.web.keys import SESSIONS as SESSIONS_KEY
 from test_control import started
 from test_settings_keys import GOOD, GUEST, write
 from test_web_console import PASSWORD
@@ -204,8 +205,11 @@ def test_change_password_and_sign_out_everywhere(tmp_path: Path) -> None:
         assert status == 400 and "current password" in reply["message"]
         status, reply = await post(client, "/admin/password", {**change, "confirm": "other"})
         assert status == 400 and "differ" in reply["message"]
-        status, _ = await post(client, "/admin/password", {**change, "current": PASSWORD})
-        assert status == 200
+        other = client.app[SESSIONS_KEY].create()  # Another browser, signed in.
+        status, reply = await post(client, "/admin/password", {**change, "current": PASSWORD})
+        assert status == 200 and "signed out" in reply["message"]
+        assert client.app[SESSIONS_KEY].get(other[0]) is None  # Console security AC4.
+        assert (await client.get("/", allow_redirects=False)).status == 200  # This one stays.
         status, reply = await post(client, "/admin/sign-out-all", {"csrf": form["csrf"]})
         assert status == 200 and reply["reload"]
         response = await client.get("/", allow_redirects=False)
@@ -242,3 +246,24 @@ def test_without_a_room_server_to_copy_add_role_offers_companion_only(tmp_path: 
         assert '<span class="device-sub">companion</span>' in home
 
     run(tmp_path, body)
+
+
+def test_a_refused_room_add_leaves_no_passwords(tmp_path: Path) -> None:
+    """Console security AC3: passwords are only kept for a room that was added."""
+
+    async def body(client: Any, form: dict[str, str], control: Any) -> None:
+        keys = control.settings.roles[0].key_file.parent
+        room = {"kind": "room_server", "name": "hall", "node_name": "Hall", "port": "5011"}
+        room |= {"share": "1", "admin_password": "a-pass", "guest_password": "g-pass"}
+        stale = {**form, "version": "0000000000000000"}  # Another window saved first.
+        status, _ = await post(client, "/roles/add", {**stale, **room})
+        assert status == 409
+        assert not (keys / "hall.passwords.json").exists()
+        # A passwords file kept from a removed role is put back as it was.
+        kept = keys / "hall.passwords.json"
+        kept.write_text('{"admin_password": "old"}\n', "utf-8")
+        status, _ = await post(client, "/roles/add", {**stale, **room})
+        assert status == 409
+        assert kept.read_text("utf-8") == '{"admin_password": "old"}\n'
+
+    run(tmp_path, body, GOOD + GUEST)

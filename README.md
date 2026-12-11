@@ -24,7 +24,7 @@ Status: live on one home radio, a Heltec V4 on a Raspberry Pi. Packaging for oth
 
 ## Install and update
 
-On a Debian or Raspberry Pi OS host with `git` and `python3-venv`, take a release from [Releases](https://github.com/nathanallmont/banshee-v/releases) and check it before installing (replace `X.Y.Z`; the last check needs the GitHub CLI `gh`):
+On a Debian or Raspberry Pi OS host with `git`, `python3-venv` and `polkitd`, take a release from [Releases](https://github.com/nathanallmont/banshee-v/releases) and check it before installing (replace `X.Y.Z`; the last check needs the GitHub CLI `gh`):
 
 ```
 curl -LO https://github.com/nathanallmont/banshee-v/releases/download/vX.Y.Z/banshee-v-X.Y.Z.tar.gz
@@ -50,8 +50,25 @@ The same two commands install banshee-v the first time and update it later. The 
 | Templates | `room-server.yaml.template` and `repeater.yaml.template` in `/etc/banshee-v`, only when missing |
 | Settings | `/etc/banshee-v/banshee-v.toml` from the example, only when missing; edit it, then `systemctl enable --now banshee-v` |
 | Modem | A udev rule so only banshee-v uses the USB modem |
+| Room servers and repeaters, kept apart | The user `banshee-v-guest`, the folder `/var/lib/banshee-v-guests`, the unit `banshee-v-guest@.service` and a polkit rule that lets banshee-v start and stop those units only (below) |
+
+**Room servers and repeaters run as their own user.** They run openhop_repeater, which reads packets from anyone on the mesh, so each runs as `banshee-v-guest` in its own unit (`systemctl status banshee-v-guest@<role>`, `journalctl -u banshee-v-guest@<role>`). It sees only its own config and database in `/var/lib/banshee-v-guests`; banshee-v's keys, settings and admin password are out of its reach, and the companion and admin screen refuse its connections. banshee-v keeps its own copy of each guest's config (the role's `config_file`), hands it over before each start and takes back what the MeshCore app changed. In this mode a guest's `command` setting is not used: the unit runs `/opt/banshee-v/guest-venv`. The first install with this moves each guest's database to `/var/lib/banshee-v-guests/<role>`, stopping banshee-v while it does. Without the installer (development, other systems) guests run as banshee-v's own user, and banshee-v says so in its log.
+
+Both units are locked down with systemd's sandboxing; `systemd-analyze security banshee-v` shows the result.
 
 A host set up by hand with `/opt/banshee-v/room-venv` is moved to `guest-venv`: the settings are rewritten (the old copy kept as `banshee-v.toml.before-guest-venv`), and `room-venv` is removed by the next install once banshee-v has restarted.
+
+## The admin screen
+
+With an `[admin]` table in the settings, open `https://<host>:8443/` from a browser on the home network (`http://<host>:8080/` sends you there).
+
+| Step | What |
+| ---- | ---- |
+| Certificate | banshee-v makes its own the first time (`console-cert.pem` beside the admin file) and keeps it. Browsers warn that nobody vouches for it: check the fingerprint the browser shows against the one in `journalctl -u banshee-v` ("certificate SHA-256"), then accept it once |
+| First run | Set the admin password with the setup code from `journalctl -u banshee-v` (also in `setup-code.txt` beside the admin file, readable by banshee-v only). The code works once |
+| Signing in | Five wrong passwords from one address lock that address out for 15 minutes; the host itself (`https://localhost:8443/`) is never locked out |
+| Keys and backups | Showing or downloading a private key, or a companion's backup, asks for the admin password again |
+| Sessions | Changing the password signs out every other browser; any session ends after 12 hours unused or 7 days at most |
 
 ## Reading banshee-v's figures from another program
 

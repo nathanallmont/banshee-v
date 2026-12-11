@@ -9,6 +9,7 @@ import os
 from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 
+from banshee_v import isolation
 from banshee_v.files import write_atomic
 from banshee_v.switch import TxResult, VirtualRadio
 from banshee_v.virtual_modem import ModemConfig, VirtualModem
@@ -34,7 +35,8 @@ def render_config(template: Path, out: Path, values: dict[str, str]) -> None:
 
 
 class GuestRole:
-    """Starts the virtual modem, then the guest process; the role ends if the process ends."""
+    """Starts the virtual modem, then the guest (its own systemd unit where the installer set
+    that up, otherwise a child process); the role ends if the guest ends."""
 
     def __init__(
         self,
@@ -46,6 +48,7 @@ class GuestRole:
         tx_filter: Callable[[bytes], bool] | None,
         prepare: Callable[[], None] | None = None,
         advert: Callable[[VirtualRadio | None, bool], Awaitable[TxResult | None]] | None = None,
+        unit: str | None = None,
     ) -> None:
         self._command = list(command)
         self._config = config
@@ -54,6 +57,7 @@ class GuestRole:
         self._tx_filter = tx_filter
         self._prepare = prepare
         self._advert = advert
+        self._unit = unit  # Guest isolation AC1: the role's name, run as its own systemd unit.
         self._radio: VirtualRadio | None = None
         self.modem: VirtualModem | None = None
 
@@ -75,6 +79,13 @@ class GuestRole:
         )
         await modem.start()
         self.modem, self._radio = modem, radio
+        if self._unit is not None:
+            try:
+                await isolation.run_unit(self._unit)
+            finally:
+                await modem.stop()
+                self.modem = self._radio = None
+            return
         process: asyncio.subprocess.Process | None = None
         try:
             process = await asyncio.create_subprocess_exec(*self._command, env=guest_env())

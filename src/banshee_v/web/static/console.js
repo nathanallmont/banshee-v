@@ -247,18 +247,20 @@ source.onerror = () => {
 
 // Each form's reply is shown beside its own button.
 function noteFor(form) {
-  let note = form.querySelector(':scope > [data-f="message"]');
+  let note = form.querySelector(
+    ':scope > [data-f="message"], :scope > .act-row > [data-f="message"]',
+  );
   if (!note) {
     note = document.createElement("p");
     note.dataset.f = "message";
     note.setAttribute("role", "status");
     note.setAttribute("aria-live", "polite");
-    const button = form.querySelector(':scope > button[type="submit"]');
-    if (button) {
+    const buttons = form.querySelectorAll(':scope > button[type="submit"]');
+    if (buttons.length) {
       const row = document.createElement("div");
       row.className = "act-row";
-      button.replaceWith(row);
-      row.append(button, note);
+      buttons[0].replaceWith(row);
+      row.append(...buttons, note);
     }
   }
   return note;
@@ -286,18 +288,33 @@ for (const form of document.querySelectorAll("form.act")) {
       !window.confirm(form.dataset.confirm.replace(/\?$/, route + "?"))
     )
       return;
-    const button = form.querySelector("button");
+    const button = event.submitter || form.querySelector("button");
     const note = noteFor(form);
     button.disabled = true;
     try {
-      const response = await fetch(form.action, {
+      const submitter = event.submitter;
+      // A button's own formaction, if it has one (formAction alone falls back to the page).
+      const action = submitter?.hasAttribute("formaction")
+        ? submitter.formAction
+        : form.action;
+      const response = await fetch(action, {
         method: "POST",
         headers: { "X-CSRF": form.elements.csrf.value },
-        body: new FormData(form),
+        body: new FormData(form, submitter),
         credentials: "same-origin",
       });
       if (response.status === 401 || response.status === 403)
         window.location.reload();
+      const saved = response.headers.get("Content-Disposition") || "";
+      if (response.ok && saved.startsWith("attachment")) {
+        // A file to keep: save it under the name the screen gave it.
+        const name = /filename\*=UTF-8''([^;]+)/.exec(saved);
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(await response.blob());
+        link.download = name ? decodeURIComponent(name[1]) : "download";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      }
       const reply = response.headers
         .get("Content-Type")
         ?.startsWith("application/json")
@@ -311,7 +328,7 @@ for (const form of document.querySelectorAll("form.act")) {
       }
       const shown = form.querySelector('[data-f="key"]');
       if (shown && reply?.key) shown.textContent = reply.key;
-      if (response.ok && !shown) settle(form);
+      if (response.ok) settle(form);
       if (reply?.reload) setTimeout(() => window.location.reload(), 1200);
     } finally {
       button.disabled = false;

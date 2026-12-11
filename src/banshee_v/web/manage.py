@@ -17,7 +17,7 @@ from banshee_v.control import Control
 from banshee_v.presets import CUSTOM, PRESETS
 from banshee_v.settings_file import SettingsConflictError, SettingsDamagedError
 from banshee_v.web.auth import AuthError, WrongCodeError
-from banshee_v.web.keys import CONSOLE, LOCKOUT, STORE
+from banshee_v.web.keys import CONSOLE, COOKIE, LOCKOUT, SESSIONS, STORE
 
 log = logging.getLogger(__name__)
 Form = dict[str, str]
@@ -121,12 +121,6 @@ async def add_role(request: web.Request, control: Control, form: Form) -> str:
         ports.check, control.settings, edits.whole(form.get("port", ""), "port")
     )
     name = _role_name(control, form, form.get("node_name", ""), form.get("kind", ""))
-    if form.get("kind") in ("room_server", "repeater"):
-        control.save_new_room_passwords(
-            name,
-            form.get("admin_password", ""),
-            form.get("guest_password", ""),
-        )
     edit = edits.add_role(
         control.settings,
         form.get("kind", ""),
@@ -135,7 +129,19 @@ async def add_role(request: web.Request, control: Control, form: Form) -> str:
         edits.whole(form.get("port", ""), "port"),
         edits.number(form.get("share", ""), "share") / 100,
     )
-    return await control.change(_version(form), edit)
+    undo = None
+    if form.get("kind") in ("room_server", "repeater"):
+        undo = control.save_new_room_passwords(
+            name,
+            form.get("admin_password", ""),
+            form.get("guest_password", ""),
+        )
+    try:
+        return await control.change(_version(form), edit)
+    except BaseException:
+        if undo is not None:
+            undo()  # Console security AC3: a refused add leaves no passwords behind.
+        raise
 
 
 async def edit_radio(request: web.Request, control: Control, form: Form) -> str:
@@ -176,7 +182,7 @@ async def change_password(request: web.Request) -> web.StreamResponse:
 
 async def _new_password(request: web.Request, form: Form) -> str:
     lockout = request.app[LOCKOUT]
-    if lockout.locked_for():
+    if lockout.locked_for(request.remote):
         raise AuthError("too many wrong passwords; wait and try again.")
     if form.get("new", "") != form.get("confirm", ""):
         raise AuthError("the two new passwords differ.")
@@ -184,11 +190,12 @@ async def _new_password(request: web.Request, form: Form) -> str:
         store = request.app[STORE]
         await asyncio.to_thread(store.change_password, form.get("current", ""), form["new"])
     except WrongCodeError:
-        lockout.failed()
+        lockout.failed(request.remote)
         raise
-    lockout.succeeded()
-    log.info("admin password changed from %s", request.remote)
-    return "Password changed."
+    lockout.succeeded(request.remote)
+    ended = request.app[SESSIONS].end_others(request.cookies.get(COOKIE, ""))
+    log.info("admin password changed from %s; %d other sessions ended", request.remote, ended)
+    return "Password changed. Every other browser is signed out."
 
 
 def _control(request: web.Request) -> Control:
@@ -230,9 +237,31 @@ def disposition(filename: str, ascii_name: str) -> str:
     return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename, safe='')}"
 
 
+async def _password_again(request: web.Request) -> web.Response | None:
+    """Console security AC6: the admin password once more before a key leaves; a refusal or None.
+
+    A wrong one counts towards the sign-in lock of the address that sent it (AC5).
+    """
+    lockout = request.app[LOCKOUT]
+    if lockout.locked_for(request.remote):
+        return reply("Not exported: too many wrong passwords; wait and try again.", 429)
+    password = str((await request.post()).get("password", ""))
+    if not await asyncio.to_thread(request.app[STORE].check_password, password):
+        lockout.failed(request.remote)
+        log.warning("admin export refused from %s: wrong password", request.remote)
+        return reply("Not exported: that password is not right.", 400)
+    lockout.succeeded(request.remote)
+    return None
+
+
 async def show_key(request: web.Request) -> web.StreamResponse:
     """AC6: the role's private key, shown to the signed-in admin as the MeshCore app shows it."""
     name = request.match_info["name"]
+    # An unknown role is a 404 before any password is asked.
+    if not any(r.name == name for r in _control(request).settings.roles):
+        raise web.HTTPNotFound()
+    if (refused := await _password_again(request)) is not None:
+        return refused
     try:
         key = identity.export_key(_control(request), name, str(request.remote))
     except KeyError:
@@ -246,6 +275,10 @@ async def show_key(request: web.Request) -> web.StreamResponse:
 
 async def download_backup(request: web.Request) -> web.StreamResponse:
     name = request.match_info["name"]
+    if not any(r.name == name for r in _control(request).settings.roles):
+        raise web.HTTPNotFound()
+    if (refused := await _password_again(request)) is not None:
+        return refused
     try:
         backup = identity.export_role_backup(_control(request), name, str(request.remote))
     except KeyError:

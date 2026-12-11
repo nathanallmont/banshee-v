@@ -11,7 +11,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from banshee_v import ports
+from banshee_v import isolation, ports
 from banshee_v.network import home_network
 from banshee_v.roles import AdvertRefusedError
 from banshee_v.settings_file import SettingsDamagedError
@@ -25,11 +25,10 @@ from banshee_v.web.auth import (
 )
 from banshee_v.web.console import Console
 from banshee_v.web.console_page import console_body
-from banshee_v.web.keys import CLOSING, CONSOLE, CSRF, LOCKOUT, SESSIONS, STORE
+from banshee_v.web.keys import CLOSING, CONSOLE, COOKIE, CSRF, LOCKOUT, SESSIONS, STORE
 
 log = logging.getLogger(__name__)
 
-COOKIE = "bv_session"
 FORM_COOKIE = "bv_form"  # Double-submit token for the two forms used before signing in.
 STATIC = Path(__file__).with_name("static")
 PUBLIC = frozenset({"/setup", "/sign-in"})
@@ -55,6 +54,17 @@ async def home_only(request: web.Request, handler: Handler) -> web.StreamRespons
             "admin screen refused %s %s from %s", request.method, request.path, request.remote
         )
         return web.Response(status=403, text="Home network only.")
+    transport = request.transport
+    if transport is not None and isolation.from_guest(
+        transport.get_extra_info("peername"), transport.get_extra_info("sockname")
+    ):
+        # Guest isolation AC3: a room server or repeater is on 127.0.0.1 but is not the owner.
+        log.warning(
+            "admin screen refused %s %s from a room server or repeater",
+            request.method,
+            request.path,
+        )
+        return web.Response(status=403, text="Not for room servers or repeaters.")
     return await handler(request)
 
 
@@ -64,6 +74,16 @@ async def headers(request: web.Request, handler: Handler) -> web.StreamResponse:
     response.headers.update(HEADERS)
     if not request.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@web.middleware
+async def https_only(request: web.Request, handler: Handler) -> web.StreamResponse:
+    """Over HTTPS: browsers keep to it, and cookies are only ever sent over it."""
+    response = await handler(request)
+    response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    for cookie in response.cookies.values():
+        cookie["secure"] = True
     return response
 
 
@@ -120,22 +140,24 @@ async def setup_post(request: web.Request) -> web.StreamResponse:
     form = await _checked_form(request)
     if form is None:
         return _form_page(pages.setup_page, "That page had gone stale; try again.", 403)
-    if lockout.locked_for():
-        return _form_page(pages.setup_page, _locked(lockout), 429)
+    if lockout.locked_for(request.remote):
+        return _form_page(pages.setup_page, _locked(lockout, request.remote), 429)
     if form.get("password") != form.get("confirm"):
         return _form_page(pages.setup_page, "The two passwords differ.", 400)
     try:
-        await asyncio.to_thread(store.complete_setup, form.get("password", ""))
+        await asyncio.to_thread(
+            store.complete_setup, form.get("password", ""), form.get("code", "")
+        )
     except AuthError as error:
         if isinstance(error, WrongCodeError):
-            lockout.failed()
+            lockout.failed(request.remote)
         return _form_page(pages.setup_page, str(error), 400)
     log.info("admin password set from %s", request.remote)
     raise web.HTTPSeeOther("/sign-in")
 
 
-def _locked(lockout: Lockout) -> str:
-    minutes = (lockout.locked_for() + 59) // 60
+def _locked(lockout: Lockout, address: str | None) -> str:
+    minutes = (lockout.locked_for(address) + 59) // 60
     return f"Too many wrong tries. Sign-in is locked for {minutes} more minutes."
 
 
@@ -152,13 +174,13 @@ async def sign_in_post(request: web.Request) -> web.StreamResponse:
     form = await _checked_form(request)
     if form is None:
         return _form_page(pages.sign_in_page, "That page had gone stale; try again.", 403)
-    if lockout.locked_for():
-        return _form_page(pages.sign_in_page, _locked(lockout), 429)
+    if lockout.locked_for(request.remote):
+        return _form_page(pages.sign_in_page, _locked(lockout, request.remote), 429)
     if not await asyncio.to_thread(store.check_password, form.get("password", "")):
-        lockout.failed()
+        lockout.failed(request.remote)
         log.warning("admin sign-in failed from %s", request.remote)
         return _form_page(pages.sign_in_page, "That password is not right.", 401)
-    lockout.succeeded()
+    lockout.succeeded(request.remote)
     token, _ = request.app[SESSIONS].create()
     log.info("admin signed in from %s", request.remote)
     response = web.HTTPSeeOther("/")
@@ -246,11 +268,18 @@ async def _closing(app: web.Application) -> None:
 
 
 def build_app(
-    store: AdminStore, sessions: Sessions, lockout: Lockout, console: Console | None = None
+    store: AdminStore,
+    sessions: Sessions,
+    lockout: Lockout,
+    console: Console | None = None,
+    *,
+    secure: bool = False,
 ) -> web.Application:
-    app = web.Application(
-        middlewares=[home_only, headers, signed_in], client_max_size=MAX_FORM_BYTES
-    )
+    """The screen; secure when served over HTTPS (console security AC8): Secure cookies, HSTS."""
+    middlewares = [home_only, headers, signed_in]
+    if secure:
+        middlewares.insert(1, https_only)
+    app = web.Application(middlewares=middlewares, client_max_size=MAX_FORM_BYTES)
     app[STORE], app[SESSIONS], app[LOCKOUT] = store, sessions, lockout
     app[CLOSING] = asyncio.Event()
     if console is not None:
