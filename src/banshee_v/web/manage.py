@@ -121,12 +121,6 @@ async def add_role(request: web.Request, control: Control, form: Form) -> str:
         ports.check, control.settings, edits.whole(form.get("port", ""), "port")
     )
     name = _role_name(control, form, form.get("node_name", ""), form.get("kind", ""))
-    if form.get("kind") in ("room_server", "repeater"):
-        control.save_new_room_passwords(
-            name,
-            form.get("admin_password", ""),
-            form.get("guest_password", ""),
-        )
     edit = edits.add_role(
         control.settings,
         form.get("kind", ""),
@@ -135,7 +129,19 @@ async def add_role(request: web.Request, control: Control, form: Form) -> str:
         edits.whole(form.get("port", ""), "port"),
         edits.number(form.get("share", ""), "share") / 100,
     )
-    return await control.change(_version(form), edit)
+    undo = None
+    if form.get("kind") in ("room_server", "repeater"):
+        undo = control.save_new_room_passwords(
+            name,
+            form.get("admin_password", ""),
+            form.get("guest_password", ""),
+        )
+    try:
+        return await control.change(_version(form), edit)
+    except BaseException:
+        if undo is not None:
+            undo()  # Console security AC3: a refused add leaves no passwords behind.
+        raise
 
 
 async def edit_radio(request: web.Request, control: Control, form: Form) -> str:

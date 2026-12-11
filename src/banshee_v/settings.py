@@ -203,6 +203,13 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
     return settings
 
 
+def check_role_name(name: str) -> str:
+    """A role's name: letters, digits, - or _ (it goes into file names, addresses and pages)."""
+    if not name or not all(ch.isalnum() or ch in "-_" for ch in name):
+        raise ValueError("role name must be letters, digits, - or _, with no spaces")
+    return name
+
+
 def _role(entry: Any, index: int, base: Path) -> RoleSettings:
     where = f"roles[{index}]"
     if not isinstance(entry, dict):
@@ -222,6 +229,10 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
             | {"send_rule"},
             {"node_name", "advert_interval_hours", "latitude", "longitude"},
         )
+    try:
+        name = check_role_name(_get(entry, "name", str, where))
+    except ValueError as err:
+        raise ValueError(f"{where}.name: {err}") from None
     port = _in_range(entry, "port", (1024, 65_535), where)
     node_name = ""
     if "node_name" in entry:
@@ -230,7 +241,7 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
         except ValueError as err:
             raise ValueError(f"{where}.node_name: {err}") from None
     role = RoleSettings(
-        name=_get(entry, "name", str, where),
+        name=name,
         kind=kind,
         share=float(_get(entry, "share", (int, float), where)),
         key_file=_path(_get(entry, "key_file", str, where), base),

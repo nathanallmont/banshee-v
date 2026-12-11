@@ -242,3 +242,24 @@ def test_without_a_room_server_to_copy_add_role_offers_companion_only(tmp_path: 
         assert '<span class="device-sub">companion</span>' in home
 
     run(tmp_path, body)
+
+
+def test_a_refused_room_add_leaves_no_passwords(tmp_path: Path) -> None:
+    """Console security AC3: passwords are only kept for a room that was added."""
+
+    async def body(client: Any, form: dict[str, str], control: Any) -> None:
+        keys = control.settings.roles[0].key_file.parent
+        room = {"kind": "room_server", "name": "hall", "node_name": "Hall", "port": "5011"}
+        room |= {"share": "1", "admin_password": "a-pass", "guest_password": "g-pass"}
+        stale = {**form, "version": "0000000000000000"}  # Another window saved first.
+        status, _ = await post(client, "/roles/add", {**stale, **room})
+        assert status == 409
+        assert not (keys / "hall.passwords.json").exists()
+        # A passwords file kept from a removed role is put back as it was.
+        kept = keys / "hall.passwords.json"
+        kept.write_text('{"admin_password": "old"}\n', "utf-8")
+        status, _ = await post(client, "/roles/add", {**stale, **room})
+        assert status == 409
+        assert kept.read_text("utf-8") == '{"admin_password": "old"}\n'
+
+    run(tmp_path, body, GOOD + GUEST)

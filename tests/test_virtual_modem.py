@@ -183,3 +183,35 @@ def test_the_modem_listens_on_localhost_only() -> None:
         await switch.stop()
 
     run(body)
+
+
+def test_a_connection_without_the_token_never_knocks_the_guest_off() -> None:
+    """Console security AC1: only a connection that gives the token replaces the guest."""
+
+    async def body() -> None:
+        radio, switch, modem, port, _ = await setup()
+        guest = client(port)
+        heard: list[bytes] = []
+        guest.set_rx_callback(heard.append)
+        assert await asyncio.to_thread(guest.begin)
+        assert await wait_for(lambda: modem.ready)
+        # A stranger connects and says nothing, then one gives a wrong token.
+        silent = await asyncio.open_connection("127.0.0.1", port)
+        await asyncio.sleep(0.1)
+        intruder = client(port, token="wrong")
+        await asyncio.to_thread(intruder.begin)
+        await asyncio.sleep(0.2)
+        assert modem.ready
+        radio.hear(b"\x11still-here")
+        assert await wait_for(lambda: heard == [b"\x11still-here"])
+        assert await guest.send(b"\x22still-sending") is not None
+        silent[1].close()
+        await asyncio.to_thread(intruder.cleanup)
+        # The guest itself reconnecting with the token still takes over.
+        again = client(port)
+        assert await asyncio.to_thread(again.begin)
+        assert await wait_for(lambda: modem.ready)
+        await asyncio.to_thread(guest.cleanup)
+        await teardown(switch, modem, again)
+
+    run(body)

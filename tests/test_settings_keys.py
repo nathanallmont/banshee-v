@@ -109,6 +109,9 @@ def test_good_settings_load_with_defaults_and_paths_beside_the_file(tmp_path: Pa
         (('device = "/dev/ttyACM0"', 'host = "x"'), "device"),
         (("health_interval_s = 30", "health_interval_s = 0"), "health_interval_s"),
         (('state_file = "state/second.json"\n', ""), "state_file"),
+        # Console security AC2: the screen's role name rule holds for the file too.
+        (('name = "companion"', 'name = "bad\\"><script>"'), r"roles\[0\]\.name"),
+        (('name = "companion"', 'name = "two words"'), r"roles\[0\]\.name"),
     ],
 )
 def test_bad_settings_are_refused_naming_the_problem(

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from banshee_v.presets import CUSTOM, PRESETS
-from banshee_v.settings import Settings
+from banshee_v.settings import Settings, check_role_name
 
 Raw = dict[str, Any]
 Edit = Callable[[Raw], None]
@@ -122,8 +122,7 @@ def add_role(
     """A new companion, room server or repeater; its key is made on the host when it is built."""
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {', '.join(KINDS)}")
-    if not name or not all(ch.isalnum() or ch in "-_" for ch in name):
-        raise ValueError("role name must be letters, digits, - or _, with no spaces")
+    check_role_name(name)
     keys = settings.roles[0].key_file.parent
     states = [r.state_file.parent for r in settings.roles if r.state_file is not None]
     state = states[0] if states else keys.parent / "state"
