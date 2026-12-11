@@ -117,11 +117,15 @@ function showStrip(s) {
     warn: !ok,
     bright: ok,
   });
+  // As a % of the hour: small figures keep two places so a few seconds still show.
+  const hour = Math.max(0.001, s.airtime_window_s);
+  const pct = (seconds, places) => `${+((100 * seconds) / hour).toFixed(places)}%`;
+  const usedPct = (100 * s.airtime_used_s) / hour;
   setTile("airtime", {
-    value: `${s.airtime_used_s.toFixed(1)} s`,
+    value: pct(s.airtime_used_s, usedPct < 1 ? 2 : 1),
     caption: short
-      ? `of ${s.airtime_limit_s.toFixed(0)} s`
-      : `of ${s.airtime_limit_s.toFixed(0)} s an hour`,
+      ? `of ${pct(s.airtime_limit_s, 1)}`
+      : `of ${pct(s.airtime_limit_s, 1)} an hour`,
     run: used,
     warn: used >= 80,
   });

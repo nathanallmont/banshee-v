@@ -109,6 +109,7 @@ class Console:
                     "advert_interval_hours": role.advert_interval_hours,
                     "location": self._location(role.name),
                     "phone_access": role.bind != "127.0.0.1",
+                    "bind": role.bind,
                     "allow": list(role.allow),
                     "client": self._client(role.name),
                     "path_hash_bytes": self._path_hash(role.name),
@@ -130,6 +131,7 @@ class Console:
             "receive_amplifier": settings.receive_amplifier,
             "airtime_used_s": round(self._airtime_used_s(), 2),
             "airtime_limit_s": round(settings.total_fraction * settings.window_s, 2),
+            "airtime_window_s": settings.window_s,
             "roles": roles,
         }
 
