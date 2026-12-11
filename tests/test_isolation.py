@@ -227,7 +227,7 @@ def test_the_installer_moves_each_guests_database_once(tmp_path: Path) -> None:
     settings = _settings(tmp_path, old)
     assert guest_move.moves(settings, guests) == [(old, guests / "room")]
     for source, target in guest_move.moves(settings, guests):
-        guest_move.move(source, target, os.getuid() if hasattr(os, "getuid") else 0, 0)
+        guest_move.move(source, target, getattr(os, "getuid", int)(), getattr(os, "getgid", int)())
     assert (guests / "room" / "room.db").read_text() == "messages"
     assert not old.exists()
     assert guest_move.moves(settings, guests) == []  # Done: never again.
