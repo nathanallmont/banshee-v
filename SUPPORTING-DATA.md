@@ -1,4 +1,8 @@
-# Room server reading on the Pi (AC15), 2026-12-11
+# banshee-v supporting data
+
+Measurements and findings that back the backlog and requirements. Newest first.
+
+## Room server reading on the Pi (AC15), 2026-12-11
 
 Backlog item 3. High Charity's `meshcore-hypervisor.md` AC15 asked for 24 hours of figures against its cost line ("tens of MB of memory"; posts on SD, capped; one 10% airtime budget).
 
