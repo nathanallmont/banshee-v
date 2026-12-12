@@ -9,6 +9,7 @@ import pytest
 import yaml  # type: ignore[import-untyped]
 
 from banshee_v import guest_config, room_passwords
+from banshee_v.companion_state import device_version
 
 DEPLOY = Path(__file__).resolve().parents[1] / "deploy"
 KEY = base64.b64encode(bytes(range(64))).decode()
@@ -23,6 +24,8 @@ VALUES = {
     "node_name": "Relay",
     "advert_interval_hours": "12",
 }
+
+SOFTWARE = f"banshee-v {device_version()}"
 
 
 def setup(tmp_path: Path, rule: str = "repeater") -> tuple[Path, Path, Path]:
@@ -59,11 +62,25 @@ def test_app_changes_survive_a_restart(tmp_path: Path) -> None:
     save(out, data)
     guest_config.prepare(template, out, VALUES, secrets, "repeater")
     kept = load(out)
-    # The app's mesh settings stay; banshee-v adds only its advert marker (item 12).
+    # The app's mesh settings stay; banshee-v adds only its advert marker (item 12) and name.
     assert kept["repeater"]["cache_ttl"] == 99
-    assert kept["mesh"] == {"flood_max": 3, "advert_feature2": 0x5642}
+    assert kept["mesh"] == {
+        "flood_max": 3,
+        "advert_feature2": 0x5642,
+        "software_name": SOFTWARE,
+    }
     assert kept["repeater"]["security"]["admin_password"] == "set-in-app"
     assert room_passwords.read(secrets)["admin_password"] == "set-in-app"  # Mirrored.
+
+
+def test_the_guest_says_it_is_banshee_v(tmp_path: Path) -> None:
+    template, out, secrets = setup(tmp_path)
+    assert load(out)["mesh"]["software_name"] == SOFTWARE  # First start.
+    data = load(out)
+    data["mesh"]["software_name"] = "something else"
+    save(out, data)
+    guest_config.prepare(template, out, VALUES, secrets, "repeater")
+    assert load(out)["mesh"]["software_name"] == SOFTWARE  # Restored at each start.
 
 
 def test_banshee_vs_own_settings_are_refreshed(tmp_path: Path) -> None:

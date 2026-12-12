@@ -1,18 +1,20 @@
 """A guest's openHop config: written from its template on the first start, then kept as openHop
 saves it, changes made from the MeshCore app included. At each start banshee-v refreshes only the
 parts it owns (identity, modem link, radio, storage, name, advert interval, repeat mode, the
-banshee-v advert marker, the quiet metrics) and any
+banshee-v advert marker and software name, the quiet metrics) and any
 passwords set on the admin screen since the last start."""
 
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 import yaml  # type: ignore[import-untyped]
 
 from banshee_v import room_passwords
+from banshee_v.companion_state import DEVICE_MODEL, device_version
 from banshee_v.files import write_atomic
 from banshee_v.guest import render_config
 from banshee_v.marker import MARK
@@ -79,6 +81,9 @@ PASSWORDS: dict[str, dict[str, Path_]] = {
 }
 # Item 12: openhop_repeater (our fork until upstream releases it) puts this in its own adverts.
 MARKER: Path_ = ("mesh", "advert_feature2")
+# What the guest answers to "ver" ahead of openHop's versions (our fork's mesh.software_name).
+SOFTWARE: Path_ = ("mesh", "software_name")
+_MESH_LINE = re.compile(r"^mesh:[ \t]*\n", re.MULTILINE)
 _MISSING = object()
 
 
@@ -120,17 +125,35 @@ def _fresh(template: Path, values: dict[str, str], secrets: Path) -> dict[str, A
     return yaml.safe_load(text)  # type: ignore[no-any-return]
 
 
+def software_name() -> str:
+    """banshee-v and its version, as a guest names itself."""
+    return f"{DEVICE_MODEL} {device_version()}"
+
+
+def _mesh_owned() -> dict[Path_, Any]:
+    return {MARKER: MARK, SOFTWARE: software_name()}
+
+
 def _mark_written(out: Path) -> None:
-    """Item 12: the marker in a config just written from its template, keeping its layout."""
+    """Item 12's marker and the software name in a config just written, keeping its layout."""
     written = _load(out)
-    if _get(written, MARKER) == MARK:
+    owned = _mesh_owned()
+    wrong = {p: v for p, v in owned.items() if _get(written, p) != v}
+    if not wrong:
         return
-    if "mesh" not in written:
-        text = out.read_text("utf-8")
+    text = out.read_text("utf-8")
+    lines = "".join(f"  {path[-1]}: {json.dumps(value)}\n" for path, value in wrong.items())
+    found = _MESH_LINE.search(text)
+    if "mesh" not in written and found is None:
         tail = "" if text.endswith("\n") else "\n"
-        write_atomic(out, f"{text}{tail}mesh:\n  advert_feature2: {MARK}\n")
+        write_atomic(out, f"{text}{tail}mesh:\n{lines}")
         return
-    _set(written, MARKER, MARK)
+    if found is not None and all(_get(written, p) is _MISSING for p in wrong):
+        # Only keys the template lacks: add them under its mesh line.
+        write_atomic(out, text[: found.end()] + lines + text[found.end() :])
+        return
+    for path, value in owned.items():
+        _set(written, path, value)
     write_atomic(out, yaml.safe_dump(written, allow_unicode=True, sort_keys=False))
 
 
@@ -218,7 +241,8 @@ def prepare(
     _apply_shared(kept, fresh, rule, _screen_file(out))
     for kind, value in room_passwords.pending(secrets).items():
         _set(kept, PASSWORDS[rule][kind], value)
-    _set(kept, MARKER, MARK)
+    for path, value in _mesh_owned().items():
+        _set(kept, path, value)
     for path, value in QUIET.items():
         _set(kept, path, value)
     write_atomic(out, yaml.safe_dump(kept, allow_unicode=True, sort_keys=False))
