@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.metadata
 from pathlib import Path
+
+import pytest
 
 from banshee_v.companion_state import DEVICE_MODEL, PersistentFrameServer, device_version
 from test_repeat_and_path_hash import companion
@@ -34,9 +37,16 @@ def test_the_model_is_banshee_v(tmp_path: Path) -> None:
 
 
 def test_the_version_is_banshee_vs_own(tmp_path: Path) -> None:
-    version = device_version()
-    assert version and version[0].isdigit()
-    assert text(device_info(tmp_path)[VERSION]) == version
+    # The installed package's version; "unknown" when run from source (as in CI).
+    assert text(device_info(tmp_path)[VERSION]) == device_version()
+
+
+def test_an_uninstalled_banshee_v_says_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    def missing(name: str) -> str:
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(importlib.metadata, "version", missing)
+    assert device_version() == "unknown"
 
 
 def test_the_frame_keeps_meshcores_layout(tmp_path: Path) -> None:
