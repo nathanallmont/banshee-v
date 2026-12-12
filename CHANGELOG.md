@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Airtime classes (item 17, AC1): each outgoing packet is classed Urgent (ACK, PATH), Chat (messages and requests) or Bulk (adverts, traces and anything else, or unreadable) from its MeshCore header. Not used for sending yet.
+- Companions tell the MeshCore app (and anything reading their device info) that their model is "banshee-v" and their version is banshee-v's own, instead of openHop's default "pyMC-Companion" and protocol number "14.0".
+- Room servers and repeaters answer `ver` with "banshee-v <version>" first, then openHop's versions (set at each start as `mesh.software_name`; the guest program moves to fork commit 2478c98, which reads it).
 - Each companion's card on the admin screen starts with where the MeshCore app connects: this computer's IP address and the TCP port (or a note to turn on phone access first). The port fact now reads "TCP port".
 - The Airtime tile shows a percentage of the hour (for example 0.19% of 10% an hour) instead of seconds.
 - Room servers and repeaters run as their own user, `banshee-v-guest`, each in its own systemd unit (`banshee-v-guest@<role>.service`) that banshee-v starts and stops through a polkit rule allowing those units only. A guest can no longer read banshee-v's keys, settings, admin password or companion contacts, and the companion and admin screen refuse its connections from 127.0.0.1. The installer needs polkit (`sudo apt install polkitd`), makes the user, folder, unit and rule, and moves each guest's database to `/var/lib/banshee-v-guests/<role>` once; app changes in a guest's config are kept. Without the installer guests run as before, and banshee-v logs that they share its user.

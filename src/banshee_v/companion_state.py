@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import importlib.metadata
 import ipaddress
 import json
 import logging
@@ -24,6 +25,8 @@ from banshee_v.marker import MARK
 
 log = logging.getLogger(__name__)
 VERSION = 1
+# What the MeshCore app (and anything reading device info) sees as the companion's model.
+DEVICE_MODEL = "banshee-v"
 # Writes wait this long after a change, so a busy mesh costs the SD card one write a minute at most.
 SAVE_DELAY_S = 60.0
 # Settings the app may change that are not radio settings.
@@ -162,6 +165,14 @@ def app_name(raw: bytes) -> str | None:
     return clean or None
 
 
+def device_version() -> str:
+    """banshee-v's installed version, for the device info reply."""
+    try:
+        return importlib.metadata.version("banshee-v")
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"
+
+
 class PersistentFrameServer(CompanionFrameServer):  # type: ignore[misc]
     """Save hooks routed to the state file, plus MeshCore's raw-packet log push.
 
@@ -171,6 +182,8 @@ class PersistentFrameServer(CompanionFrameServer):  # type: ignore[misc]
     """
 
     def __init__(self, *args: Any, allow: tuple[str, ...] = (), **kwargs: Any) -> None:
+        kwargs.setdefault("device_model", DEVICE_MODEL)
+        kwargs.setdefault("device_version", device_version())
         super().__init__(*args, **kwargs)
         self._allow = frozenset(allow)
         self.client: str | None = None

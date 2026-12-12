@@ -168,7 +168,11 @@ def test_a_guest_config_carries_the_mark_on_first_start_and_after(tmp_path: Path
         out.write_text(yaml.safe_dump(kept), "utf-8")
         guest_config.prepare(template, out, VALUES, secrets, rule)
         mesh = yaml.safe_load(out.read_text("utf-8"))["mesh"]
-        assert mesh == {"advert_feature2": MARK, "default_region": "uk"}
+        assert mesh == {
+            "advert_feature2": MARK,
+            "default_region": "uk",
+            "software_name": guest_config.software_name(),
+        }
 
 
 def test_a_companion_marks_its_adverts_new_or_from_saved_state(tmp_path: Path) -> None:
