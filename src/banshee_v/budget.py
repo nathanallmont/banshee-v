@@ -1,4 +1,9 @@
-"""One airtime budget over a rolling window, shared by every role, with a share per role."""
+"""One airtime budget over a rolling window, shared by every role, with a share per role.
+
+A role over its share may borrow from the airtime no role is given (the total less every
+share). Borrowed airtime never comes out of another role's share, so each role can always
+send its own share (item 17, AC11: docs/requirements/airtime-scheduler.md).
+"""
 
 from __future__ import annotations
 
@@ -21,6 +26,7 @@ class Decision:
     allowed: bool
     reason: Reason
     wait_s: float | None = None
+    borrowed: bool = False
 
 
 @dataclass(frozen=True)
@@ -28,6 +34,7 @@ class _Use:
     at: float
     role: str
     airtime_s: float
+    borrowed: bool = False
 
 
 def _fraction(name: str, value: float, *, allow_zero: bool = False) -> float:
@@ -72,22 +79,32 @@ class AirtimeBudget:
         self._share_s = {role: share * self._window_s for role, share in shares.items()}
 
     def request(self, role: str, airtime_s: float) -> Decision:
-        """Reserve airtime for one packet if both the role and the total allow it."""
+        """Reserve airtime for one packet from the role's share, or else from the unshared pool."""
         share_s = self._share_s[role]
         if not math.isfinite(airtime_s) or airtime_s <= 0:
             raise ValueError("airtime must be a positive number of seconds")
-        if airtime_s > share_s + EPSILON:
+        pool_s = self.pool_s()
+        if airtime_s > max(share_s, pool_s) + EPSILON:
             return Decision(allowed=False, reason="never_fits")
         now = self._tick()
-        role_uses = [u for u in self._uses if u.role == role]
-        role_wait = self._wait(role_uses, share_s, airtime_s, now)
         total_wait = self._wait(self._uses, self._total_s, airtime_s, now)
-        if role_wait > 0:
-            return Decision(False, "over_role_share", max(role_wait, total_wait))
-        if total_wait > 0:
+        own = [u for u in self._uses if u.role == role and not u.borrowed]
+        own_wait = self._fit_wait(own, share_s, airtime_s, now)
+        if own_wait <= 0 and total_wait <= 0:
+            self._uses.append(_Use(now, role, airtime_s))
+            return Decision(allowed=True, reason="ok")
+        lent = [u for u in self._uses if u.borrowed]
+        pool_wait = self._fit_wait(lent, pool_s, airtime_s, now)
+        if pool_wait <= 0 and total_wait <= 0:
+            self._uses.append(_Use(now, role, airtime_s, borrowed=True))
+            return Decision(allowed=True, reason="ok", borrowed=True)
+        if own_wait <= 0 or pool_wait <= 0:
             return Decision(False, "over_total", total_wait)
-        self._uses.append(_Use(now, role, airtime_s))
-        return Decision(allowed=True, reason="ok")
+        return Decision(False, "over_role_share", max(min(own_wait, pool_wait), total_wait))
+
+    def pool_s(self) -> float:
+        """Airtime per window that no role is given: what a busy role may borrow."""
+        return max(0.0, self._total_s - sum(self._share_s.values()))
 
     def used_s(self, role: str | None = None) -> float:
         """Airtime used in the current window, by one role or by all."""
@@ -95,6 +112,23 @@ class AirtimeBudget:
             raise KeyError(role)
         self._tick()
         return sum(u.airtime_s for u in self._uses if role is None or u.role == role)
+
+    def borrowed_s(self, role: str | None = None) -> float:
+        """Borrowed airtime in the current window, by one role or by all."""
+        if role is not None and role not in self._share_s:
+            raise KeyError(role)
+        self._tick()
+        return sum(
+            u.airtime_s for u in self._uses if u.borrowed and (role is None or u.role == role)
+        )
+
+    def _fit_wait(
+        self, uses: Iterable[_Use], limit_s: float, airtime_s: float, now: float
+    ) -> float:
+        """As _wait, but infinite when the packet is bigger than the limit itself."""
+        if airtime_s > limit_s + EPSILON:
+            return math.inf
+        return self._wait(uses, limit_s, airtime_s, now)
 
     def _tick(self) -> float:
         # Never let time run backwards: a clock step back must not free budget.
@@ -114,4 +148,4 @@ class AirtimeBudget:
             freed += use.airtime_s
             if freed >= excess - EPSILON:
                 return use.at + self._window_s - now
-        raise AssertionError("unreachable: a packet that never fits is refused earlier")
+        raise AssertionError("unreachable: a packet bigger than the limit is refused earlier")

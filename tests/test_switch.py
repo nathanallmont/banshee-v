@@ -23,8 +23,9 @@ def run(test: Callable[[], Coroutine[Any, Any, None]]) -> None:
 
 
 def make(radio: FakeRadio, *, share: float = 0.04, max_queue: int = 32) -> RadioSwitch:
+    # Shares fill the total: nothing is left to borrow, so a role's share is its limit.
     budget = AirtimeBudget(
-        total_fraction=0.10, window_s=3600.0, shares={"companion": share, "room": share}
+        total_fraction=2 * share, window_s=3600.0, shares={"companion": share, "room": share}
     )
     return RadioSwitch(radio, budget, LORA, max_queue=max_queue)
 
