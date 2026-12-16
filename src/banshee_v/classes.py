@@ -13,6 +13,11 @@ URGENT: Class = 0
 CHAT: Class = 1
 BULK: Class = 2
 
+# AC3: how far into the hour's total each class may take the window's use. Fixed until
+# AC6 puts them on the admin screen.
+CEILINGS: dict[Class, float] = {URGENT: 1.0, CHAT: 0.90, BULK: 0.70}
+NAMES: dict[Class, str] = {URGENT: "urgent", CHAT: "chat", BULK: "bulk"}
+
 # MeshCore payload types (openHop protocol constants).
 REQ, RESPONSE, TXT_MSG, ACK, GRP_TXT, ANON_REQ, PATH = 0x00, 0x01, 0x02, 0x03, 0x05, 0x07, 0x08
 

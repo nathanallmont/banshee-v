@@ -2,8 +2,9 @@
 
 ## Unreleased
 
+- Priority queue (item 17, AC2, AC3, AC8): the radio sends Urgent packets first, then Chat, then Bulk, oldest first within a class. Bulk sends only while the hour's airtime is under 70% of the total, Chat under 90%, Urgent up to 100%; a packet over its ceiling is refused at once with a wait, so it never holds up one behind it. A full queue gives way to a higher class by dropping its newest lowest-class packet. Role shares, borrowing and the 10% cap are unchanged.
 - Airtime borrowing (item 17, AC11): a role over its share may borrow from the airtime no role is given (the total less every share; on the Pi, 4% of the hour). Each role keeps its own share, and the total cap still holds. A role card's airtime can now read above 100% of its share.
-- Airtime classes (item 17, AC1): each outgoing packet is classed Urgent (ACK, PATH), Chat (messages and requests) or Bulk (adverts, traces and anything else, or unreadable) from its MeshCore header. Not used for sending yet.
+- Airtime classes (item 17, AC1): each outgoing packet is classed Urgent (ACK, PATH), Chat (messages and requests) or Bulk (adverts, traces and anything else, or unreadable) from its MeshCore header.
 - Companions tell the MeshCore app (and anything reading their device info) that their model is "banshee-v" and their version is banshee-v's own, instead of openHop's default "pyMC-Companion" and protocol number "14.0".
 - Room servers and repeaters answer `ver` with "banshee-v <version>" first, then openHop's versions (set at each start as `mesh.software_name`; the guest program moves to fork commit 2478c98, which reads it).
 - Each companion's card on the admin screen starts with where the MeshCore app connects: this computer's IP address and the TCP port (or a note to turn on phone access first). The port fact now reads "TCP port".

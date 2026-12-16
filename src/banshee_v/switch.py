@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import heapq
 import inspect
+import itertools
 import logging
 import math
 import time
@@ -13,6 +15,7 @@ from typing import Any, Literal, Protocol
 
 from banshee_v.airtime import MAX_PAYLOAD_BYTES, LoraSettings, time_on_air_s
 from banshee_v.budget import AirtimeBudget
+from banshee_v.classes import CEILINGS, NAMES, Class, classify
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +66,53 @@ class _Pending:
     role: str
     data: bytes
     done: asyncio.Future[TxResult] = field(repr=False)
+    klass: Class = 2
+
+
+class _TxQueue:
+    """Item 17, AC2: highest class first (Urgent, Chat, Bulk), oldest first within a class."""
+
+    def __init__(self, max_size: int) -> None:
+        self._max = max_size
+        self._heap: list[tuple[int, int, _Pending]] = []
+        self._order = itertools.count()
+        self._ready = asyncio.Event()
+        self._closed = False
+
+    def full(self) -> bool:
+        return len(self._heap) >= self._max
+
+    def outranks_lowest(self, klass: Class) -> bool:
+        """True when a packet of this class ranks above the lowest packet queued."""
+        return any(klass < queued.klass for _, _, queued in self._heap)
+
+    def evict_lowest(self) -> _Pending:
+        """Take out the newest packet of the lowest class queued, to make room (AC8)."""
+        lowest = max(self._heap, key=lambda item: (item[0], item[1]))
+        self._heap.remove(lowest)
+        heapq.heapify(self._heap)
+        return lowest[2]
+
+    def put(self, pending: _Pending) -> None:
+        heapq.heappush(self._heap, (pending.klass, next(self._order), pending))
+        self._ready.set()
+
+    async def get(self) -> _Pending | None:
+        """The next packet to send, or None once closed (packets left are drained by close)."""
+        while not self._heap:
+            if self._closed:
+                return None
+            self._ready.clear()
+            await self._ready.wait()
+        return heapq.heappop(self._heap)[2]
+
+    def close(self) -> list[_Pending]:
+        """Stop taking packets; hand back every packet still queued."""
+        self._closed = True
+        left = [pending for _, _, pending in sorted(self._heap)]
+        self._heap.clear()
+        self._ready.set()
+        return left
 
 
 def _reading(value: Any, kind: type[int] | type[float]) -> Any:
@@ -156,7 +206,7 @@ class RadioSwitch:
         self._on_sent_by = on_sent_by  # Item 6: which role sent it, for echo tracking.
         self._on_heard = on_heard
         self._ports: dict[str, VirtualRadio] = {}
-        self._queue: asyncio.Queue[_Pending | None] | None = None
+        self._queue: _TxQueue | None = None
         self._worker: asyncio.Task[None] | None = None
         self._running = False
 
@@ -184,7 +234,7 @@ class RadioSwitch:
         """Take the radio. Must run inside the event loop the radio calls back on."""
         if self._running:
             return
-        self._queue = asyncio.Queue(maxsize=self._max_queue)
+        self._queue = _TxQueue(self._max_queue)
         self._running = True
         self._worker = asyncio.create_task(self._send_loop(self._queue))
         self._radio.set_rx_callback(self._on_rx)
@@ -199,18 +249,22 @@ class RadioSwitch:
         self._queue = self._worker = None
         if queue is None or worker is None:
             return
-        while not queue.empty():
-            pending = queue.get_nowait()
-            if pending is not None and not pending.done.done():
+        # The worker finishes the packet in hand, then finds the queue closed.
+        for pending in queue.close():
+            if not pending.done.done():
                 pending.done.set_result(TxResult("stopped"))
-        queue.put_nowait(None)  # Tells the worker to finish after the packet in hand.
         try:
             await asyncio.wait_for(worker, STOP_GRACE_S)
         except TimeoutError:
             log.error("radio send still running after %s s; cancelled", STOP_GRACE_S)
 
     async def transmit(self, role: str, data: bytes) -> TxResult:
-        """Check, charge and queue one packet, then wait until it has gone or failed."""
+        """Class, check, charge and queue one packet, then wait until it has gone or failed.
+
+        Item 17: the packet's class sets how far into the hour's total it may go (AC3) and
+        its place in the queue (AC2). A packet over a limit is refused at once with a wait,
+        never held in the queue, so it cannot delay one queued after it (AC8).
+        """
         if role not in self._ports:
             return TxResult("not_attached")
         if not self._running or self._queue is None:
@@ -218,21 +272,34 @@ class RadioSwitch:
         if not 1 <= len(data) <= MAX_PAYLOAD_BYTES:
             log.warning("refused packet of %d bytes from %s", len(data), role)
             return TxResult("invalid")
-        if self._queue.full():
+        klass = classify(bytes(data))
+        if self._queue.full() and not self._queue.outranks_lowest(klass):
             log.warning("transmit queue full; refused packet from %s", role)
             return TxResult("queue_full")
-        decision = self.budget.request(role, time_on_air_s(self._lora, len(data)))
+        decision = self.budget.request(
+            role, time_on_air_s(self._lora, len(data)), ceiling=CEILINGS[klass]
+        )
         if not decision.allowed:
             log.warning(
-                "airtime: refused %s (%s, wait %s s)", role, decision.reason, decision.wait_s
+                "airtime: refused %s %s (%s, wait %s s)",
+                NAMES[klass],
+                role,
+                decision.reason,
+                decision.wait_s,
             )
             reason: TxReason = "never_fits" if decision.reason == "never_fits" else "over_budget"
             return TxResult(reason, wait_s=decision.wait_s)
+        if self._queue.full():
+            # A full queue gives way to a higher class; the packet put out keeps its charge.
+            evicted = self._queue.evict_lowest()
+            log.warning("transmit queue full; dropped a queued packet from %s", evicted.role)
+            if not evicted.done.done():
+                evicted.done.set_result(TxResult("queue_full"))
         done: asyncio.Future[TxResult] = asyncio.get_running_loop().create_future()
-        self._queue.put_nowait(_Pending(role, bytes(data), done))
+        self._queue.put(_Pending(role, bytes(data), done, klass))
         return await done
 
-    async def _send_loop(self, queue: asyncio.Queue[_Pending | None]) -> None:
+    async def _send_loop(self, queue: _TxQueue) -> None:
         while (pending := await queue.get()) is not None:
             try:
                 result = await self._send_one(pending)

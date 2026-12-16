@@ -241,3 +241,33 @@ def test_with_no_pool_nothing_is_borrowed() -> None:
     decision = budget.request("room", 0.1)
     assert not decision.allowed
     assert decision.reason == "over_role_share"
+
+
+def test_a_ceiling_caps_how_far_into_the_total_a_packet_may_go() -> None:
+    budget = AirtimeBudget(
+        total_fraction=0.10, window_s=100.0, shares={"a": 0.10}, clock=FakeClock()
+    )
+    assert budget.request("a", 6.0, ceiling=0.70).allowed
+    refused = budget.request("a", 1.5, ceiling=0.70)
+    assert not refused.allowed
+    assert refused.reason == "over_total"
+    assert refused.wait_s == pytest.approx(100.0)
+    assert budget.request("a", 3.0, ceiling=0.90).allowed
+    assert budget.request("a", 1.0).allowed
+    assert not budget.request("a", 0.1).allowed
+
+
+def test_a_packet_bigger_than_its_ceiling_never_fits() -> None:
+    budget = AirtimeBudget(
+        total_fraction=0.10, window_s=100.0, shares={"a": 0.10}, clock=FakeClock()
+    )
+    assert budget.request("a", 8.0, ceiling=0.70).reason == "never_fits"
+
+
+@pytest.mark.parametrize("ceiling", [0.0, -0.1, 1.5, math.nan])
+def test_a_bad_ceiling_is_refused(ceiling: float) -> None:
+    budget = AirtimeBudget(
+        total_fraction=0.10, window_s=100.0, shares={"a": 0.10}, clock=FakeClock()
+    )
+    with pytest.raises(ValueError):
+        budget.request("a", 1.0, ceiling=ceiling)
