@@ -78,16 +78,21 @@ class AirtimeBudget:
             raise ValueError("role shares add up to more than the total")
         self._share_s = {role: share * self._window_s for role, share in shares.items()}
 
-    def request(self, role: str, airtime_s: float) -> Decision:
-        """Reserve airtime for one packet from the role's share, or else from the unshared pool."""
+    def request(self, role: str, airtime_s: float, *, ceiling: float = 1.0) -> Decision:
+        """Reserve airtime for one packet from the role's share, or else from the unshared pool.
+
+        ceiling is the part of the total this packet may take the window's use up to: its
+        class's ceiling (item 17, AC3). The total itself is never passed.
+        """
         share_s = self._share_s[role]
         if not math.isfinite(airtime_s) or airtime_s <= 0:
             raise ValueError("airtime must be a positive number of seconds")
+        limit_s = _fraction("ceiling", ceiling) * self._total_s
         pool_s = self.pool_s()
-        if airtime_s > max(share_s, pool_s) + EPSILON:
+        if airtime_s > min(max(share_s, pool_s), limit_s) + EPSILON:
             return Decision(allowed=False, reason="never_fits")
         now = self._tick()
-        total_wait = self._wait(self._uses, self._total_s, airtime_s, now)
+        total_wait = self._wait(self._uses, limit_s, airtime_s, now)
         own = [u for u in self._uses if u.role == role and not u.borrowed]
         own_wait = self._fit_wait(own, share_s, airtime_s, now)
         if own_wait <= 0 and total_wait <= 0:
