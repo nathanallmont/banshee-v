@@ -140,7 +140,10 @@ async def _run_radio(
     if not await asyncio.to_thread(radio.begin):
         raise RuntimeError("the modem did not start")
     budget = AirtimeBudget(
-        total_fraction=settings.total_fraction, window_s=settings.window_s, shares=settings.shares
+        total_fraction=settings.total_fraction,
+        window_s=settings.window_s,
+        shares=settings.shares,
+        source_parts=settings.source_parts,
     )
     echoes = console.echoes
     switch = RadioSwitch(
