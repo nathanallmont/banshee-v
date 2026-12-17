@@ -13,8 +13,8 @@ URGENT: Class = 0
 CHAT: Class = 1
 BULK: Class = 2
 
-# AC3: how far into the hour's total each class may take the window's use. Fixed until
-# AC6 puts them on the admin screen.
+# AC3: how far into the hour's total each class may take the window's use, by default; the
+# admin screen sets Chat's and Bulk's (AC6, [airtime] in the settings file).
 CEILINGS: dict[Class, float] = {URGENT: 1.0, CHAT: 0.90, BULK: 0.70}
 NAMES: dict[Class, str] = {URGENT: "urgent", CHAT: "chat", BULK: "bulk"}
 

@@ -15,7 +15,7 @@ from typing import Any, Literal, Protocol
 
 from banshee_v.airtime import MAX_PAYLOAD_BYTES, LoraSettings, time_on_air_s
 from banshee_v.budget import AirtimeBudget
-from banshee_v.classes import CEILINGS, NAMES, Class, classify
+from banshee_v.classes import NAMES, Class, classify
 from banshee_v.send_rules import source_node
 
 log = logging.getLogger(__name__)
@@ -279,7 +279,7 @@ class RadioSwitch:
             return TxResult("queue_full")
         source = source_node(bytes(data)) if self.budget.caps_sources(role) else None
         decision = self.budget.request(
-            role, time_on_air_s(self._lora, len(data)), ceiling=CEILINGS[klass], source=source
+            role, time_on_air_s(self._lora, len(data)), klass=klass, source=source
         )
         if not decision.allowed:
             log.warning(

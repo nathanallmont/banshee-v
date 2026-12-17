@@ -36,6 +36,12 @@ marked_nodes_file = "/var/lib/banshee-v/marked-nodes.json"
 # Every role together stays under this fraction of any rolling window.
 total_fraction = 0.10
 window_s = 3600
+# Optional, set on the admin screen (Airtime tile): how far into the total Bulk and Chat
+# may go (ACKs and paths may use all of it), and the part of a repeater's share one source
+# node may use.
+# bulk_ceiling = 0.70
+# chat_ceiling = 0.90
+# node_part = 0.25
 
 [health]
 stale_after_s = 600

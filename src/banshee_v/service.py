@@ -144,6 +144,7 @@ async def _run_radio(
         window_s=settings.window_s,
         shares=settings.shares,
         source_parts=settings.source_parts,
+        ceilings=settings.ceilings,
     )
     echoes = console.echoes
     switch = RadioSwitch(
@@ -155,7 +156,7 @@ async def _run_radio(
         on_heard=on_heard(echoes),
     )
     manager = RoleManager(switch, roles, stale_after_s=settings.stale_after_s)
-    console.attach(manager, settings, budget.used_s)
+    console.attach(manager, settings, budget.used_s, budget.used_by_class)
     if control is not None:
         control.attach(manager, budget, settings)
     restart = control.restart if control is not None else asyncio.Event()

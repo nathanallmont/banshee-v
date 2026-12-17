@@ -17,6 +17,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
+from banshee_v.classes import BULK, CEILINGS, CHAT, URGENT, Class
+
 Reason = Literal["ok", "over_role_share", "over_source_part", "over_total", "never_fits"]
 # Float slack so that exactly-full budgets are not refused by rounding.
 EPSILON = 1e-9
@@ -39,6 +41,7 @@ class _Use:
     airtime_s: float
     borrowed: bool = False
     source: int | None = None
+    klass: Class = BULK
 
 
 def _fraction(name: str, value: float, *, allow_zero: bool = False) -> float:
@@ -58,6 +61,7 @@ class AirtimeBudget:
         window_s: float,
         shares: Mapping[str, float],
         source_parts: Mapping[str, float] | None = None,
+        ceilings: Mapping[Class, float] = CEILINGS,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if not math.isfinite(window_s) or window_s <= 0:
@@ -68,6 +72,8 @@ class AirtimeBudget:
         self._share_s: dict[str, float] = {}
         self._part: dict[str, float] = {}
         self.set_shares(shares, source_parts=source_parts or {})
+        self._ceilings: dict[Class, float] = {}
+        self.set_ceilings(ceilings)
         self._clock = clock
         self._now = -math.inf
         self._uses: deque[_Use] = deque()
@@ -94,23 +100,47 @@ class AirtimeBudget:
         self._share_s = {role: share * self._window_s for role, share in shares.items()}
         self._part = dict(source_parts)
 
+    def set_ceilings(self, ceilings: Mapping[Class, float]) -> None:
+        """Each class's ceiling as a part of the total (item 17, AC3 and AC6): Urgent at the
+        whole total, Chat at or below it, Bulk at or below Chat."""
+        for klass in (URGENT, CHAT, BULK):
+            _fraction(f"ceiling for class {klass}", ceilings[klass])
+        if ceilings[URGENT] != 1.0:
+            raise ValueError("Urgent may always use the whole total")
+        if not ceilings[BULK] <= ceilings[CHAT]:
+            raise ValueError("the bulk ceiling must not be above the chat ceiling")
+        self._ceilings = {k: ceilings[k] for k in (URGENT, CHAT, BULK)}
+
+    def ceiling(self, klass: Class) -> float:
+        return self._ceilings[klass]
+
     def caps_sources(self, role: str) -> bool:
         """True when the role gives each source node only a part of its share (AC5)."""
         return role in self._part
 
     def request(
-        self, role: str, airtime_s: float, *, ceiling: float = 1.0, source: int | None = None
+        self,
+        role: str,
+        airtime_s: float,
+        *,
+        klass: Class | None = None,
+        ceiling: float | None = None,
+        source: int | None = None,
     ) -> Decision:
         """Reserve airtime for one packet from the role's share, or else from the unshared pool.
 
-        ceiling is the part of the total this packet may take the window's use up to: its
-        class's ceiling (item 17, AC3). The total itself is never passed. source is the node
+        klass is the packet's class; its ceiling is the part of the total this packet may take
+        the window's use up to (item 17, AC3). An explicit ceiling overrides it; with neither,
+        the whole total. The total itself is never passed. source is the node
         the packet came from: a role with a source part gives that node no more (AC5).
         """
         share_s = self._share_s[role]
         if not math.isfinite(airtime_s) or airtime_s <= 0:
             raise ValueError("airtime must be a positive number of seconds")
+        if ceiling is None:
+            ceiling = 1.0 if klass is None else self._ceilings[klass]
         limit_s = _fraction("ceiling", ceiling) * self._total_s
+        counted: Class = BULK if klass is None else klass
         pool_s = self.pool_s()
         part = self._part.get(role) if source is not None else None
         part_s = math.inf if part is None else part * share_s
@@ -126,12 +156,14 @@ class AirtimeBudget:
         own = [u for u in self._uses if u.role == role and not u.borrowed]
         own_wait = self._fit_wait(own, share_s, airtime_s, now)
         if own_wait <= 0 and total_wait <= 0:
-            self._uses.append(_Use(now, role, airtime_s, source=source))
+            self._uses.append(_Use(now, role, airtime_s, source=source, klass=counted))
             return Decision(allowed=True, reason="ok")
         lent = [u for u in self._uses if u.borrowed]
         pool_wait = self._fit_wait(lent, pool_s, airtime_s, now)
         if pool_wait <= 0 and total_wait <= 0:
-            self._uses.append(_Use(now, role, airtime_s, borrowed=True, source=source))
+            self._uses.append(
+                _Use(now, role, airtime_s, borrowed=True, source=source, klass=counted)
+            )
             return Decision(allowed=True, reason="ok", borrowed=True)
         if own_wait <= 0 or pool_wait <= 0:
             return Decision(False, "over_total", total_wait)
@@ -147,6 +179,17 @@ class AirtimeBudget:
             raise KeyError(role)
         self._tick()
         return sum(u.airtime_s for u in self._uses if role is None or u.role == role)
+
+    def used_by_class(self, role: str | None = None) -> dict[Class, float]:
+        """Item 17 AC7: airtime used in the current window by class, by one role or by all."""
+        if role is not None and role not in self._share_s:
+            raise KeyError(role)
+        self._tick()
+        split: dict[Class, float] = {URGENT: 0.0, CHAT: 0.0, BULK: 0.0}
+        for u in self._uses:
+            if role is None or u.role == role:
+                split[u.klass] += u.airtime_s
+        return split
 
     def source_used_s(self, role: str, source: int) -> float:
         """Airtime one role used in the current window for packets from one source node."""

@@ -482,6 +482,12 @@ button.tile:hover {
 .tile.warn .ruler .run {
   background: var(--hi-ember);
 }
+/* Item 17 AC7: the airtime run split by class. */
+:root {
+  --split-urgent: var(--hi-accent-bright);
+  --split-chat: var(--hi-accent);
+  --split-bulk: var(--hi-text-dim);
+}
 
 .section {
   display: flex;
@@ -971,7 +977,8 @@ button.tile:hover {
 .identity .field {
   flex: 1 1 280px;
 }
-.strip + .panel {
+.strip + .panel,
+.strip + .panel + .panel {
   margin: -12px 0 26px;
 }
 .field .hint {

@@ -8,6 +8,13 @@ const fmt = {
   advert_at: (r) => r.advert_at || "-",
   packets_in: (r) => String(r.packets_in),
   client: (r) => r.client || "none",
+  // Item 17 AC7: this role's airtime in the hour, by class.
+  airtime_by_class: (r) =>
+    r.airtime_by_class
+      ? ["urgent", "chat", "bulk"]
+          .map((k) => `${k} ${r.airtime_by_class[k].toFixed(2)} s`)
+          .join(" · ")
+      : "-",
   path_hash_bytes: (r) =>
     r.path_hash_bytes
       ? `${r.path_hash_bytes} byte${r.path_hash_bytes > 1 ? "s" : ""} per hop`
@@ -63,6 +70,7 @@ function showRole(el, role, limit) {
     "path_hash_bytes",
     "echoed",
     "repeaters",
+    "airtime_by_class",
   ]) {
     setText(el, key, fmt[key] ? fmt[key](role) : String(role[key]));
   }
@@ -129,6 +137,26 @@ function showStrip(s) {
     run: used,
     warn: used >= 80,
   });
+  // Item 17 AC7: the run is split by class, Urgent then Chat then Bulk, each its own shade;
+  // near the limit it stays ember, as every warning does.
+  const split = s.airtime_by_class;
+  const run = document.querySelector('[data-tile="airtime"] .run');
+  if (split && run) {
+    const all = Math.max(0.001, split.urgent + split.chat + split.bulk);
+    const u = (100 * split.urgent) / all;
+    const c = u + (100 * split.chat) / all;
+    run.style.background =
+      used >= 80
+        ? ""
+        : `linear-gradient(to right, var(--split-urgent) 0 ${u}%, var(--split-chat) ${u}% ${c}%, var(--split-bulk) ${c}% 100%)`;
+    for (const k of ["urgent", "chat", "bulk"])
+      setText(
+        document,
+        `split-${k}`,
+        `${pct(split[k], split[k] && (100 * split[k]) / hour < 1 ? 2 : 1)}`,
+      );
+    setText(document, "split-limit", `${pct(s.airtime_limit_s, 1)}`);
+  }
   setTile("roles", {
     value: short ? `${running}/${roles.length}` : `${running} running`,
     caption: short ? "running" : `of ${roles.length}`,

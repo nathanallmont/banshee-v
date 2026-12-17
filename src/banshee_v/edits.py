@@ -65,6 +65,17 @@ def edit_role(
     return edit
 
 
+def airtime_limits(bulk_ceiling: float, chat_ceiling: float, node_part: float) -> Edit:
+    """Item 17 AC6: Bulk's and Chat's ceilings and a repeater's part per source node."""
+
+    def edit(raw: Raw) -> None:
+        raw["airtime"].update(
+            bulk_ceiling=bulk_ceiling, chat_ceiling=chat_ceiling, node_part=node_part
+        )
+
+    return edit
+
+
 def guest_location(name: str, at: tuple[float, float] | None) -> Edit:
     """A room server's or repeater's advertised location; none is 0, 0, as MeshCore has it."""
     lat, lon = at if at is not None else (0.0, 0.0)

@@ -6,11 +6,24 @@ import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Protocol
 
+from banshee_v.classes import NAMES, Class
 from banshee_v.settings import Settings
 
 if TYPE_CHECKING:
     from banshee_v.control import Control
     from banshee_v.echoes import EchoTracker
+
+
+Split = Callable[..., dict[Class, float]]
+
+
+def _no_split(role: str | None = None) -> dict[Class, float]:
+    return {}
+
+
+def _named(split: dict[Class, float]) -> dict[str, float]:
+    """Item 17 AC7: seconds per class, by name, in the order Urgent, Chat, Bulk."""
+    return {NAMES[k]: round(split.get(k, 0.0), 2) for k in sorted(NAMES)}
 
 
 class Manager(Protocol):
@@ -37,6 +50,7 @@ class Console:
         settings: Settings,
         *,
         airtime_used_s: Callable[[], float],
+        airtime_by_class: Split = _no_split,
         control: Control | None = None,
         echoes: EchoTracker | None = None,
     ) -> None:
@@ -44,14 +58,26 @@ class Console:
         self.echoes = echoes
         self._settings = settings
         self._airtime_used_s = airtime_used_s
+        self._airtime_by_class = airtime_by_class
         self.control = control
         self.modem = "starting"  # Set by the service's health loop.
 
     def attach(
-        self, manager: Manager, settings: Settings, airtime_used_s: Callable[[], float]
+        self,
+        manager: Manager,
+        settings: Settings,
+        airtime_used_s: Callable[[], float],
+        airtime_by_class: Split = _no_split,
     ) -> None:
         """Called by the service each time the radio (re)starts."""
         self._manager, self._settings, self._airtime_used_s = manager, settings, airtime_used_s
+        self._airtime_by_class = airtime_by_class
+
+    def _split(self, role: str | None = None) -> dict[str, float]:
+        try:
+            return _named(self._airtime_by_class(role))
+        except KeyError:  # A role just added, before the budget has its share.
+            return _named({})
 
     @property
     def settings(self) -> Settings:
@@ -105,6 +131,7 @@ class Console:
                     "packets_out": figures.get("packets_out", 0),
                     "airtime_s": round(figures.get("airtime_s", 0.0), 2),
                     "airtime_share_s": round(role.share * settings.window_s, 2),
+                    "airtime_by_class": self._split(role.name),
                     "stale": bool(figures.get("stale", False)),
                     "advert_interval_hours": role.advert_interval_hours,
                     "location": self._location(role.name),
@@ -132,6 +159,12 @@ class Console:
             "airtime_used_s": round(self._airtime_used_s(), 2),
             "airtime_limit_s": round(settings.total_fraction * settings.window_s, 2),
             "airtime_window_s": settings.window_s,
+            "airtime_by_class": self._split(),
+            "airtime_limits": {
+                "bulk": settings.bulk_ceiling,
+                "chat": settings.chat_ceiling,
+                "node_part": settings.node_part,
+            },
             "roles": roles,
         }
 

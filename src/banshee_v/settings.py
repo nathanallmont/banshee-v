@@ -12,13 +12,17 @@ from typing import Any
 from banshee_v.advert import check_node_name
 from banshee_v.airtime import LoraSettings
 from banshee_v.budget import AirtimeBudget
+from banshee_v.classes import BULK, CHAT, URGENT, Class
 from banshee_v.network import home_network
 from banshee_v.presets import CUSTOM, LEGACY_REGIONS, MAX_TX_POWER_DBM, PRESETS, check_custom
 
 ROLE_KINDS = frozenset({"companion", "guest"})
 SEND_RULES = frozenset({"room_server", "repeater"})
-# Item 17 AC5: the part of a repeater's share one source node may use. Fixed until AC6.
+# Item 17 AC5: the part of a repeater's share one source node may use, by default (AC6).
 SOURCE_PART = 0.25
+# Item 17 AC6: the limits the admin screen sets, optional in [airtime], with their defaults.
+LIMIT_DEFAULTS = {"bulk_ceiling": 0.70, "chat_ceiling": 0.90, "node_part": SOURCE_PART}
+LIMIT_KEYS = frozenset(LIMIT_DEFAULTS)
 MODEM_KINDS = frozenset({"usb", "tcp"})
 LOOPBACK = "127.0.0.1"
 # The SX1262's own range; the legal limit is the deployment's to set within it.
@@ -99,6 +103,11 @@ class Settings:
     marked_nodes_file: Path | None = None
     # AC5: the preset chosen on the admin screen (or "custom"); None leaves the file's own values.
     preset: str | None = None
+    # Item 17 AC6: Bulk's and Chat's ceilings as parts of the total, and a repeater's part per
+    # source node; set on the admin screen, applied without a radio restart.
+    bulk_ceiling: float = LIMIT_DEFAULTS["bulk_ceiling"]
+    chat_ceiling: float = LIMIT_DEFAULTS["chat_ceiling"]
+    node_part: float = LIMIT_DEFAULTS["node_part"]
 
     @property
     def shares(self) -> dict[str, float]:
@@ -107,7 +116,12 @@ class Settings:
     @property
     def source_parts(self) -> dict[str, float]:
         """Item 17 AC5: each repeater gives one source node at most this part of its share."""
-        return {r.name: SOURCE_PART for r in self.roles if r.send_rule == "repeater"}
+        return {r.name: self.node_part for r in self.roles if r.send_rule == "repeater"}
+
+    @property
+    def ceilings(self) -> dict[Class, float]:
+        """Item 17 AC3: how far into the total each class may go; Urgent always to all of it."""
+        return {URGENT: 1.0, CHAT: self.chat_ceiling, BULK: self.bulk_ceiling}
 
 
 def _table(
@@ -155,7 +169,10 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
     receive_amplifier = radio.get("receive_amplifier")
     if receive_amplifier is not None and not isinstance(receive_amplifier, bool):
         raise ValueError("radio.receive_amplifier must be true or false")
-    _table(airtime, "airtime", {"total_fraction", "window_s"})
+    _table(airtime, "airtime", {"total_fraction", "window_s"}, LIMIT_KEYS)
+    limits = {key: _limit(airtime, key) for key in LIMIT_KEYS}
+    if limits["bulk_ceiling"] > limits["chat_ceiling"]:
+        raise ValueError("airtime.bulk_ceiling must not be above airtime.chat_ceiling")
     _table(health, "health", {"stale_after_s"})
     lora = LoraSettings(
         spreading_factor=_get(radio, "spreading_factor", int, "radio"),
@@ -206,6 +223,7 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
         receive_amplifier=receive_amplifier,
         preset=preset,
         admin=_admin(data["admin"], base, roles) if "admin" in data else None,
+        **limits,
     )
     # The budget's own checks cover fractions, the window and shares over the total.
     try:
@@ -214,6 +232,7 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
             window_s=settings.window_s,
             shares=settings.shares,
             source_parts=settings.source_parts,
+            ceilings=settings.ceilings,
         )
     except ValueError as err:
         raise ValueError(f"airtime share: {err}") from None
@@ -225,6 +244,16 @@ def check_role_name(name: str) -> str:
     if not name or not all(ch.isalnum() or ch in "-_" for ch in name):
         raise ValueError("role name must be letters, digits, - or _, with no spaces")
     return name
+
+
+def _limit(airtime: Mapping[str, Any], key: str) -> float:
+    """An optional airtime limit: a fraction above 0 and at most 1, or its default."""
+    if key not in airtime:
+        return LIMIT_DEFAULTS[key]
+    value = airtime[key]
+    if isinstance(value, bool) or not isinstance(value, int | float) or not 0 < value <= 1:
+        raise ValueError(f"airtime.{key} must be a fraction above 0 and at most 1")
+    return float(value)
 
 
 def _role(entry: Any, index: int, base: Path) -> RoleSettings:
