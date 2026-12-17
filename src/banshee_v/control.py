@@ -214,7 +214,7 @@ class Control:
         for name in before.keys() - after.keys():
             await manager.remove(name)
             log.info("role %s removed; its key and state files are kept", name)
-        budget.set_shares(new.shares)
+        budget.set_shares(new.shares, source_parts=new.source_parts)
         touched = []
         for name, spec in after.items():
             if name not in before:

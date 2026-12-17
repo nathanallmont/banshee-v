@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Per-node cap on the repeater (item 17, AC5): a repeater gives each source node at most 25% of its airtime share per rolling hour, so one busy node cannot use it all; other nodes are still relayed. The source is the node a message, request, response, path or advert names in its header; packets that name none (ACKs, group messages, traces) are held only to the repeater's share. Borrowed airtime does not lift a node's cap.
 - Priority queue (item 17, AC2, AC3, AC8): the radio sends Urgent packets first, then Chat, then Bulk, oldest first within a class. Bulk sends only while the hour's airtime is under 70% of the total, Chat under 90%, Urgent up to 100%; a packet over its ceiling is refused at once with a wait, so it never holds up one behind it. A full queue gives way to a higher class by dropping its newest lowest-class packet. Role shares, borrowing and the 10% cap are unchanged.
 - Airtime borrowing (item 17, AC11): a role over its share may borrow from the airtime no role is given (the total less every share; on the Pi, 4% of the hour). Each role keeps its own share, and the total cap still holds. A role card's airtime can now read above 100% of its share.
 - Airtime classes (item 17, AC1): each outgoing packet is classed Urgent (ACK, PATH), Chat (messages and requests) or Bulk (adverts, traces and anything else, or unreadable) from its MeshCore header.

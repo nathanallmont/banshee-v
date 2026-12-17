@@ -7,6 +7,7 @@ from collections.abc import Callable
 
 # MeshCore payload types (openHop protocol constants).
 REQ, RESPONSE, TXT_MSG, ACK, ADVERT, PATH = 0x00, 0x01, 0x02, 0x03, 0x04, 0x08
+ANON_REQ = 0x07
 PUBLIC_KEY_BYTES = 32
 
 
@@ -37,6 +38,29 @@ def room_server_rule(room_public_key: bytes) -> Callable[[bytes], bool]:
         return kind == ACK
 
     return allowed
+
+
+def source_node(packet: bytes) -> int | None:
+    """Item 17 AC5: the one-byte hash of the node a packet came from, where its header names it.
+
+    Messages, requests, responses and paths carry the sender's hash after the destination's; an
+    anonymous request carries the sender's whole key there, and an advert starts with it. ACKs,
+    group messages, traces and the rest do not name their sender: None.
+    """
+    from openhop_core.protocol.packet import Packet
+
+    parsed = Packet()
+    try:
+        parsed.read_from(packet)
+        kind = int(parsed.get_payload_type())
+        payload = bytes(parsed.get_payload())
+    except Exception:
+        return None
+    if kind == ADVERT:
+        return payload[0] if payload else None
+    if kind in (REQ, RESPONSE, TXT_MSG, PATH, ANON_REQ):
+        return payload[1] if len(payload) >= 2 else None
+    return None
 
 
 FORGET_AFTER_S = 600.0  # Ten minutes: how long a packet counts as ours, or as already relayed.

@@ -3,6 +3,9 @@
 A role over its share may borrow from the airtime no role is given (the total less every
 share). Borrowed airtime never comes out of another role's share, so each role can always
 send its own share (item 17, AC11: docs/requirements/airtime-scheduler.md).
+
+A role may also give each source node at most a part of its share (item 17, AC5): the
+repeater, so one busy node cannot use all of it.
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-Reason = Literal["ok", "over_role_share", "over_total", "never_fits"]
+Reason = Literal["ok", "over_role_share", "over_source_part", "over_total", "never_fits"]
 # Float slack so that exactly-full budgets are not refused by rounding.
 EPSILON = 1e-9
 
@@ -35,6 +38,7 @@ class _Use:
     role: str
     airtime_s: float
     borrowed: bool = False
+    source: int | None = None
 
 
 def _fraction(name: str, value: float, *, allow_zero: bool = False) -> float:
@@ -53,6 +57,7 @@ class AirtimeBudget:
         total_fraction: float,
         window_s: float,
         shares: Mapping[str, float],
+        source_parts: Mapping[str, float] | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if not math.isfinite(window_s) or window_s <= 0:
@@ -61,13 +66,17 @@ class AirtimeBudget:
         self._window_s = window_s
         self._total_s = self._total * window_s
         self._share_s: dict[str, float] = {}
-        self.set_shares(shares)
+        self._part: dict[str, float] = {}
+        self.set_shares(shares, source_parts=source_parts or {})
         self._clock = clock
         self._now = -math.inf
         self._uses: deque[_Use] = deque()
 
-    def set_shares(self, shares: Mapping[str, float]) -> None:
-        """Replace every role's share; airtime already used still counts."""
+    def set_shares(
+        self, shares: Mapping[str, float], *, source_parts: Mapping[str, float] | None = None
+    ) -> None:
+        """Replace every role's share, and its part per source node when given (else kept for
+        roles still here); airtime already used still counts."""
         if not shares:
             raise ValueError("at least one role share is needed")
         for role, share in shares.items():
@@ -76,32 +85,53 @@ class AirtimeBudget:
             _fraction(f"share for {role}", share)
         if sum(shares.values()) > self._total + EPSILON:
             raise ValueError("role shares add up to more than the total")
+        if source_parts is None:
+            source_parts = {r: p for r, p in self._part.items() if r in shares}
+        for role, part in source_parts.items():
+            if role not in shares:
+                raise ValueError(f"a source part for {role} needs a share for {role}")
+            _fraction(f"source part for {role}", part)
         self._share_s = {role: share * self._window_s for role, share in shares.items()}
+        self._part = dict(source_parts)
 
-    def request(self, role: str, airtime_s: float, *, ceiling: float = 1.0) -> Decision:
+    def caps_sources(self, role: str) -> bool:
+        """True when the role gives each source node only a part of its share (AC5)."""
+        return role in self._part
+
+    def request(
+        self, role: str, airtime_s: float, *, ceiling: float = 1.0, source: int | None = None
+    ) -> Decision:
         """Reserve airtime for one packet from the role's share, or else from the unshared pool.
 
         ceiling is the part of the total this packet may take the window's use up to: its
-        class's ceiling (item 17, AC3). The total itself is never passed.
+        class's ceiling (item 17, AC3). The total itself is never passed. source is the node
+        the packet came from: a role with a source part gives that node no more (AC5).
         """
         share_s = self._share_s[role]
         if not math.isfinite(airtime_s) or airtime_s <= 0:
             raise ValueError("airtime must be a positive number of seconds")
         limit_s = _fraction("ceiling", ceiling) * self._total_s
         pool_s = self.pool_s()
-        if airtime_s > min(max(share_s, pool_s), limit_s) + EPSILON:
+        part = self._part.get(role) if source is not None else None
+        part_s = math.inf if part is None else part * share_s
+        if airtime_s > min(max(share_s, pool_s), limit_s, part_s) + EPSILON:
             return Decision(allowed=False, reason="never_fits")
         now = self._tick()
+        if part is not None:
+            mine = [u for u in self._uses if u.role == role and u.source == source]
+            source_wait = self._wait(mine, part_s, airtime_s, now)
+            if source_wait > 0:
+                return Decision(False, "over_source_part", source_wait)
         total_wait = self._wait(self._uses, limit_s, airtime_s, now)
         own = [u for u in self._uses if u.role == role and not u.borrowed]
         own_wait = self._fit_wait(own, share_s, airtime_s, now)
         if own_wait <= 0 and total_wait <= 0:
-            self._uses.append(_Use(now, role, airtime_s))
+            self._uses.append(_Use(now, role, airtime_s, source=source))
             return Decision(allowed=True, reason="ok")
         lent = [u for u in self._uses if u.borrowed]
         pool_wait = self._fit_wait(lent, pool_s, airtime_s, now)
         if pool_wait <= 0 and total_wait <= 0:
-            self._uses.append(_Use(now, role, airtime_s, borrowed=True))
+            self._uses.append(_Use(now, role, airtime_s, borrowed=True, source=source))
             return Decision(allowed=True, reason="ok", borrowed=True)
         if own_wait <= 0 or pool_wait <= 0:
             return Decision(False, "over_total", total_wait)
@@ -117,6 +147,11 @@ class AirtimeBudget:
             raise KeyError(role)
         self._tick()
         return sum(u.airtime_s for u in self._uses if role is None or u.role == role)
+
+    def source_used_s(self, role: str, source: int) -> float:
+        """Airtime one role used in the current window for packets from one source node."""
+        self._tick()
+        return sum(u.airtime_s for u in self._uses if u.role == role and u.source == source)
 
     def borrowed_s(self, role: str | None = None) -> float:
         """Borrowed airtime in the current window, by one role or by all."""

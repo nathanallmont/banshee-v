@@ -17,6 +17,8 @@ from banshee_v.presets import CUSTOM, LEGACY_REGIONS, MAX_TX_POWER_DBM, PRESETS,
 
 ROLE_KINDS = frozenset({"companion", "guest"})
 SEND_RULES = frozenset({"room_server", "repeater"})
+# Item 17 AC5: the part of a repeater's share one source node may use. Fixed until AC6.
+SOURCE_PART = 0.25
 MODEM_KINDS = frozenset({"usb", "tcp"})
 LOOPBACK = "127.0.0.1"
 # The SX1262's own range; the legal limit is the deployment's to set within it.
@@ -101,6 +103,11 @@ class Settings:
     @property
     def shares(self) -> dict[str, float]:
         return {role.name: role.share for role in self.roles}
+
+    @property
+    def source_parts(self) -> dict[str, float]:
+        """Item 17 AC5: each repeater gives one source node at most this part of its share."""
+        return {r.name: SOURCE_PART for r in self.roles if r.send_rule == "repeater"}
 
 
 def _table(
@@ -206,6 +213,7 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
             total_fraction=settings.total_fraction,
             window_s=settings.window_s,
             shares=settings.shares,
+            source_parts=settings.source_parts,
         )
     except ValueError as err:
         raise ValueError(f"airtime share: {err}") from None
