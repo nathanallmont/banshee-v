@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Airtime limits on the admin screen (item 17, AC6): the Airtime tile opens a panel where Bulk's and Chat's ceilings and a repeater's per-node part are set, as percentages. They are saved in `[airtime]` (`bulk_ceiling`, `chat_ceiling`, `node_part`; defaults 0.70, 0.90, 0.25), kept across restarts, and applied at once without restarting the radio. Bulk may not be set above Chat.
+- Airtime by class (item 17, AC7): the same panel shows the hour's airtime as Urgent, Chat and Bulk, the Airtime tile's bar is shaded by class, and each role card shows its own split in seconds.
 - Per-node cap on the repeater (item 17, AC5): a repeater gives each source node at most 25% of its airtime share per rolling hour, so one busy node cannot use it all; other nodes are still relayed. The source is the node a message, request, response, path or advert names in its header; packets that name none (ACKs, group messages, traces) are held only to the repeater's share. Borrowed airtime does not lift a node's cap.
 - Priority queue (item 17, AC2, AC3, AC8): the radio sends Urgent packets first, then Chat, then Bulk, oldest first within a class. Bulk sends only while the hour's airtime is under 70% of the total, Chat under 90%, Urgent up to 100%; a packet over its ceiling is refused at once with a wait, so it never holds up one behind it. A full queue gives way to a higher class by dropping its newest lowest-class packet. Role shares, borrowing and the 10% cap are unchanged.
 - Airtime borrowing (item 17, AC11): a role over its share may borrow from the airtime no role is given (the total less every share; on the Pi, 4% of the hour). Each role keeps its own share, and the total cap still holds. A role card's airtime can now read above 100% of its share.

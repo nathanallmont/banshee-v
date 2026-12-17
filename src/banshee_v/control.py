@@ -18,7 +18,7 @@ from banshee_v.companion_state import read_state, set_prefs
 from banshee_v.edits import guest_location
 from banshee_v.files import write_atomic
 from banshee_v.roles import AdvertRefusedError, Role, RoleManager
-from banshee_v.settings import RoleSettings, Settings
+from banshee_v.settings import LIMIT_DEFAULTS, RoleSettings, Settings
 from banshee_v.settings_file import Raw, SettingsFile
 
 log = logging.getLogger(__name__)
@@ -35,8 +35,16 @@ def location_prefs(at: tuple[float, float] | None) -> dict[str, Any]:
 
 
 def radio_level(settings: Settings) -> Settings:
-    """Everything but the roles and the admin screen: a change here restarts the radio."""
-    return replace(settings, roles=(), admin=None)
+    """Everything but the roles, the admin screen and the airtime limits (item 17 AC6, applied
+    in place): a change here restarts the radio."""
+    return replace(
+        settings,
+        roles=(),
+        admin=None,
+        bulk_ceiling=LIMIT_DEFAULTS["bulk_ceiling"],
+        chat_ceiling=LIMIT_DEFAULTS["chat_ceiling"],
+        node_part=LIMIT_DEFAULTS["node_part"],
+    )
 
 
 class Control:
@@ -215,6 +223,7 @@ class Control:
             await manager.remove(name)
             log.info("role %s removed; its key and state files are kept", name)
         budget.set_shares(new.shares, source_parts=new.source_parts)
+        budget.set_ceilings(new.ceilings)
         touched = []
         for name, spec in after.items():
             if name not in before:

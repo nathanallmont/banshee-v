@@ -188,6 +188,50 @@ def custom_fields(snapshot: dict[str, Any]) -> str:
     )
 
 
+def airtime_editor(snapshot: dict[str, Any], csrf: str, version: str | None) -> str:
+    """Item 17 AC6: Bulk's and Chat's ceilings and a repeater's part per source node."""
+    if version is None:
+        return ""
+    limits = snapshot["airtime_limits"]
+
+    def percent(name: str, label: str, value: float, hint: str, low: str = "1") -> str:
+        return field(
+            name,
+            label,
+            f"{value * 100:g}",
+            "number",
+            scope="airtime",
+            min=low,
+            max="100",
+            step="1",
+            required="",
+            hint=hint,
+        )
+
+    inner = (
+        hidden(csrf, version)
+        + percent(
+            "bulk_ceiling",
+            "Bulk ceiling %",
+            limits["bulk"],
+            "Adverts and other bulk send only while the hour is under this part of the total.",
+        )
+        + percent(
+            "chat_ceiling",
+            "Chat ceiling %",
+            limits["chat"],
+            "Messages and requests send while under this; ACKs and paths may use it all.",
+        )
+        + percent(
+            "node_part",
+            "Repeater per node %",
+            limits["node_part"],
+            "One source node may use at most this part of a repeater's share.",
+        )
+    )
+    return f'<div class="edit">{form("/airtime", inner, "Save limits")}</div>'
+
+
 def radio_editor(snapshot: dict[str, Any], csrf: str, version: str | None) -> str:
     """MeshCore's presets or custom settings, power (capped), receive amplifier, restart."""
     presets = [(key, p.label) for key, p in PRESETS.items()] + [(CUSTOM, "Custom settings")]

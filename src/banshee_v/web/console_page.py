@@ -6,7 +6,13 @@ import ipaddress
 from html import escape
 from typing import Any
 
-from banshee_v.web.manage_pages import add_role_form, admin_forms, radio_editor, role_editor
+from banshee_v.web.manage_pages import (
+    add_role_form,
+    admin_forms,
+    airtime_editor,
+    radio_editor,
+    role_editor,
+)
 from banshee_v.web.pages import block
 
 # Line icons drawn in the accent; one per kind of tile.
@@ -137,11 +143,25 @@ def _role_panel(
             if role["kind"] == "companion"
             else ""
         )
+        + '<div class="wide"><dt>Airtime by class</dt><dd data-f="airtime_by_class">-</dd></div>'
         + '<div class="wide"><dt>Repeaters</dt><dd data-f="repeaters">-</dd></div>'
         + "</dl>"
     )
     inner = facts + advert + role_editor(role, csrf, version)
     return _panel(f"role-{name}", name, inner, tag=str(role["kind"]), role=name)
+
+
+def _airtime_panel(snapshot: dict[str, Any], csrf: str, version: str | None) -> str:
+    """Item 17 AC7: the hour's airtime by class; AC6: its limits, for the admin to set."""
+    facts = (
+        '<dl class="facts">'
+        '<div><dt>Urgent</dt><dd data-f="split-urgent">-</dd></div>'
+        '<div><dt>Chat</dt><dd data-f="split-chat">-</dd></div>'
+        '<div><dt>Bulk</dt><dd data-f="split-bulk">-</dd></div>'
+        '<div><dt>Limit</dt><dd data-f="split-limit">-</dd></div>'
+        "</dl>"
+    )
+    return _panel("airtime", "Airtime by class", facts + airtime_editor(snapshot, csrf, version))
 
 
 def _panel(key: str, title: str, inner: str, *, tag: str = "", role: str = "") -> str:
@@ -168,7 +188,7 @@ def console_body(
     strip = (
         '<nav class="strip" aria-label="banshee-v at a glance">'
         + _tile("radio", "Radio", "radio" if editable else "")
-        + _tile("airtime", "Airtime")
+        + _tile("airtime", "Airtime", "airtime")
         + _tile("roles", "Roles")
         + _tile("heard", "Heard")
         + _tile("sent", "Sent")
@@ -187,6 +207,7 @@ def console_body(
         )
         panels += _panel("add", "Add role", add_role_form(csrf, version, has_guest, free_ports))
     radio = _panel("radio", "Radio", radio_editor(snapshot, csrf, version)) if editable else ""
+    radio += _airtime_panel(snapshot, csrf, version if editable else None)
     admin = (
         '<button type="button" class="fold" data-opens="admin" aria-expanded="false">'
         f'<span class="fold-icon">{icon("admin")}</span><span class="fold-title">Admin</span>'

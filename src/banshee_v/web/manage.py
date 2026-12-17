@@ -167,6 +167,16 @@ async def edit_radio(request: web.Request, control: Control, form: Form) -> str:
     return await control.change_radio(_version(form), edit, size)
 
 
+async def edit_airtime(request: web.Request, control: Control, form: Form) -> str:
+    """Item 17 AC6: the limits as percentages; saved, then applied with no radio restart."""
+    edit = edits.airtime_limits(
+        edits.number(form.get("bulk_ceiling", ""), "bulk ceiling") / 100,
+        edits.number(form.get("chat_ceiling", ""), "chat ceiling") / 100,
+        edits.number(form.get("node_part", ""), "per-node part") / 100,
+    )
+    return await control.change(_version(form), edit)
+
+
 async def restart_radio(request: web.Request, control: Control, form: Form) -> str:
     await control.restart_radio()
     return "The radio is restarting; every role is back on the air in a few seconds."
@@ -338,4 +348,5 @@ def routes(app: web.Application) -> None:
     app.router.add_post("/roles/{name}/phone", changing(phone_access))
     app.router.add_post("/radio", changing(edit_radio))
     app.router.add_post("/radio/restart", changing(restart_radio))
+    app.router.add_post("/airtime", changing(edit_airtime))
     app.router.add_post("/admin/password", change_password)
