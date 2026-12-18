@@ -157,6 +157,19 @@ function showStrip(s) {
       );
     setText(document, "split-limit", `${pct(s.airtime_limit_s, 1)}`);
   }
+  // Item 25 AC5: this hour's sends that found the channel busy, and what came of them.
+  const l = s.listen;
+  if (l) {
+    setText(document, "listen-busy", `${l.busy} of ${l.sends} sends`);
+    setText(
+      document,
+      "listen-wait",
+      l.busy ? `${l.wait_avg_ms} ms avg · ${l.wait_max_ms} ms longest` : "none",
+    );
+    setText(document, "listen-forced", String(l.forced));
+    setText(document, "listen-held", `${l.put_back} put back · ${l.dropped} dropped`);
+    setText(document, "listen-failed", String(l.scan_failed));
+  }
   setTile("roles", {
     value: short ? `${running}/${roles.length}` : `${running} running`,
     caption: short ? "running" : `of ${roles.length}`,

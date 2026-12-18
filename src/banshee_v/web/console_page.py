@@ -161,7 +161,19 @@ def _airtime_panel(snapshot: dict[str, Any], csrf: str, version: str | None) -> 
         '<div><dt>Limit</dt><dd data-f="split-limit">-</dd></div>'
         "</dl>"
     )
-    return _panel("airtime", "Airtime by class", facts + airtime_editor(snapshot, csrf, version))
+    # Item 25 AC5: how often this hour's sends found the channel busy, and what came of it.
+    channel = (
+        '<h3 class="facts-head">Channel this hour</h3><dl class="facts">'
+        '<div><dt>Busy</dt><dd data-f="listen-busy">-</dd></div>'
+        '<div class="half"><dt>Wait</dt><dd data-f="listen-wait">-</dd></div>'
+        '<div><dt>Sent anyway</dt><dd data-f="listen-forced">-</dd></div>'
+        '<div class="half"><dt>Bulk held</dt><dd data-f="listen-held">-</dd></div>'
+        '<div><dt>Scan failed</dt><dd data-f="listen-failed">-</dd></div>'
+        "</dl>"
+    )
+    return _panel(
+        "airtime", "Airtime by class", facts + channel + airtime_editor(snapshot, csrf, version)
+    )
 
 
 def _panel(key: str, title: str, inner: str, *, tag: str = "", role: str = "") -> str:

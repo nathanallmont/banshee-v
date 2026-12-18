@@ -13,6 +13,7 @@ from banshee_v.advert import check_node_name
 from banshee_v.airtime import LoraSettings
 from banshee_v.budget import AirtimeBudget
 from banshee_v.classes import BULK, CHAT, URGENT, Class
+from banshee_v.listen import MAX_WAIT_S, RETRY_MS, ListenRules
 from banshee_v.network import home_network
 from banshee_v.presets import CUSTOM, LEGACY_REGIONS, MAX_TX_POWER_DBM, PRESETS, check_custom
 
@@ -108,6 +109,14 @@ class Settings:
     bulk_ceiling: float = LIMIT_DEFAULTS["bulk_ceiling"]
     chat_ceiling: float = LIMIT_DEFAULTS["chat_ceiling"]
     node_part: float = LIMIT_DEFAULTS["node_part"]
+    # Item 25 AC6: how long a send waits for a quiet channel and how often it checks again;
+    # MeshCore's own values by default. Settings file only, not on the admin screen.
+    lbt_max_wait_s: float = MAX_WAIT_S
+    lbt_retry_ms: int = RETRY_MS
+
+    @property
+    def listen_rules(self) -> ListenRules:
+        return ListenRules(max_wait_s=self.lbt_max_wait_s, retry_s=self.lbt_retry_ms / 1000)
 
     @property
     def shares(self) -> dict[str, float]:
@@ -164,7 +173,7 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
             "frequency_hz",
             "tx_power_dbm",
         },
-        {"receive_amplifier", "preset", "region"},
+        {"receive_amplifier", "preset", "region", "lbt_max_wait_s", "lbt_retry_ms"},
     )
     receive_amplifier = radio.get("receive_amplifier")
     if receive_amplifier is not None and not isinstance(receive_amplifier, bool):
@@ -223,6 +232,8 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
         receive_amplifier=receive_amplifier,
         preset=preset,
         admin=_admin(data["admin"], base, roles) if "admin" in data else None,
+        lbt_max_wait_s=_above_zero(radio, "lbt_max_wait_s", MAX_WAIT_S, whole=False),
+        lbt_retry_ms=int(_above_zero(radio, "lbt_retry_ms", RETRY_MS, whole=True)),
         **limits,
     )
     # The budget's own checks cover fractions, the window and shares over the total.
@@ -244,6 +255,19 @@ def check_role_name(name: str) -> str:
     if not name or not all(ch.isalnum() or ch in "-_" for ch in name):
         raise ValueError("role name must be letters, digits, - or _, with no spaces")
     return name
+
+
+def _above_zero(radio: Mapping[str, Any], key: str, default: float, *, whole: bool) -> float:
+    """Item 25 AC6: an optional [radio] number above 0, or its default when left out."""
+    if key not in radio:
+        return default
+    value = radio[key]
+    what = "a whole number" if whole else "a number"
+    if isinstance(value, bool) or not isinstance(value, int | float) or not value > 0:
+        raise ValueError(f"radio.{key} must be {what} above 0")
+    if whole and not isinstance(value, int):
+        raise ValueError(f"radio.{key} must be {what} above 0")
+    return float(value)
 
 
 def _limit(airtime: Mapping[str, Any], key: str) -> float:
