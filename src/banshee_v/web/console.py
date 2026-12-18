@@ -21,6 +21,10 @@ def _no_split(role: str | None = None) -> dict[Class, float]:
     return {}
 
 
+def _no_listen() -> dict[str, Any] | None:
+    return None
+
+
 def _named(split: dict[Class, float]) -> dict[str, float]:
     """Item 17 AC7: seconds per class, by name, in the order Urgent, Chat, Bulk."""
     return {NAMES[k]: round(split.get(k, 0.0), 2) for k in sorted(NAMES)}
@@ -51,6 +55,7 @@ class Console:
         *,
         airtime_used_s: Callable[[], float],
         airtime_by_class: Split = _no_split,
+        listen_stats: Callable[[], dict[str, Any] | None] = _no_listen,
         control: Control | None = None,
         echoes: EchoTracker | None = None,
     ) -> None:
@@ -59,6 +64,7 @@ class Console:
         self._settings = settings
         self._airtime_used_s = airtime_used_s
         self._airtime_by_class = airtime_by_class
+        self._listen_stats = listen_stats
         self.control = control
         self.modem = "starting"  # Set by the service's health loop.
 
@@ -68,10 +74,12 @@ class Console:
         settings: Settings,
         airtime_used_s: Callable[[], float],
         airtime_by_class: Split = _no_split,
+        listen_stats: Callable[[], dict[str, Any] | None] = _no_listen,
     ) -> None:
         """Called by the service each time the radio (re)starts."""
         self._manager, self._settings, self._airtime_used_s = manager, settings, airtime_used_s
         self._airtime_by_class = airtime_by_class
+        self._listen_stats = listen_stats
 
     def _split(self, role: str | None = None) -> dict[str, float]:
         try:
@@ -165,6 +173,8 @@ class Console:
                 "chat": settings.chat_ceiling,
                 "node_part": settings.node_part,
             },
+            # Item 25 AC5: this hour's listening before sends; None before the radio starts.
+            "listen": self._listen_stats(),
             "roles": roles,
         }
 

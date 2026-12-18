@@ -8,6 +8,7 @@ import inspect
 import itertools
 import logging
 import math
+import random
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -15,7 +16,8 @@ from typing import Any, Literal, Protocol
 
 from banshee_v.airtime import MAX_PAYLOAD_BYTES, LoraSettings, time_on_air_s
 from banshee_v.budget import AirtimeBudget
-from banshee_v.classes import NAMES, Class, classify
+from banshee_v.classes import BULK, NAMES, Class, classify
+from banshee_v.listen import ListenRules, ListenStats
 from banshee_v.send_rules import source_node
 
 log = logging.getLogger(__name__)
@@ -36,6 +38,7 @@ TxReason = Literal[
     "failed",
     "stopped",
     "not_attached",
+    "channel_busy",
 ]
 RxCallback = Callable[..., Any]
 
@@ -68,6 +71,8 @@ class _Pending:
     data: bytes
     done: asyncio.Future[TxResult] = field(repr=False)
     klass: Class = 2
+    # Item 25 AC4: when it was first queued; a Bulk packet put back keeps this.
+    queued_at: float = field(default_factory=time.monotonic)
 
 
 class _TxQueue:
@@ -82,6 +87,14 @@ class _TxQueue:
 
     def full(self) -> bool:
         return len(self._heap) >= self._max
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
+    def has_above(self, klass: Class) -> bool:
+        """True when a packet of a higher class than this one is queued."""
+        return any(queued.klass < klass for _, _, queued in self._heap)
 
     def outranks_lowest(self, klass: Class) -> bool:
         """True when a packet of this class ranks above the lowest packet queued."""
@@ -195,6 +208,7 @@ class RadioSwitch:
         on_sent: Callable[[bytes], None] | None = None,
         on_sent_by: Callable[[str, bytes], None] | None = None,
         on_heard: Callable[[bytes, int | None, float | None], None] | None = None,
+        listen: ListenRules | None = None,
     ) -> None:
         if max_queue < 1:
             raise ValueError("the queue must hold at least one packet")
@@ -206,6 +220,10 @@ class RadioSwitch:
         self._on_sent = on_sent
         self._on_sent_by = on_sent_by  # Item 6: which role sent it, for echo tracking.
         self._on_heard = on_heard
+        # Item 25: the switch listens before each send, so the class decides the give-up (AC3).
+        # None, or a radio with no channel scan, sends straight away as before.
+        self._listen = listen
+        self._stats = ListenStats()
         self._ports: dict[str, VirtualRadio] = {}
         self._queue: _TxQueue | None = None
         self._worker: asyncio.Task[None] | None = None
@@ -215,6 +233,10 @@ class RadioSwitch:
     def sender_alive(self) -> bool:
         """True while the transmit worker is running."""
         return self._running and self._worker is not None and not self._worker.done()
+
+    def listen_stats(self) -> dict[str, Any]:
+        """Item 25 AC5: this hour's sends, busy channels, waits, forced and Bulk put back."""
+        return self._stats.snapshot()
 
     def attach(self, role: str) -> VirtualRadio:
         """Give a role its virtual radio; one per role, and only roles with a budget share."""
@@ -304,15 +326,75 @@ class RadioSwitch:
     async def _send_loop(self, queue: _TxQueue) -> None:
         while (pending := await queue.get()) is not None:
             try:
-                result = await self._send_one(pending)
+                result = await self._send_one(pending, queue)
             except asyncio.CancelledError:
                 if not pending.done.done():
                     pending.done.set_result(TxResult("stopped"))
                 raise
-            if not pending.done.done():
+            if result is not None and not pending.done.done():
                 pending.done.set_result(result)
 
-    async def _send_one(self, pending: _Pending) -> TxResult:
+    async def _wait_for_quiet(self, pending: _Pending, queue: _TxQueue) -> tuple[str, float, bool]:
+        """Item 25 AC2, AC3, AC7: scan until the channel is clear or the wait runs out.
+
+        Returns the outcome (clear, forced, put_back, scan_failed or off), the seconds waited
+        and whether the channel was ever busy. Urgent and Chat go anyway after the wait; Bulk
+        is put back instead, and sooner if a higher class is queued behind it (AC4).
+        """
+        rules = self._listen
+        scan = getattr(self._radio, "perform_cad", None)
+        if rules is None or scan is None:
+            return "off", 0.0, False
+        start = time.monotonic()
+        deadline = start + rules.max_wait_s
+        busy_seen = False
+        while True:
+            try:
+                busy = await scan(timeout=min(1.0, rules.max_wait_s))
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.warning("channel scan failed; sending without it", exc_info=True)
+                return "scan_failed", time.monotonic() - start, busy_seen
+            if not busy:
+                return "clear", time.monotonic() - start, busy_seen
+            busy_seen = True
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                give_up = "put_back" if pending.klass == BULK else "forced"
+                return give_up, time.monotonic() - start, True
+            if pending.klass == BULK and queue.has_above(BULK):
+                return "put_back", time.monotonic() - start, True
+            # Jitter keeps two nodes from retrying in step; not a secret, so not crypto-grade.
+            gap = rules.retry_s * random.uniform(0.5, 1.5)  # noqa: S311
+            await asyncio.sleep(min(gap, remaining))
+
+    def _put_back(self, pending: _Pending, queue: _TxQueue, rules: ListenRules) -> TxResult | None:
+        """Item 25 AC4: back in the queue behind higher classes, its airtime charge kept."""
+        if queue.closed:
+            return TxResult("stopped")
+        if time.monotonic() - pending.queued_at >= rules.bulk_max_queued_s:
+            self._stats.note("dropped")
+            log.warning("channel busy; dropped a Bulk packet from %s", pending.role)
+            return TxResult("channel_busy")
+        if queue.full():
+            self._stats.note("dropped")
+            log.warning("channel busy and queue full; dropped a Bulk packet from %s", pending.role)
+            return TxResult("queue_full")
+        self._stats.note("put_back")
+        queue.put(pending)
+        return None
+
+    async def _send_one(self, pending: _Pending, queue: _TxQueue) -> TxResult | None:
+        """Send one packet; None when a Bulk packet went back in the queue (item 25 AC4)."""
+        outcome, waited_s, busy = await self._wait_for_quiet(pending, queue)
+        if outcome == "put_back" and self._listen is not None:
+            return self._put_back(pending, queue, self._listen)
+        if outcome == "scan_failed":
+            self._stats.note("scan_failed")
+        if outcome == "forced":
+            log.warning("channel busy for %.1f s; sent %s anyway", waited_s, NAMES[pending.klass])
+        self._stats.sent(waited_s, busy=busy, forced=outcome == "forced")
         try:
             metadata = await self._radio.send(pending.data)
         except asyncio.CancelledError:

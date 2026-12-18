@@ -750,6 +750,16 @@ button.tile:hover {
 .facts .wide {
   grid-column: 1 / -1;
 }
+/* Item 25 AC5: a second set of facts in one panel gets a small heading of its own. */
+.facts-head {
+  margin: 18px 0 2px;
+  font:
+    600 12px/1.2 "JetBrains Mono",
+    monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hi-text);
+}
 .facts dt {
   font:
     500 11px/1.1 "JetBrains Mono",

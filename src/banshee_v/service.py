@@ -72,6 +72,8 @@ def build_radio(settings: Settings) -> PhysicalRadio:
         "tx_power": settings.tx_power_dbm,
         "sync_word": SYNC_WORD,
         "preamble_length": lora.preamble_symbols,
+        # Item 25: the switch listens before each send, so the class decides when to give up.
+        "lbt_enabled": False,
     }
     modem = settings.modem
     if modem.kind == "usb":
@@ -154,9 +156,10 @@ async def _run_radio(
         on_sent=OWN_PACKETS.note,
         on_sent_by=echoes.sent if echoes else None,
         on_heard=on_heard(echoes),
+        listen=settings.listen_rules,
     )
     manager = RoleManager(switch, roles, stale_after_s=settings.stale_after_s)
-    console.attach(manager, settings, budget.used_s, budget.used_by_class)
+    console.attach(manager, settings, budget.used_s, budget.used_by_class, switch.listen_stats)
     if control is not None:
         control.attach(manager, budget, settings)
     restart = control.restart if control is not None else asyncio.Event()

@@ -14,6 +14,11 @@ tx_power_dbm = 10
 # Off suits Banshee: on, a strong node close by overloads the receiver. A modem without this control
 # stops the start.
 # receive_amplifier = false
+# Optional: how long a send waits for a quiet channel (seconds) and how often it checks again
+# (milliseconds). MeshCore's own values; Bulk is never sent on a busy channel, Urgent and Chat
+# are sent once the wait runs out.
+# lbt_max_wait_s = 4
+# lbt_retry_ms = 200
 # Optional: the MeshCore preset in use, or "custom"; power may be up to 22 (keep to your local
 # limit; the admin screen sets this). A preset's name must match the settings above; the older region = "eu-uk-868" reads
 # as preset "eu-uk-narrow".
