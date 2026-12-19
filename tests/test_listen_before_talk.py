@@ -14,6 +14,7 @@ import pytest
 from banshee_v import service
 from banshee_v.airtime import LoraSettings
 from banshee_v.budget import AirtimeBudget
+from banshee_v.classes import BULK
 from banshee_v.listen import ListenRules, ListenStats
 from banshee_v.settings import Settings, load_settings
 from banshee_v.switch import RadioSwitch
@@ -215,7 +216,12 @@ def test_ac4_held_bulk_frees_its_role_at_once_so_its_ack_goes_first() -> None:
         assert asyncio.get_running_loop().time() - started < 1.0
         assert port.packets_out == 0  # Counted only once it really goes.
         ack = asyncio.create_task(port.send(packet(ACK, 2)))
-        await until(lambda: len(radio.scans) >= 8)
+        # The ACK must be waiting in line or on the air before the channel clears.
+        await until(
+            lambda: (switch._queue is not None and switch._queue.has_above(BULK)) or ack.done()
+        )
+        scanned = len(radio.scans)
+        await until(lambda: len(radio.scans) >= scanned + 4 or ack.done())
         radio.busy = False
         assert await ack is not None
         await until(lambda: len(radio.sent) == 2)
