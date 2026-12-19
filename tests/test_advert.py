@@ -194,3 +194,29 @@ def test_a_guest_may_name_its_node_and_a_bad_name_is_refused(tmp_path: Path) -> 
     bad = named.replace("My Room", "x" * 40)
     with pytest.raises(ValueError, match=r"roles\[2\]\.node_name: node name must be at most 31"):
         load_settings(write(tmp_path, base + bad))
+
+
+def test_an_advert_held_for_a_quiet_channel_is_accepted() -> None:
+    """Item 25 AC4: a held advert goes once the channel clears; the screen is not kept waiting."""
+
+    class HeldRole(AdvertRole):
+        async def advert(self, flood: bool) -> TxResult | None:
+            self.floods.append(flood)
+            return TxResult("held")
+
+    async def main() -> None:
+        _, switch, manager, _ = setup(Clock())
+        manager._roles["a"] = HeldRole()
+        await switch.start()
+        await manager.start("a")
+        await settle()
+        await manager.advert("a", True, wall=lambda: 2_000.0)
+        assert manager.advert_sent["a"] == 2_000.0
+        await manager.stop_all()
+        await switch.stop()
+
+    run(main)
+
+
+def test_a_dropped_advert_reads_plainly() -> None:
+    assert refusal(TxResult("channel_busy")) == "the channel stayed busy; try again"

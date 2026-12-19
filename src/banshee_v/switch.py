@@ -28,6 +28,11 @@ LOCAL_SNR_DB = 0.0
 DEFAULT_MAX_QUEUE = 32
 # How long stop() lets a packet already on the air finish.
 STOP_GRACE_S = 10.0
+# Item 25 AC7: how long one channel scan may wait for the modem. openHop's scan answers "clear"
+# when the modem never replies, so a scan that takes this long is counted as failed: a real scan
+# answers in tens of milliseconds (2 symbols, at most about 130 ms at SF12, 62.5 kHz).
+SCAN_TIMEOUT_S = 1.0
+SCAN_NO_ANSWER_S = 0.5
 
 TxReason = Literal[
     "sent",
@@ -39,6 +44,7 @@ TxReason = Literal[
     "stopped",
     "not_attached",
     "channel_busy",
+    "held",
 ]
 RxCallback = Callable[..., Any]
 
@@ -64,6 +70,11 @@ class TxResult:
     def sent(self) -> bool:
         return self.reason == "sent"
 
+    @property
+    def accepted(self) -> bool:
+        """Sent, or (item 25 AC4) a Bulk packet held for a quiet channel and still queued."""
+        return self.reason in ("sent", "held")
+
 
 @dataclass
 class _Pending:
@@ -71,8 +82,12 @@ class _Pending:
     data: bytes
     done: asyncio.Future[TxResult] = field(repr=False)
     klass: Class = 2
-    # Item 25 AC4: when it was first queued; a Bulk packet put back keeps this.
+    # Item 25 AC4: when it was first queued and its place in line; a Bulk packet put back keeps
+    # both, so it stays ahead of Bulk queued after it (item 17 AC2) and its 60 s still runs.
     queued_at: float = field(default_factory=time.monotonic)
+    order: int | None = None
+    # Item 25 AC4: its role was told "held" and let go; the switch counts it if it goes.
+    held: bool = False
 
 
 class _TxQueue:
@@ -108,7 +123,9 @@ class _TxQueue:
         return lowest[2]
 
     def put(self, pending: _Pending) -> None:
-        heapq.heappush(self._heap, (pending.klass, next(self._order), pending))
+        if pending.order is None:
+            pending.order = next(self._order)
+        heapq.heappush(self._heap, (pending.klass, pending.order, pending))
         self._ready.set()
 
     async def get(self) -> _Pending | None:
@@ -174,11 +191,16 @@ class VirtualRadio:
         """openHop's contract: transmission metadata on success, None on any failure."""
         result = await self._switch.transmit(self.role, data)
         self.last_result = result
-        if not result.sent:
+        if not result.accepted:
             return None
+        if result.sent:
+            self.counted_sent()
+        # A held packet is counted when it really goes (the switch calls counted_sent then).
+        return result.metadata or {}
+
+    def counted_sent(self) -> None:
         self.packets_out += 1
         self.last_activity = self._switch.clock()
-        return result.metadata or {}
 
     def _deliver(self, data: bytes, rssi: int | None, snr: float | None, *, local: bool) -> None:
         callback = self._callback
@@ -350,11 +372,15 @@ class RadioSwitch:
         busy_seen = False
         while True:
             try:
-                busy = await scan(timeout=min(1.0, rules.max_wait_s))
+                asked = time.monotonic()
+                busy = await scan(timeout=SCAN_TIMEOUT_S)
             except asyncio.CancelledError:
                 raise
             except Exception:
                 log.warning("channel scan failed; sending without it", exc_info=True)
+                return "scan_failed", time.monotonic() - start, busy_seen
+            if time.monotonic() - asked >= SCAN_NO_ANSWER_S:
+                log.warning("channel scan got no answer from the modem; sending without it")
                 return "scan_failed", time.monotonic() - start, busy_seen
             if not busy:
                 return "clear", time.monotonic() - start, busy_seen
@@ -381,8 +407,15 @@ class RadioSwitch:
             self._stats.note("dropped")
             log.warning("channel busy and queue full; dropped a Bulk packet from %s", pending.role)
             return TxResult("queue_full")
-        self._stats.note("put_back")
         queue.put(pending)
+        if not pending.held:
+            # Counted once per packet, and its role let go at once: openHop roles send one
+            # packet at a time (and a guest's driver waits 10 s at most), so waiting here would
+            # hold their ACKs and chat behind this packet.
+            pending.held = True
+            self._stats.note("put_back")
+            if not pending.done.done():
+                pending.done.set_result(TxResult("held"))
         return None
 
     async def _send_one(self, pending: _Pending, queue: _TxQueue) -> TxResult | None:
@@ -418,6 +451,9 @@ class RadioSwitch:
         for role, port in list(self._ports.items()):
             if role != pending.role:
                 self._safe_deliver(port, pending.data, LOCAL_RSSI_DBM, LOCAL_SNR_DB, local=True)
+        sender = self._ports.get(pending.role)
+        if pending.held and sender is not None:
+            sender.counted_sent()
         return TxResult("sent", metadata=metadata)
 
     def _on_rx(self, data: bytes) -> None:

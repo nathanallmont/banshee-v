@@ -47,6 +47,7 @@ def refusal(result: TxResult | None) -> str:
         "stopped": "the radio is stopped",
         "not_attached": "the role is not on the air",
         "invalid": "the advert was refused",
+        "channel_busy": "the channel stayed busy; try again",
     }.get(result.reason, result.reason)
 
 
