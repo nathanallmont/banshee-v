@@ -84,11 +84,18 @@ class RoleManager:
                 f"one advert a minute; try again in {int(ADVERT_GAP_S - since) + 1} s"
             )
         result: TxResult | None = await role.advert(flood)  # type: ignore[attr-defined]
-        if result is None or not result.sent:
+        if result is None or not result.accepted:
             raise AdvertRefusedError(f"advert not sent: {refusal(result)}")
         self._advert_at[name] = now
         self.advert_sent[name] = wall()
-        log.info("role %s sent a %s advert", name, "flood" if flood else "zero-hop")
+        if result.sent:
+            log.info("role %s sent a %s advert", name, "flood" if flood else "zero-hop")
+        else:  # Item 25 AC4: held for a quiet channel; it goes once the channel clears.
+            log.info(
+                "role %s's %s advert waits for a quiet channel",
+                name,
+                "flood" if flood else "zero-hop",
+            )
 
     async def start(self, name: str) -> None:
         role = self._roles[name]

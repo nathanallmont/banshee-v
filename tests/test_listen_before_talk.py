@@ -186,19 +186,44 @@ def test_ac3_bulk_is_never_forced_and_goes_once_the_channel_clears() -> None:
         switch = make(radio)
         await switch.start()
         radio.busy = True
-        task = asyncio.create_task(switch.transmit("room", packet(ADVERT)))
-        await until(lambda: switch.listen_stats()["put_back"] >= 1)
+        result = await switch.transmit("room", packet(ADVERT))
+        assert result.reason == "held" and result.accepted and not result.sent
         assert radio.sent == []
         radio.busy = False
-        assert (await task).sent
+        await until(lambda: radio.sent == [packet(ADVERT)])
         stats = switch.listen_stats()
-        assert stats["forced"] == 0 and stats["dropped"] == 0
+        assert stats["forced"] == 0 and stats["dropped"] == 0 and stats["put_back"] == 1
         await switch.stop()
 
     run(body)
 
 
 # AC4: Bulk put back waits behind higher classes, keeps its charge, and is dropped after a while.
+
+
+def test_ac4_held_bulk_frees_its_role_at_once_so_its_ack_goes_first() -> None:
+    """Review fix: openHop roles send one packet at a time, so a held advert must not block them."""
+
+    async def body() -> None:
+        radio = ListeningRadio()
+        switch = make(radio, rules=ListenRules(max_wait_s=0.05, retry_s=0.01))
+        await switch.start()
+        radio.busy = True
+        port = switch._ports["room"]
+        started = asyncio.get_running_loop().time()
+        assert await port.send(packet(ADVERT, 1)) == {}  # openHop's contract: accepted.
+        assert asyncio.get_running_loop().time() - started < 1.0
+        assert port.packets_out == 0  # Counted only once it really goes.
+        ack = asyncio.create_task(port.send(packet(ACK, 2)))
+        await until(lambda: len(radio.scans) >= 8)
+        radio.busy = False
+        assert await ack is not None
+        await until(lambda: len(radio.sent) == 2)
+        assert radio.sent == [packet(ACK, 2), packet(ADVERT, 1)]
+        assert port.packets_out == 2
+        await switch.stop()
+
+    run(body)
 
 
 def test_ac4_bulk_put_back_lets_chat_queued_meanwhile_go_first() -> None:
@@ -210,10 +235,38 @@ def test_ac4_bulk_put_back_lets_chat_queued_meanwhile_go_first() -> None:
         bulk = asyncio.create_task(switch.transmit("room", packet(ADVERT, 1)))
         await until(lambda: len(radio.scans) >= 2)
         chat = asyncio.create_task(switch.transmit("companion", packet(TXT_MSG, 2)))
-        await until(lambda: switch.listen_stats()["put_back"] >= 1)
+        assert (await bulk).reason == "held"
         radio.busy = False
-        assert (await chat).sent and (await bulk).sent
+        assert (await chat).sent
+        await until(lambda: len(radio.sent) == 2)
         assert radio.sent == [packet(TXT_MSG, 2), packet(ADVERT, 1)]
+        await switch.stop()
+
+    run(body)
+
+
+def test_ac4_bulk_put_back_keeps_its_place_ahead_of_newer_bulk() -> None:
+    """Review fix: oldest first within a class (item 17 AC2) holds for a packet put back."""
+
+    async def body() -> None:
+        radio = ListeningRadio()
+        switch = make(radio, rules=ListenRules(max_wait_s=0.03, retry_s=0.01))
+        await switch.start()
+        radio.busy = True
+        first = asyncio.create_task(switch.transmit("room", packet(ADVERT, 1)))
+        await until(lambda: len(radio.scans) >= 1)
+        later = [
+            asyncio.create_task(switch.transmit("companion", packet(ADVERT, tag))) for tag in (2, 3)
+        ]
+        await asyncio.sleep(0)
+        assert (await first).reason == "held"
+        # Put back with B and C queued behind it, it is picked again first, as the oldest.
+        scanned = len(radio.scans)
+        await until(lambda: len(radio.scans) >= scanned + 4)
+        radio.busy = False
+        await asyncio.gather(*later)
+        await until(lambda: len(radio.sent) == 3)
+        assert radio.sent == [packet(ADVERT, 1), packet(ADVERT, 2), packet(ADVERT, 3)]
         await switch.stop()
 
     run(body)
@@ -225,12 +278,11 @@ def test_ac4_bulk_dropped_after_its_time_queued_and_keeps_its_charge() -> None:
         switch = make(radio)
         await switch.start()
         radio.busy = True
-        result = await switch.transmit("room", packet(ADVERT))
-        assert result.reason == "channel_busy"
+        assert (await switch.transmit("room", packet(ADVERT))).reason == "held"
+        await until(lambda: switch.listen_stats()["dropped"] == 1)
         assert radio.sent == []
         assert switch.budget.used_s("room") > 0
-        stats = switch.listen_stats()
-        assert stats["dropped"] == 1 and stats["put_back"] >= 1
+        assert switch.listen_stats()["put_back"] == 1  # One packet held, however many retries.
         await switch.stop()
 
     run(body)
@@ -254,16 +306,16 @@ def test_ac4_bulk_put_back_into_a_full_queue_is_refused() -> None:
     run(body)
 
 
-def test_ac4_stop_while_bulk_waits_ends_it_as_stopped() -> None:
+def test_ac4_stop_while_bulk_is_held_never_sends_it() -> None:
     async def body() -> None:
         radio = ListeningRadio()
         switch = make(radio, rules=ListenRules(max_wait_s=0.02, retry_s=0.01))
         await switch.start()
         radio.busy = True
-        bulk = asyncio.create_task(switch.transmit("room", packet(ADVERT)))
-        await until(lambda: switch.listen_stats()["put_back"] >= 1)
+        assert (await switch.transmit("room", packet(ADVERT))).reason == "held"
         await switch.stop()
-        assert (await bulk).reason == "stopped"
+        radio.busy = False
+        await asyncio.sleep(0.05)
         assert radio.sent == []
 
     run(body)
@@ -281,6 +333,55 @@ def test_ac7_scan_error_sends_as_today_and_is_counted(kind: int) -> None:
         radio.scan_raises = True
         assert (await switch.transmit("room", packet(kind))).sent
         assert switch.listen_stats()["scan_failed"] == 1
+        await switch.stop()
+
+    run(body)
+
+
+def test_ac7_a_scan_that_times_out_is_counted_as_failed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review fix: openHop's scan returns "clear" when the modem never answers."""
+    monkeypatch.setattr("banshee_v.switch.SCAN_NO_ANSWER_S", 0.02)
+
+    class SilentModem(ListeningRadio):
+        async def perform_cad(self, timeout: float = 1.0) -> bool:
+            self.scans.append(asyncio.get_running_loop().time())
+            await asyncio.sleep(0.05)
+            return False
+
+    async def body() -> None:
+        radio = SilentModem()
+        switch = make(radio)
+        await switch.start()
+        assert (await switch.transmit("room", packet(TXT_MSG))).sent
+        assert switch.listen_stats()["scan_failed"] == 1
+        await switch.stop()
+
+    run(body)
+
+
+def test_a_quick_clear_scan_is_not_a_failure() -> None:
+    async def body() -> None:
+        radio = ListeningRadio()
+        switch = make(radio)
+        await switch.start()
+        assert (await switch.transmit("room", packet(TXT_MSG))).sent
+        assert switch.listen_stats()["scan_failed"] == 0
+        await switch.stop()
+
+    run(body)
+
+
+def test_a_guest_gets_tx_done_at_once_for_held_bulk() -> None:
+    """Review fix: a guest's driver waits 10 s for TX_DONE; a held packet must not run past it."""
+
+    async def body() -> None:
+        radio = ListeningRadio()
+        switch = make(radio, rules=ListenRules(max_wait_s=0.02, retry_s=0.01, bulk_max_queued_s=30))
+        await switch.start()
+        radio.busy = True
+        port = switch._ports["room"]
+        reply = await asyncio.wait_for(port.send(packet(ADVERT)), timeout=1.0)
+        assert reply == {}
         await switch.stop()
 
     run(body)
