@@ -36,6 +36,9 @@ health_interval_s = 30
 echo_log = "/var/lib/banshee-v/echoes.jsonl"
 # Keys of other banshee-v nodes heard (item 12), kept across restarts; without it, memory only.
 marked_nodes_file = "/var/lib/banshee-v/marked-nodes.json"
+# A map of the mesh from the packets heard (item 18), for other programs to read; written once a
+# minute. Keep it under /run (memory), to spare the SD card.
+route_map = "/run/banshee-v/routes.json"
 
 [airtime]
 # Every role together stays under this fraction of any rolling window.

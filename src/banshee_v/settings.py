@@ -102,6 +102,8 @@ class Settings:
     # Item 6: the echo history, appended once a minute; None keeps counts in memory only.
     echo_log: Path | None = None
     marked_nodes_file: Path | None = None
+    # Item 18: the map of the mesh for other programs to read; None keeps no map.
+    route_map: Path | None = None
     # AC5: the preset chosen on the admin screen (or "custom"); None leaves the file's own values.
     preset: str | None = None
     # Item 17 AC6: Bulk's and Chat's ceilings as parts of the total, and a repeater's part per
@@ -194,7 +196,10 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
     preset = _preset(radio, lora, frequency_hz, tx_power_dbm)
     service = data["service"]
     _table(
-        service, "service", {"health_file", "health_interval_s"}, {"echo_log", "marked_nodes_file"}
+        service,
+        "service",
+        {"health_file", "health_interval_s"},
+        {"echo_log", "marked_nodes_file", "route_map"},
     )
     health_interval_s = float(_get(service, "health_interval_s", (int, float), "service"))
     if health_interval_s <= 0:
@@ -227,6 +232,11 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
         marked_nodes_file=(
             _path(_get(service, "marked_nodes_file", str, "service"), base)
             if "marked_nodes_file" in service
+            else None
+        ),
+        route_map=(
+            _path(_get(service, "route_map", str, "service"), base)
+            if "route_map" in service
             else None
         ),
         receive_amplifier=receive_amplifier,
