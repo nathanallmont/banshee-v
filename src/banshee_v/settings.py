@@ -16,6 +16,7 @@ from banshee_v.classes import BULK, CHAT, URGENT, Class
 from banshee_v.listen import MAX_WAIT_S, RETRY_MS, ListenRules
 from banshee_v.network import home_network
 from banshee_v.presets import CUSTOM, LEGACY_REGIONS, MAX_TX_POWER_DBM, PRESETS, check_custom
+from banshee_v.send_rules import DEFAULT_MAX_HOPS, MAX_HOPS
 
 ROLE_KINDS = frozenset({"companion", "guest"})
 SEND_RULES = frozenset({"room_server", "repeater"})
@@ -62,6 +63,8 @@ class RoleSettings:
     send_rule: str = ""
     # Guests only: MeshCore's flood advert interval, 0 (off) or 3 to 168 hours.
     advert_interval_hours: int | None = None
+    # Repeaters only (item 18 AC6): a flood is relayed only while it has come fewer hops than this.
+    max_hops: int | None = None
     # Guests only: the advertised location set on the admin screen; 0, 0 is none.
     location: tuple[float, float] | None = None
 
@@ -307,7 +310,7 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
             common
             | {"host_key_file", "token_file", "command", "config_template", "config_file"}
             | {"send_rule"},
-            {"node_name", "advert_interval_hours", "latitude", "longitude"},
+            {"node_name", "advert_interval_hours", "latitude", "longitude", "max_hops"},
         )
     try:
         name = check_role_name(_get(entry, "name", str, where))
@@ -347,8 +350,14 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
         interval = _get(entry, "advert_interval_hours", int, where)
         if interval != 0 and not 3 <= interval <= 168:
             raise ValueError(f"{where}.advert_interval_hours must be 0 (off) or 3 to 168")
+    max_hops = DEFAULT_MAX_HOPS if rule == "repeater" else None
+    if "max_hops" in entry:
+        if rule != "repeater":
+            raise ValueError(f"{where}.max_hops is for a repeater")
+        max_hops = _in_range(entry, "max_hops", MAX_HOPS, where)
     return replace(
         role,
+        max_hops=max_hops,
         location=_location(entry, where),
         advert_interval_hours=interval,
         host_key_file=_path(_get(entry, "host_key_file", str, where), base),

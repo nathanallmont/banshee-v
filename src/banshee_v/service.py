@@ -23,7 +23,7 @@ from banshee_v.files import write_atomic
 from banshee_v.marker import MARKED_NODES
 from banshee_v.roles import RoleManager
 from banshee_v.route_map import RouteMap
-from banshee_v.send_rules import OWN_PACKETS
+from banshee_v.send_rules import HEARD_FLOODS, OWN_PACKETS
 from banshee_v.settings import Settings, load_settings
 from banshee_v.settings_file import SettingsFile
 from banshee_v.switch import PhysicalRadio, RadioSwitch
@@ -36,10 +36,12 @@ log = logging.getLogger("banshee_v")
 def on_heard(
     echoes: EchoTracker | None, routes: RouteMap | None = None
 ) -> Callable[[bytes, int | None, float | None], None]:
-    """Every packet heard goes to the marked-node record (item 12), the echo tracker (item 6) and
-    the route map (item 18), last so a failure in it costs the others nothing."""
+    """Every packet heard goes to the records of floods heard (item 18) and marked nodes (item 12),
+    the echo tracker (item 6) and the route map (item 18), last so a failure in it costs the
+    others nothing."""
 
     def heard(packet: bytes, rssi: int | None, snr: float | None) -> None:
+        HEARD_FLOODS.heard(packet)
         MARKED_NODES.heard(packet, rssi, snr)
         if echoes is not None:
             echoes.heard(packet, rssi, snr)

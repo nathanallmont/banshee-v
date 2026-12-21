@@ -14,6 +14,7 @@ from banshee_v.presets import (
     SPREADING_FACTORS,
     matching,
 )
+from banshee_v.send_rules import MAX_HOPS
 from banshee_v.web.forms import choice, field, form, hidden
 from banshee_v.web.identity_pages import identity_forms
 
@@ -61,6 +62,20 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
             min="0",
             max="168",
             step="1",
+        )
+    if role["max_hops"] is not None:
+        low, high = MAX_HOPS
+        main += field(
+            "max_hops",
+            "Relay hop limit",
+            role["max_hops"],
+            "number",
+            scope=scope,
+            title=f"{low} to {high}: a flood that has come this many hops is not relayed",
+            min=str(low),
+            max=str(high),
+            step="1",
+            required="",
         )
     parts = [form(f"{base}/edit", main, "Save")]
     if role["kind"] == "guest":

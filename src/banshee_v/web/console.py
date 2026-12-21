@@ -142,6 +142,7 @@ class Console:
                     "airtime_by_class": self._split(role.name),
                     "stale": bool(figures.get("stale", False)),
                     "advert_interval_hours": role.advert_interval_hours,
+                    "max_hops": role.max_hops,
                     "location": self._location(role.name),
                     "phone_access": role.bind != "127.0.0.1",
                     "bind": role.bind,

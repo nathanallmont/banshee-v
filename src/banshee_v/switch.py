@@ -45,6 +45,7 @@ TxReason = Literal[
     "not_attached",
     "channel_busy",
     "held",
+    "skipped",
 ]
 RxCallback = Callable[..., Any]
 
@@ -88,6 +89,8 @@ class _Pending:
     order: int | None = None
     # Item 25 AC4: its role was told "held" and let go; the switch counts it if it goes.
     held: bool = False
+    # Item 18 AC7: asked just before it goes on the air; False and it is not sent.
+    wanted: Callable[[bytes], bool] | None = None
 
 
 class _TxQueue:
@@ -187,9 +190,11 @@ class VirtualRadio:
     def get_last_snr(self) -> float:
         return self._last_snr if self._last_snr is not None else 0.0
 
-    async def send(self, data: bytes) -> Mapping[str, Any] | None:
+    async def send(
+        self, data: bytes, wanted: Callable[[bytes], bool] | None = None
+    ) -> Mapping[str, Any] | None:
         """openHop's contract: transmission metadata on success, None on any failure."""
-        result = await self._switch.transmit(self.role, data)
+        result = await self._switch.transmit(self.role, data, wanted)
         self.last_result = result
         if not result.accepted:
             return None
@@ -303,12 +308,15 @@ class RadioSwitch:
         except TimeoutError:
             log.error("radio send still running after %s s; cancelled", STOP_GRACE_S)
 
-    async def transmit(self, role: str, data: bytes) -> TxResult:
+    async def transmit(
+        self, role: str, data: bytes, wanted: Callable[[bytes], bool] | None = None
+    ) -> TxResult:
         """Class, check, charge and queue one packet, then wait until it has gone or failed.
 
         Item 17: the packet's class sets how far into the hour's total it may go (AC3) and
         its place in the queue (AC2). A packet over a limit is refused at once with a wait,
-        never held in the queue, so it cannot delay one queued after it (AC8).
+        never held in the queue, so it cannot delay one queued after it (AC8). A packet no
+        longer wanted once the channel is quiet is not sent (item 18 AC7); it keeps its charge.
         """
         if role not in self._ports:
             return TxResult("not_attached")
@@ -342,7 +350,7 @@ class RadioSwitch:
             if not evicted.done.done():
                 evicted.done.set_result(TxResult("queue_full"))
         done: asyncio.Future[TxResult] = asyncio.get_running_loop().create_future()
-        self._queue.put(_Pending(role, bytes(data), done, klass))
+        self._queue.put(_Pending(role, bytes(data), done, klass, wanted=wanted))
         return await done
 
     async def _send_loop(self, queue: _TxQueue) -> None:
@@ -418,9 +426,21 @@ class RadioSwitch:
                 pending.done.set_result(TxResult("held"))
         return None
 
+    @staticmethod
+    def _still_wanted(pending: _Pending) -> bool:
+        if pending.wanted is None:
+            return True
+        try:
+            return pending.wanted(pending.data)
+        except Exception:
+            log.exception("checking whether to relay failed; sending")
+            return True
+
     async def _send_one(self, pending: _Pending, queue: _TxQueue) -> TxResult | None:
         """Send one packet; None when a Bulk packet went back in the queue (item 25 AC4)."""
         outcome, waited_s, busy = await self._wait_for_quiet(pending, queue)
+        if not self._still_wanted(pending):
+            return TxResult("skipped")
         if outcome == "put_back" and self._listen is not None:
             return self._put_back(pending, queue, self._listen)
         if outcome == "scan_failed":

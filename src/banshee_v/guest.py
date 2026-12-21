@@ -46,6 +46,7 @@ class GuestRole:
         token: str,
         port: int,
         tx_filter: Callable[[bytes], bool] | None,
+        wanted: Callable[[bytes], bool] | None = None,
         prepare: Callable[[], None] | None = None,
         advert: Callable[[VirtualRadio | None, bool], Awaitable[TxResult | None]] | None = None,
         unit: str | None = None,
@@ -55,6 +56,7 @@ class GuestRole:
         self._token = token
         self._port = port
         self._tx_filter = tx_filter
+        self._wanted = wanted
         self._prepare = prepare
         self._advert = advert
         self._unit = unit  # Guest isolation AC1: the role's name, run as its own systemd unit.
@@ -75,7 +77,12 @@ class GuestRole:
         if self._prepare is not None:
             self._prepare()
         modem = VirtualModem(
-            radio, self._config, token=self._token, port=self._port, tx_filter=self._tx_filter
+            radio,
+            self._config,
+            token=self._token,
+            port=self._port,
+            tx_filter=self._tx_filter,
+            wanted=self._wanted,
         )
         await modem.start()
         self.modem, self._radio = modem, radio

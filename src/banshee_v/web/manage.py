@@ -67,12 +67,13 @@ def _version(form: Form) -> str:
 
 async def edit_role(request: web.Request, control: Control, form: Form) -> str:
     name = request.match_info["name"]
-    interval = form.get("advert_interval_hours", "")
+    interval, hops = form.get("advert_interval_hours", ""), form.get("max_hops", "")
     edit = edits.edit_role(
         name,
         node_name=form.get("node_name"),
         share=edits.number(form.get("share", ""), "share") / 100 if form.get("share") else None,
         advert_interval_hours=edits.whole(interval, "advert interval") if interval else None,
+        max_hops=edits.whole(hops, "hop limit") if hops else None,
     )
     return await control.change(_version(form), edit)
 

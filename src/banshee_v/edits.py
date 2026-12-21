@@ -52,6 +52,7 @@ def edit_role(
     node_name: str | None = None,
     share: float | None = None,
     advert_interval_hours: int | None = None,
+    max_hops: int | None = None,
 ) -> Edit:
     def edit(raw: Raw) -> None:
         entry = role_entry(raw, name)
@@ -61,6 +62,8 @@ def edit_role(
             entry["share"] = share
         if advert_interval_hours is not None:
             entry["advert_interval_hours"] = advert_interval_hours
+        if max_hops is not None:
+            entry["max_hops"] = max_hops
 
     return edit
 
