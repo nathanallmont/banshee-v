@@ -114,6 +114,7 @@ class VirtualModem:
         token: str,
         port: int,
         tx_filter: Callable[[bytes], bool] | None = None,
+        wanted: Callable[[bytes], bool] | None = None,
     ) -> None:
         if not token:
             raise ValueError("a virtual modem needs a token")
@@ -122,6 +123,7 @@ class VirtualModem:
         self._token = token.encode()
         self._port = port
         self._tx_filter = tx_filter
+        self._wanted = wanted  # Item 18: relays not worth sending are skipped, not refused.
         self._server: asyncio.Server | None = None
         self._active: _Link | None = None
         self._started = time.monotonic()
@@ -228,7 +230,9 @@ class VirtualModem:
             self.refused += 1
             log.warning("guest on port %d: packet refused by its send rule", self._port)
             return frame(TX_FAIL)
-        if await self._radio.send(packet) is None:
+        if self._wanted is not None and not self._wanted(packet):
+            return frame(TX_FAIL)
+        if await self._radio.send(packet, self._wanted) is None:
             return frame(TX_FAIL)
         airtime_us = round(time_on_air_s(self._config.lora, len(packet)) * 1_000_000)
         return frame(TX_DONE, struct.pack("<I", airtime_us))

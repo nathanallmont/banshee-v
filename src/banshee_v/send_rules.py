@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import time
+from collections import deque
 from collections.abc import Callable
+from typing import Any, Literal
 
 # MeshCore payload types (openHop protocol constants).
 REQ, RESPONSE, TXT_MSG, ACK, ADVERT, PATH = 0x00, 0x01, 0x02, 0x03, 0x04, 0x08
@@ -145,5 +147,105 @@ def repeater_rule(
     return allowed
 
 
+def _flood(packet: bytes) -> tuple[bytes, list[bytes]] | None:
+    """A flood packet's path-independent hash and the repeaters it names; None for the rest."""
+    from openhop_core.protocol.packet import Packet
+
+    parsed = Packet()
+    try:
+        parsed.read_from(packet)
+        if not parsed.is_route_flood():
+            return None
+        return bytes(parsed.calculate_packet_hash()), parsed.get_path_hashes()
+    except Exception:
+        return None
+
+
+class HeardFloods:
+    """Item 18 AC7: which floods heard in the last ten minutes a second repeater passed on.
+
+    The first copy heard is the one our repeater relays. A later copy that came from another
+    repeater means the flood has already been passed on without us.
+    """
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._first: dict[bytes, tuple[float, bytes]] = {}  # When, and the last repeater on it.
+        self._passed_on: set[bytes] = set()
+
+    def __len__(self) -> int:
+        self._expire()
+        return len(self._first)
+
+    def _expire(self) -> None:
+        cutoff = self._clock() - FORGET_AFTER_S
+        while self._first:  # Oldest first.
+            key = next(iter(self._first))
+            if self._first[key][0] > cutoff:
+                return
+            del self._first[key]
+            self._passed_on.discard(key)
+
+    def heard(self, packet: bytes) -> None:
+        found = _flood(packet)
+        if found is None:
+            return
+        self._expire()
+        key, path = found
+        last = path[-1] if path else b""
+        first = self._first.setdefault(key, (self._clock(), last))
+        if last and last != first[1]:
+            self._passed_on.add(key)
+
+    def passed_on(self, key: bytes) -> bool:
+        self._expire()
+        return key in self._passed_on
+
+
+SKIP_WINDOW_S = 3600.0
+DEFAULT_MAX_HOPS = 4
+MAX_HOPS = (1, 64)  # MeshCore's own range; 64 is no limit, as a path holds 63.
+
+
+class RelayLimits:
+    """Item 18: whether a flood the repeater is about to relay is still worth its airtime.
+
+    AC6: not once it has come max_hops hops. AC7: not when another repeater has already passed
+    it on. Asked when the guest hands the packet over and again just before it goes on the air,
+    since the wait for a quiet channel is often another repeater sending the same flood.
+    """
+
+    def __init__(
+        self, max_hops: int, heard: HeardFloods, *, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self.max_hops = max_hops
+        self._heard = heard
+        self._clock = clock
+        self._skips: deque[tuple[float, Literal["hop_limit", "already_relayed"]]] = deque()
+
+    def __call__(self, packet: bytes) -> bool:
+        found = _flood(packet)
+        if found is None or not found[1]:
+            return True  # Direct, or the repeater's own: relays carry at least our own hash.
+        key, path = found
+        if len(path) - 1 >= self.max_hops:  # Less our own, which the guest has added.
+            self._skips.append((self._clock(), "hop_limit"))
+            return False
+        if self._heard.passed_on(key):
+            self._skips.append((self._clock(), "already_relayed"))
+            return False
+        return True
+
+    def skipped(self) -> dict[str, Any]:
+        """Relays skipped in the last hour, by reason."""
+        cutoff = self._clock() - SKIP_WINDOW_S
+        while self._skips and self._skips[0][0] <= cutoff:
+            self._skips.popleft()
+        reasons = [reason for _, reason in self._skips]
+        return {kind: reasons.count(kind) for kind in ("hop_limit", "already_relayed")}
+
+
 # One record per service: the switch notes every packet it sends; repeater rules read it.
 OWN_PACKETS = OwnPackets()
+# And every flood it hears, for the repeater's limits.
+HEARD_FLOODS = HeardFloods()

@@ -19,7 +19,13 @@ from banshee_v.keys import (
 from banshee_v.marker import MARKED_NODES
 from banshee_v.presets import PRESETS
 from banshee_v.roles import CompanionRole, Role, check_unique_first_bytes
-from banshee_v.send_rules import OWN_PACKETS, repeater_rule, room_server_rule
+from banshee_v.send_rules import (
+    HEARD_FLOODS,
+    OWN_PACKETS,
+    RelayLimits,
+    repeater_rule,
+    room_server_rule,
+)
 from banshee_v.settings import RoleSettings, Settings
 from banshee_v.virtual_modem import ModemConfig
 
@@ -172,6 +178,7 @@ def _guest(settings: Settings, spec: RoleSettings, taken: set[int]) -> tuple[Rol
         tx_filter=repeater_rule(OWN_PACKETS, is_banshee=_marked_but_not(public))
         if spec.send_rule == "repeater"
         else room_server_rule(public),
+        wanted=None if spec.max_hops is None else RelayLimits(spec.max_hops, HEARD_FLOODS),
         prepare=prepare,
         advert=advert,
         unit=spec.name if isolated else None,

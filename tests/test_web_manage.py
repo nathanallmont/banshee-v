@@ -197,6 +197,25 @@ def test_location_for_a_room_server_or_repeater(tmp_path: Path) -> None:
     run(tmp_path, body, GOOD.replace("share = 0.04", "share = 0.03") + GUEST)
 
 
+def test_a_repeaters_hop_limit_is_set_on_its_tile(tmp_path: Path) -> None:
+    async def body(client: Any, form: dict[str, str], control: Any) -> None:
+        home = await (await client.get("/")).text()
+        assert home.count('name="max_hops"') == 1  # The repeater's tile only.
+        assert re.search(r'name="max_hops"[^>]*value="4"|value="4"[^>]*name="max_hops"', home)
+        status, reply = await post(client, "/roles/relay/edit", {**form, "max_hops": "0"})
+        assert status == 400 and "max_hops" in reply["message"]
+        status, reply = await post(client, "/roles/relay/edit", {**form, "max_hops": "2.5"})
+        assert status == 400 and "hop limit must be a whole number" in reply["message"]
+        status, reply = await post(client, "/roles/relay/edit", {**form, "max_hops": "2"})
+        assert status == 200
+        assert load_settings(control.file.path).roles[-1].max_hops == 2
+
+    room = GUEST.replace("share = 0.02", "share = 0.01")
+    relay = room.replace("room", "relay").replace("5055", "5056")
+    relay = relay.replace('"relay_server"', '"repeater"')
+    run(tmp_path, body, GOOD.replace("share = 0.04", "share = 0.03") + room + relay)
+
+
 def test_change_password_and_sign_out_everywhere(tmp_path: Path) -> None:
     async def body(client: Any, form: dict[str, str], control: Any) -> None:
         new = "a much longer new password"

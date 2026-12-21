@@ -15,7 +15,7 @@ A hypervisor for MeshCore: run several MeshCore nodes (a companion, a room serve
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
 | Nodes        | Companion (for the MeshCore app), room server and repeater, each with its own keys and name                      |
 | Airtime      | One legal budget (e.g. 10% of a rolling hour) shared out per node; a packet over budget waits, never goes out    |
-| Repeater     | Relays other nodes' packets once each; never repeats anything banshee-v's own nodes sent                         |
+| Repeater     | Relays other nodes' packets once each, up to a hop limit set on its tile, and skips floods another repeater has already passed on; never repeats anything banshee-v's own nodes sent |
 | Admin screen | Sign in from a browser on the home network: live tiles per node, add or remove nodes, shares, presets, passwords |
 | App settings | Settings changed from the MeshCore app on a room server or repeater are kept across restarts                     |
 | Phone access | A companion can accept the MeshCore app from listed phone addresses on the home network                          |

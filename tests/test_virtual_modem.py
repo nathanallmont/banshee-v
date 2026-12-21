@@ -58,6 +58,7 @@ def run(test: Callable[[], Coroutine[Any, Any, None]]) -> None:
 
 async def setup(
     tx_filter: Callable[[bytes], bool] | None = None,
+    wanted: Callable[[bytes], bool] | None = None,
 ) -> tuple[FakeRadio, RadioSwitch, VirtualModem, int, list[bytes]]:
     radio = FakeRadio()
     budget = AirtimeBudget(
@@ -68,7 +69,12 @@ async def setup(
     switch.attach("other").set_rx_callback(lambda d, r=None, s=None: other.append(d))
     port = free_port()
     modem = VirtualModem(
-        switch.attach("guest"), CONFIG, token=TOKEN, port=port, tx_filter=tx_filter
+        switch.attach("guest"),
+        CONFIG,
+        token=TOKEN,
+        port=port,
+        tx_filter=tx_filter,
+        wanted=wanted,
     )
     await switch.start()
     await modem.start()
