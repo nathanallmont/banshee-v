@@ -24,7 +24,7 @@ LIMIT = 1000  # Marked nodes kept; the oldest heard is dropped first.
 
 ADVERT, ANON_REQ = 0x04, 0x07
 KEY_BYTES, TIME_BYTES, SIGNATURE_BYTES = 32, 4, 64
-HAS_LOCATION, HAS_FEATURE1, HAS_FEATURE2 = 0x10, 0x20, 0x40
+HAS_LOCATION, HAS_FEATURE1, HAS_FEATURE2, HAS_NAME = 0x10, 0x20, 0x40, 0x80
 
 
 @dataclass(frozen=True)
@@ -32,6 +32,7 @@ class Advert:
     key: bytes
     marked: bool
     location: tuple[float, float] | None
+    name: str | None = None  # The node's own words, printable characters only.
 
 
 def _parse(packet: bytes) -> tuple[int, bytes] | None:
@@ -46,7 +47,7 @@ def _parse(packet: bytes) -> tuple[int, bytes] | None:
 
 
 def read_advert(packet: bytes) -> Advert | None:
-    """A validly signed advert's key, marker and location; None for anything else."""
+    """A validly signed advert's key, marker, location and name; None for anything else."""
     from openhop_core.protocol.identity import Identity
 
     found = _parse(packet)
@@ -71,10 +72,16 @@ def read_advert(packet: bytes) -> Advert | None:
             location, at = (lat / 1_000_000, lon / 1_000_000), at + 8
         if flags & HAS_FEATURE1:
             at += 2
-        feature2 = struct.unpack_from("<H", appdata, at)[0] if flags & HAS_FEATURE2 else 0
+        feature2 = 0
+        if flags & HAS_FEATURE2:
+            feature2, at = struct.unpack_from("<H", appdata, at)[0], at + 2
     except struct.error:
         return None
-    return Advert(key=key, marked=feature2 == MARK, location=location)
+    name = None
+    if flags & HAS_NAME:
+        text = appdata[at:].decode("utf-8", "replace")
+        name = "".join(ch for ch in text if ch.isprintable()) or None
+    return Advert(key=key, marked=feature2 == MARK, location=location, name=name)
 
 
 class MarkedNodes:

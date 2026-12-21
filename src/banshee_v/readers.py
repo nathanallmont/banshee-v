@@ -1,8 +1,9 @@
 """Files other programs on the host may read (docs/requirements/shared-readers.md).
 
-Only the health file and the echo log, and only for members of one group: the installer makes it,
-banshee-v's service joins it, and a reader is added to it by hand. Without the group (or on a
-system with no POSIX groups) these files stay banshee-v's alone, like everything else.
+Only the health file, the echo log and the route map, and only for members of one group: the
+installer makes it, banshee-v's service joins it, and a reader is added to it by hand. Without the
+group (or on a system with no POSIX groups) these files stay banshee-v's alone, like everything
+else.
 """
 
 from __future__ import annotations

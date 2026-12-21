@@ -22,6 +22,7 @@ from banshee_v.echoes import EchoTracker
 from banshee_v.files import write_atomic
 from banshee_v.marker import MARKED_NODES
 from banshee_v.roles import RoleManager
+from banshee_v.route_map import RouteMap
 from banshee_v.send_rules import OWN_PACKETS
 from banshee_v.settings import Settings, load_settings
 from banshee_v.settings_file import SettingsFile
@@ -32,13 +33,18 @@ from banshee_v.web.server import start_admin
 log = logging.getLogger("banshee_v")
 
 
-def on_heard(echoes: EchoTracker | None) -> Callable[[bytes, int | None, float | None], None]:
-    """Every packet heard goes to the marked-node record (item 12) and the echo tracker (item 6)."""
+def on_heard(
+    echoes: EchoTracker | None, routes: RouteMap | None = None
+) -> Callable[[bytes, int | None, float | None], None]:
+    """Every packet heard goes to the marked-node record (item 12), the echo tracker (item 6) and
+    the route map (item 18), last so a failure in it costs the others nothing."""
 
     def heard(packet: bytes, rssi: int | None, snr: float | None) -> None:
         MARKED_NODES.heard(packet, rssi, snr)
         if echoes is not None:
             echoes.heard(packet, rssi, snr)
+        if routes is not None:
+            routes.heard(packet, rssi, snr)
 
     return heard
 
@@ -109,18 +115,23 @@ async def run_service(
         MARKED_NODES.keep_in(settings.marked_nodes_file)  # Item 12: kept across restarts.
     console = Console(None, settings, airtime_used_s=lambda: 0.0, control=control, echoes=echoes)
     admin: list[Any] = []  # The admin screen's runner, once started; it outlives radio restarts.
-    flushing = asyncio.create_task(echoes.keep_flushed())
+    background = [asyncio.create_task(echoes.keep_flushed())]
+    routes = None  # Item 18: kept across radio restarts.
+    if settings.route_map is not None:
+        routes = RouteMap(settings.route_map, is_ours=OWN_PACKETS.is_ours)
+        background.append(asyncio.create_task(routes.keep_written()))
     try:
         while True:
-            await _run_radio(settings, stop, radio_factory, console, control, admin, notify)
+            await _run_radio(settings, stop, radio_factory, console, control, admin, notify, routes)
             if stop.is_set() or control is None or not control.restart.is_set():
                 return
             settings = control.settings
             log.info("radio restarting with the saved settings")
     finally:
-        flushing.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await flushing
+        for task in background:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
         notify("STOPPING=1")
         for runner in admin:
             await runner.cleanup()
@@ -135,6 +146,7 @@ async def _run_radio(
     control: Control | None,
     admin: list[Any],
     notify: Callable[[str], None],
+    routes: RouteMap | None,
 ) -> None:
     """One run of the radio and its roles, until stop or a restart."""
     roles = build_roles(settings)
@@ -155,7 +167,7 @@ async def _run_radio(
         settings.lora,
         on_sent=OWN_PACKETS.note,
         on_sent_by=echoes.sent if echoes else None,
-        on_heard=on_heard(echoes),
+        on_heard=on_heard(echoes, routes),
         listen=settings.listen_rules,
     )
     manager = RoleManager(switch, roles, stale_after_s=settings.stale_after_s)

@@ -72,14 +72,17 @@ With an `[admin]` table in the settings, open `https://<host>:8443/` from a brow
 
 ## Reading banshee-v's figures from another program
 
-Another program on the same host may read two files, read-only, once its user is in the group `banshee-v-read` (the installer makes the group; add a reader with `sudo usermod -aG banshee-v-read <user>`, then restart that program). Every other banshee-v file stays banshee-v's alone.
+Another program on the same host may read three files, read-only, once its user is in the group `banshee-v-read` (the installer makes the group; add a reader with `sudo usermod -aG banshee-v-read <user>`, then restart that program). Every other banshee-v file stays banshee-v's alone.
 
 | File | What it holds | Stable fields |
 | ---- | ------------- | ------------- |
 | `service.health_file` (`/run/banshee-v/health.json`) | Rewritten every `health_interval_s` | `airtime_used_s`: airtime used in the rolling window, seconds. `airtime_limit_s`: the legal allowance in that window, seconds |
 | `service.echo_log` (`/var/lib/banshee-v/echoes.jsonl`, when set) | One JSON object per line, appended once a minute; past 1 MB the file moves to `echoes.jsonl.1` and a new one starts | `at`: when heard, UTC, ISO 8601 (`2026-12-10T21:12:27Z`). `role`: the banshee-v role whose packet was repeated. `hops`: the copy's path length. `repeater`: the repeater's path hash, hex. `rssi`, `snr`: as heard |
+| `service.route_map` (`/run/banshee-v/routes.json`, when set) | One JSON object, rewritten once a minute: the mesh as heard in the last 24 hours, empty after each start | `version`: 1. `time`: when written, UTC. `nodes`: each node whose advert was heard, with `key` (public key, hex), `name` (or null), `path` (its best path: the repeaters' path hashes, hex, from the node to banshee-v), `hops`, `snr` (of the last copy heard by that path, or null) and `last_heard` (by any path). `links`: `from` and `to` (a node's key, a repeater's path hash, or `banshee-v`), `snr` (only for links ending at `banshee-v`, else null) and `last_heard` |
 
 Fields may be added; these ones keep their names and meaning.
+
+In the route map, a repeater's path hash is the first 1 to 3 bytes of its public key, so match it to a node by the start of its `key`; two nodes can share a short hash. Names are whatever each node calls itself: treat them as untrusted text.
 
 ## Recognising banshee-v nodes
 
