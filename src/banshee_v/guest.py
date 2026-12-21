@@ -8,6 +8,7 @@ import logging
 import os
 from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 from banshee_v import isolation
 from banshee_v.files import write_atomic
@@ -66,6 +67,11 @@ class GuestRole:
     @property
     def adverts(self) -> bool:
         return self._advert is not None
+
+    def relays_skipped(self) -> dict[str, Any] | None:
+        """Item 18 AC8: a repeater's relays skipped this hour, by reason; None for a room."""
+        skipped = getattr(self._wanted, "skipped", None)
+        return None if skipped is None else dict(skipped())
 
     async def advert(self, flood: bool) -> TxResult | None:
         """banshee-v holds the guest's identity, so it signs and sends the advert itself."""

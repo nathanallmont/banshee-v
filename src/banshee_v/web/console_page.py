@@ -171,9 +171,16 @@ def _airtime_panel(snapshot: dict[str, Any], csrf: str, version: str | None) -> 
         '<div><dt>Scan failed</dt><dd data-f="listen-failed">-</dd></div>'
         "</dl>"
     )
-    return _panel(
-        "airtime", "Airtime by class", facts + channel + airtime_editor(snapshot, csrf, version)
+    # Item 18 AC8: airtime not spent, by sending direct and by the repeater's limits.
+    relays = (
+        '<h3 class="facts-head">Airtime saved this hour</h3><dl class="facts">'
+        '<div class="half"><dt>Floods avoided (sent direct)</dt>'
+        '<dd data-f="floods-avoided">-</dd></div>'
+        '<div class="half"><dt>Relays skipped</dt><dd data-f="relays-skipped">-</dd></div>'
+        "</dl>"
     )
+    inner = facts + channel + relays + airtime_editor(snapshot, csrf, version)
+    return _panel("airtime", "Airtime by class", inner)
 
 
 def _panel(key: str, title: str, inner: str, *, tag: str = "", role: str = "") -> str:

@@ -23,7 +23,7 @@ from banshee_v.files import write_atomic
 from banshee_v.marker import MARKED_NODES
 from banshee_v.roles import RoleManager
 from banshee_v.route_map import RouteMap
-from banshee_v.send_rules import HEARD_FLOODS, OWN_PACKETS
+from banshee_v.send_rules import HEARD_FLOODS, OWN_PACKETS, DirectSends
 from banshee_v.settings import Settings, load_settings
 from banshee_v.settings_file import SettingsFile
 from banshee_v.switch import PhysicalRadio, RadioSwitch
@@ -49,6 +49,23 @@ def on_heard(
             routes.heard(packet, rssi, snr)
 
     return heard
+
+
+def on_sent_by(
+    echoes: Callable[[str, bytes], None] | None,
+    direct: DirectSends,
+    is_repeater: Callable[[str], bool],
+) -> Callable[[str, bytes], None]:
+    """Every packet a role sent goes to the echo tracker (item 6) and, unless a repeater sent it
+    (mostly other nodes' packets), to the count of floods avoided (item 18 AC8)."""
+
+    def sent(role: str, packet: bytes) -> None:
+        if echoes is not None:
+            echoes(role, packet)
+        if not is_repeater(role):
+            direct.note(packet)
+
+    return sent
 
 
 def sd_notify(message: str) -> None:
@@ -163,17 +180,30 @@ async def _run_radio(
         ceilings=settings.ceilings,
     )
     echoes = console.echoes
+    direct = DirectSends()
+
+    def is_repeater(name: str) -> bool:  # Asked at each send: roles change while running.
+        skipped = getattr(manager.role(name), "relays_skipped", lambda: None)
+        return skipped() is not None
+
     switch = RadioSwitch(
         radio,
         budget,
         settings.lora,
         on_sent=OWN_PACKETS.note,
-        on_sent_by=echoes.sent if echoes else None,
+        on_sent_by=on_sent_by(echoes.sent if echoes else None, direct, is_repeater),
         on_heard=on_heard(echoes, routes),
         listen=settings.listen_rules,
     )
     manager = RoleManager(switch, roles, stale_after_s=settings.stale_after_s)
-    console.attach(manager, settings, budget.used_s, budget.used_by_class, switch.listen_stats)
+    console.attach(
+        manager,
+        settings,
+        budget.used_s,
+        budget.used_by_class,
+        switch.listen_stats,
+        direct.count,
+    )
     if control is not None:
         control.attach(manager, budget, settings)
     restart = control.restart if control is not None else asyncio.Event()

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections import deque
 from collections.abc import Callable
 from typing import Any, Literal
+
+log = logging.getLogger(__name__)
 
 # MeshCore payload types (openHop protocol constants).
 REQ, RESPONSE, TXT_MSG, ACK, ADVERT, PATH = 0x00, 0x01, 0x02, 0x03, 0x04, 0x08
@@ -230,9 +233,11 @@ class RelayLimits:
         key, path = found
         if len(path) - 1 >= self.max_hops:  # Less our own, which the guest has added.
             self._skips.append((self._clock(), "hop_limit"))
+            log.info("relay skipped: past the %d-hop limit", self.max_hops)
             return False
         if self._heard.passed_on(key):
             self._skips.append((self._clock(), "already_relayed"))
+            log.info("relay skipped: another repeater has passed it on")
             return False
         return True
 
@@ -243,6 +248,41 @@ class RelayLimits:
             self._skips.popleft()
         reasons = [reason for _, reason in self._skips]
         return {kind: reasons.count(kind) for kind in ("hop_limit", "already_relayed")}
+
+
+class DirectSends:
+    """Item 18 AC8: our own packets sent direct in the last hour, each a flood avoided.
+
+    Only kinds that flood when no path is known: a zero-hop advert or a trace never would.
+    """
+
+    KINDS = (REQ, RESPONSE, TXT_MSG, ACK, PATH, ANON_REQ)
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._sent: deque[float] = deque()
+
+    def note(self, packet: bytes) -> None:
+        from openhop_core.protocol.packet import Packet
+
+        parsed = Packet()
+        try:
+            parsed.read_from(packet)
+            avoided = parsed.is_route_direct() and int(parsed.get_payload_type()) in self.KINDS
+        except Exception:
+            return
+        if avoided:
+            self._sent.append(self._clock())
+            self._expire()
+
+    def _expire(self) -> None:
+        cutoff = self._clock() - SKIP_WINDOW_S
+        while self._sent and self._sent[0] <= cutoff:
+            self._sent.popleft()
+
+    def count(self) -> int:
+        self._expire()
+        return len(self._sent)
 
 
 # One record per service: the switch notes every packet it sends; repeater rules read it.
