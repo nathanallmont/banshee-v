@@ -56,6 +56,7 @@ class Console:
         airtime_used_s: Callable[[], float],
         airtime_by_class: Split = _no_split,
         listen_stats: Callable[[], dict[str, Any] | None] = _no_listen,
+        floods_avoided: Callable[[], int] = int,
         control: Control | None = None,
         echoes: EchoTracker | None = None,
     ) -> None:
@@ -65,6 +66,7 @@ class Console:
         self._airtime_used_s = airtime_used_s
         self._airtime_by_class = airtime_by_class
         self._listen_stats = listen_stats
+        self._floods_avoided = floods_avoided
         self.control = control
         self.modem = "starting"  # Set by the service's health loop.
 
@@ -75,11 +77,13 @@ class Console:
         airtime_used_s: Callable[[], float],
         airtime_by_class: Split = _no_split,
         listen_stats: Callable[[], dict[str, Any] | None] = _no_listen,
+        floods_avoided: Callable[[], int] = int,
     ) -> None:
         """Called by the service each time the radio (re)starts."""
         self._manager, self._settings, self._airtime_used_s = manager, settings, airtime_used_s
         self._airtime_by_class = airtime_by_class
         self._listen_stats = listen_stats
+        self._floods_avoided = floods_avoided
 
     def _split(self, role: str | None = None) -> dict[str, float]:
         try:
@@ -109,6 +113,17 @@ class Console:
         role = getattr(self._manager, "role", lambda _: None)(name)
         size: int | None = getattr(role, "path_hash_size", lambda: None)()
         return size
+
+    def _relays(self) -> dict[str, Any]:
+        """Item 18 AC8: this hour's floods avoided and relays skipped (None with no repeater)."""
+        find = getattr(self._manager, "role", lambda _: None)
+        skips = [
+            found
+            for name in self.role_names()
+            if (found := getattr(find(name), "relays_skipped", lambda: None)()) is not None
+        ]
+        total = {k: sum(s[k] for s in skips) for k in ("hop_limit", "already_relayed")}
+        return {"floods_avoided": self._floods_avoided(), "skipped": total if skips else None}
 
     def _location(self, name: str) -> list[float] | None:
         spec = next((r for r in self.settings.roles if r.name == name), None)
@@ -176,6 +191,7 @@ class Console:
             },
             # Item 25 AC5: this hour's listening before sends; None before the radio starts.
             "listen": self._listen_stats(),
+            "relays": self._relays(),
             "roles": roles,
         }
 

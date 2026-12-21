@@ -170,6 +170,18 @@ function showStrip(s) {
     setText(document, "listen-held", `${l.put_back} put back · ${l.dropped} dropped`);
     setText(document, "listen-failed", String(l.scan_failed));
   }
+  // Item 18 AC8: this hour's floods avoided by sending direct, and relays not worth sending.
+  if (s.relays) {
+    const skipped = s.relays.skipped;
+    setText(document, "floods-avoided", String(s.relays.floods_avoided));
+    setText(
+      document,
+      "relays-skipped",
+      skipped
+        ? `${skipped.hop_limit} too many hops · ${skipped.already_relayed} already relayed`
+        : "no repeater",
+    );
+  }
   setTile("roles", {
     value: short ? `${running}/${roles.length}` : `${running} running`,
     caption: short ? "running" : `of ${roles.length}`,
