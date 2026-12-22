@@ -373,11 +373,27 @@ function showReports(reports) {
   );
 }
 
+// What the layer's features saved, this hour and in 24.
+function showSavings(savings) {
+  for (const [when, s] of Object.entries(savings || {})) {
+    const put = (row, text) => setText(document, `saved-${row}-${when}`, text);
+    const count = (n) => n.toLocaleString("en-GB");
+    put("bytes", count(s.bytes));
+    put("airtime", `${s.airtime_s.toFixed(s.airtime_s < 100 ? 2 : 0)} s`);
+    put("compact", `${s.compact_sent} / ${s.compact_heard}`);
+    put("notes", `${s.notes_sent} / ${s.notes_heard}`);
+    put("floods", count(s.floods_avoided));
+    put("relays", s.relays_skipped === null ? "no repeater" : count(s.relays_skipped));
+    put("busy", count(s.busy));
+  }
+}
+
 function show(snapshot) {
   showActivity(snapshot);
   showStrip(snapshot);
   showChecks(snapshot.checks, snapshot.signal_levels);
   showData(snapshot.data);
+  showSavings(snapshot.savings);
   for (const role of snapshot.roles) {
     for (const el of document.querySelectorAll(
       `[data-role="${CSS.escape(role.name)}"]`,

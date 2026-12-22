@@ -16,6 +16,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from banshee_v.airtime import time_on_air_s
 from banshee_v.app_role import AppHost
 from banshee_v.budget import AirtimeBudget
 from banshee_v.build import SYNC_WORD, build_roles, path_hash_mode
@@ -246,7 +247,11 @@ async def _run_radio(
         direct.count,
     )
     hash_mode = path_hash_mode(settings)
-    console.data.attach(manager.send_as, 1 if hash_mode is None else hash_mode + 1)
+    console.data.attach(
+        manager.send_as,
+        1 if hash_mode is None else hash_mode + 1,
+        lambda size: time_on_air_s(settings.lora, size),
+    )
     if control is not None:
         control.attach(manager, budget, settings)
     restart = control.restart if control is not None else asyncio.Event()

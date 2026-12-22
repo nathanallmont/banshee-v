@@ -209,6 +209,20 @@ def to_json(report: Report) -> dict[str, Any]:
     }
 
 
+def as_text(report: Report) -> str:
+    """The same thing as somebody might write it, to say what packing it saved."""
+    said = to_json(report)
+    place, status, units = said["position"], said["status"], said["units"]
+    parts = [] if status is None else [str(status)]
+    if place is not None:
+        parts.append(f"{place['latitude']:.5f} {place['longitude']:.5f}")
+    parts += [
+        f"{name.replace('_', ' ')} {value:g}{units.get(name, '')}"
+        for name, value in said["readings"].items()
+    ]
+    return ", ".join(parts)
+
+
 def named(sender: bytes, nodes: Iterable[tuple[str, str]]) -> dict[str, Any]:
     """Who sent it: sender is its key's first two bytes, or all of it when proven, and nodes the
     keys (hex) and names known. Two nodes can share two bytes, so then neither is named."""

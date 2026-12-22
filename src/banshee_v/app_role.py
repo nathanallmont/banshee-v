@@ -484,7 +484,9 @@ class AppRole(CompanionRole):
         channel: str | None,
         klass: Class,
         compressed: bool = False,
+        plain: bytes | None = None,
     ) -> Sent:
+        """plain is the data unpacked, to count what packing it saved."""
         link = self.host.data
         if link is None:
             raise AppRefusedError(503, "data is not available")
@@ -499,21 +501,30 @@ class AppRole(CompanionRole):
                 path=path,
                 klass=klass,
                 compressed=compressed,
+                plain=plain,
             )
         if channel is not None and (
             channel not in self._data_channels or channel not in link.channels.names()
         ):
             raise AppRefusedError(404, "no such data channel for this app")
         return await link.to_channel(
-            self.name, kind, data, channel=channel, klass=klass, compressed=compressed
+            self.name,
+            kind,
+            data,
+            channel=channel,
+            klass=klass,
+            compressed=compressed,
+            plain=plain,
         )
 
     async def send_note(
         self, text: str, *, to: bytes | None, channel: str | None, klass: Class
     ) -> Sent:
-        data, compressed = notes.pack(self.public_key()[: compact.SENDER_BYTES], text)
+        me = self.public_key()[: compact.SENDER_BYTES]
+        data, compressed = notes.pack(me, text)
+        plain = me + text.encode()
         return await self.send_data(
-            NOTE, data, to=to, channel=channel, klass=klass, compressed=compressed
+            NOTE, data, to=to, channel=channel, klass=klass, compressed=compressed, plain=plain
         )
 
     async def send_compact(
@@ -529,8 +540,15 @@ class AppRole(CompanionRole):
         unchanged = compact.names({n: v for n, v in report.readings.items() if n not in due})
         if unchanged and not due and report.position is None and not report.status:
             return None, unchanged
-        data = compact.pack(replace(report, readings=due))
-        sent = await self.send_data(COMPACT, data, to=to, channel=channel, klass=klass)
+        report = replace(report, readings=due)
+        sent = await self.send_data(
+            COMPACT,
+            compact.pack(report),
+            to=to,
+            channel=channel,
+            klass=klass,
+            plain=report.sender + compact.as_text(report).encode(),
+        )
         if sent.last.sent:  # Not when held: it may yet be dropped.
             self._last_sent.note(target, due)
         return sent, unchanged

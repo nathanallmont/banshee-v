@@ -18,6 +18,7 @@ from banshee_v.channel_keys import ChannelKeys, file_for
 from banshee_v.classes import Class
 from banshee_v.envelope import (
     KINDS,
+    EnvelopeError,
     Kind,
     Message,
     MessageIds,
@@ -27,6 +28,7 @@ from banshee_v.envelope import (
 )
 from banshee_v.keys import load_or_create_seed
 from banshee_v.marker import MARKED_NODES
+from banshee_v.savings import Savings
 from banshee_v.settings import Settings
 from banshee_v.switch import TxResult
 
@@ -83,6 +85,21 @@ def _identity(file: Path) -> LocalIdentity:
     return LocalIdentity(load_or_create_seed(file))
 
 
+@dataclass
+class _Outgoing:
+    """A message on its way out, and what packing it saves once it has all gone."""
+
+    kind: Kind
+    packets: list[bytes]
+    left: int  # Packets the radio has still to send.
+    size: int = 0  # Bytes, and time on the air, not spent.
+    airtime_s: float = 0.0
+
+
+def _unknown(_size: int) -> float:
+    return 0.0
+
+
 class DataLink:
     """The service's end of the banshee-v data format; kept across radio restarts."""
 
@@ -100,12 +117,15 @@ class DataLink:
         self._rebuilder = Rebuilder(kinds)
         # What our own nodes send, for the others here; apart, so the counts are the mesh's only.
         self._local = Rebuilder(kinds)
-        self._ours: OrderedDict[bytes, str] = OrderedDict()  # Packets sent for a role, by id.
+        # Packets sent for a role, by id.
+        self._ours: OrderedDict[bytes, tuple[str, _Outgoing]] = OrderedDict()
         self._ids = MessageIds()
         self._seen: OrderedDict[bytes, None] = OrderedDict()
         self._listeners: list[tuple[Listener, str | None]] = []
         self._send: Send | None = None
         self._flood_hash_size = 1
+        self._airtime_s: Callable[[int], float] = _unknown
+        self.savings = Savings()
 
     @classmethod
     def for_settings(cls, settings: Callable[[], Settings]) -> DataLink:
@@ -115,9 +135,16 @@ class DataLink:
             NodeKeys(lambda: [role.key_file for role in settings().roles]),
         )
 
-    def attach(self, send: Send, flood_hash_size: int = 1) -> None:
-        """Called by the service each time the radio (re)starts."""
+    def attach(
+        self,
+        send: Send,
+        flood_hash_size: int = 1,
+        airtime_s: Callable[[int], float] | None = None,
+    ) -> None:
+        """Called by the service each time the radio (re)starts; airtime_s is a packet's time on
+        the air, from its size."""
         self._send, self._flood_hash_size = send, flood_hash_size
+        self._airtime_s = airtime_s or _unknown
 
     def on_message(self, listener: Listener, role: str | None = None) -> Callable[[], None]:
         """Give each message to a listener, until the function returned is called; not those the
@@ -150,15 +177,19 @@ class DataLink:
         if message is None:
             return
         log.info("banshee-v %s data received (%s)", message.kind.name, found.source[0])
+        self.savings.heard(message.kind)
         self._give(found, message, sender=None)
 
     def sent(self, role: str, raw: bytes) -> None:
         """Every packet our radio sent: data from one of our nodes is read back from it for the
         others here, as they cannot hear it on the air (item 20 AC13)."""
         packet = carriers.packet_id(raw)
-        if packet is None or self._ours.get(packet) != role:
+        if packet is None or packet not in self._ours or self._ours[packet][0] != role:
             return  # Not data, or one a repeater of ours passed on.
-        del self._ours[packet]
+        _, outgoing = self._ours.pop(packet)
+        outgoing.left -= 1
+        if outgoing.left == 0:
+            self.savings.sent(outgoing.kind, outgoing.size, outgoing.airtime_s)
         found = carriers.read(
             raw,
             channels=self.channels.all_keys(),
@@ -198,21 +229,28 @@ class DataLink:
         path: carriers.Path | None = None,
         signer: Signer | None = None,
         klass: Class | None = None,
+        plain: bytes | None = None,
         **flags: Any,
     ) -> Sent:
-        """To everyone on a private channel, or on the public one; KeyError if unknown."""
+        """To everyone on a private channel, or on the public one; KeyError if unknown. plain is
+        the data as it would be unpacked, to count what packing it saved."""
         key = carriers.PUBLIC_KEY if channel is None else self.channels.key(channel)
-        packets = carriers.to_channel(
-            kind,
-            data,
-            self._ids.next(),
-            key,
-            path=path,
-            flood_hash_size=self._flood_hash_size,
-            signer=signer,
-            **flags,
-        )
-        return await self._go(role, packets, kind.klass if klass is None else klass)
+        ident = self._ids.next()
+
+        def build(data: bytes, **flags: Any) -> list[bytes]:
+            return carriers.to_channel(
+                kind,
+                data,
+                ident,
+                key,
+                path=path,
+                flood_hash_size=self._flood_hash_size,
+                signer=signer,
+                **flags,
+            )
+
+        outgoing = self._outgoing(kind, build(data, **flags), build, plain)
+        return await self._go(role, outgoing, kind.klass if klass is None else klass)
 
     async def to_node(
         self,
@@ -225,21 +263,27 @@ class DataLink:
         path: carriers.Path | None = None,
         signer: Signer | None = None,
         klass: Class | None = None,
+        plain: bytes | None = None,
         **flags: Any,
     ) -> Sent:
-        """To one node, readable by it alone, from the identity given."""
-        packets = carriers.to_node(
-            kind,
-            data,
-            self._ids.next(),
-            sender,
-            receiver,
-            path=path,
-            flood_hash_size=self._flood_hash_size,
-            signer=signer,
-            **flags,
-        )
-        return await self._go(role, packets, kind.klass if klass is None else klass)
+        """To one node, readable by it alone, from the identity given; plain as in to_channel."""
+        ident = self._ids.next()
+
+        def build(data: bytes, **flags: Any) -> list[bytes]:
+            return carriers.to_node(
+                kind,
+                data,
+                ident,
+                sender,
+                receiver,
+                path=path,
+                flood_hash_size=self._flood_hash_size,
+                signer=signer,
+                **flags,
+            )
+
+        outgoing = self._outgoing(kind, build(data, **flags), build, plain)
+        return await self._go(role, outgoing, kind.klass if klass is None else klass)
 
     async def in_clear(
         self,
@@ -264,24 +308,45 @@ class DataLink:
             signer=signer,
             **flags,
         )
-        return await self._go(role, packets, kind.klass if klass is None else klass)
+        outgoing = _Outgoing(kind, packets, len(packets))
+        return await self._go(role, outgoing, kind.klass if klass is None else klass)
 
-    async def _go(self, role: str, packets: list[bytes], klass: Class) -> Sent:
+    def _outgoing(
+        self,
+        kind: Kind,
+        packets: list[bytes],
+        build: Callable[[bytes], list[bytes]],
+        plain: bytes | None,
+    ) -> _Outgoing:
+        outgoing = _Outgoing(kind, packets, len(packets))
+        if plain is not None:
+            try:
+                instead = build(plain)
+            except EnvelopeError:  # It would not have fitted as text: no saving to work out.
+                return outgoing
+            outgoing.size = sum(map(len, instead)) - sum(map(len, packets))
+            outgoing.airtime_s = sum(self._airtime_s(len(raw)) for raw in instead) - sum(
+                self._airtime_s(len(raw)) for raw in packets
+            )
+        return outgoing
+
+    async def _go(self, role: str, outgoing: _Outgoing, klass: Class) -> Sent:
         """Each piece in turn; the first one refused ends it, as the rest would be wasted."""
+        packets = outgoing.packets
         last = TxResult("stopped")
         for gone, raw in enumerate(packets):
             if self._send is None:
                 return Sent(gone, len(packets), last)
             self._repeat(raw)  # Remembered, so a repeater passing it on does not bring it back.
-            self._mark_ours(role, raw)
+            self._mark_ours(role, raw, outgoing)
             last = await self._send(role, raw, klass)
             if not last.accepted:
                 return Sent(gone, len(packets), last)
         return Sent(len(packets), len(packets), last)
 
-    def _mark_ours(self, role: str, raw: bytes) -> None:
+    def _mark_ours(self, role: str, raw: bytes, outgoing: _Outgoing) -> None:
         packet = carriers.packet_id(raw)
         if packet is not None:
-            self._ours[packet] = role
+            self._ours[packet] = (role, outgoing)
             while len(self._ours) > SEEN_KEPT:
                 self._ours.popitem(last=False)

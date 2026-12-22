@@ -12,6 +12,7 @@ from typing import Any
 
 from banshee_v import isolation
 from banshee_v.files import write_atomic
+from banshee_v.send_rules import SKIP_WINDOW_S
 from banshee_v.switch import TxResult, VirtualRadio
 from banshee_v.virtual_modem import ModemConfig, VirtualModem
 
@@ -68,10 +69,10 @@ class GuestRole:
     def adverts(self) -> bool:
         return self._advert is not None
 
-    def relays_skipped(self) -> dict[str, Any] | None:
-        """Item 18 AC8: a repeater's relays skipped this hour, by reason; None for a room."""
+    def relays_skipped(self, window_s: float = SKIP_WINDOW_S) -> dict[str, Any] | None:
+        """Item 18 AC8: a repeater's relays skipped, by reason; None for a room."""
         skipped = getattr(self._wanted, "skipped", None)
-        return None if skipped is None else dict(skipped())
+        return None if skipped is None else dict(skipped(window_s))
 
     async def advert(self, flood: bool) -> TxResult | None:
         """banshee-v holds the guest's identity, so it signs and sends the advert itself."""
