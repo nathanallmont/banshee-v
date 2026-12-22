@@ -20,7 +20,7 @@ A hypervisor for MeshCore: run several MeshCore nodes (a companion, a room serve
 | App settings | Settings changed from the MeshCore app on a room server or repeater are kept across restarts                     |
 | Phone access | A companion can accept the MeshCore app from listed phone addresses on the home network                          |
 
-Status: live on one home radio, a Heltec V4 on a Raspberry Pi. Packaging for other people is planned. Design: `docs/design/admin-screen.md`; requirements: `docs/requirements/`.
+Status: live on one home radio, a Heltec V4 on a Raspberry Pi. Packaging for other people is planned. Design: `docs/design/admin-screen.md`; requirements: `docs/requirements/`. The format for data between banshee-v nodes (draft): [DATA-FORMAT.md](DATA-FORMAT.md).
 
 ## Install and update
 
