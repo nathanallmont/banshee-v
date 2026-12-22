@@ -69,6 +69,7 @@ class Console:
         self._manager = manager
         self.echoes = echoes
         self.checks = checks or RepeaterChecks()
+        self.checks.contact_name = self._contact_name
         self._settings = settings
         self._airtime_used_s = airtime_used_s
         self._airtime_by_class = airtime_by_class
@@ -117,6 +118,13 @@ class Console:
         role = getattr(self._manager, "role", lambda _: None)(name)
         client: str | None = getattr(role, "client", lambda: None)()
         return client
+
+    def _contact_name(self, key: str) -> str | None:
+        """Item 30 AC14: a node's name from the first of our roles that has it as a contact."""
+        role_of = getattr(self._manager, "role", lambda _: None)
+        roles = (role_of(name) for name in self.role_names())
+        names = (getattr(role, "contact_name", lambda _: None)(key) for role in roles)
+        return next((name for name in names if name), None)
 
     def _app(self, name: str) -> dict[str, Any] | None:
         """Item 27 AC8: an app's connection and last activity; None for other roles."""

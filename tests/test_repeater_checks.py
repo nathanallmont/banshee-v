@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from openhop_core.protocol.packet_builder import PacketBuilder
 
 from banshee_v import service
 from banshee_v.classes import BULK, classify
+from banshee_v.files import write_atomic
 from banshee_v.repeater_checks import (
     CHECK_GAP_S,
     CHECK_WINDOW_S,
@@ -562,3 +564,169 @@ def test_find_works_through_the_running_service(
         await task
 
     asyncio.run(main())
+
+
+# AC13 to AC16: names kept.
+
+
+def names_in(checks: RepeaterChecks) -> list[Any]:
+    return [one["name"] for one in checks.snapshot()["repeaters"]]
+
+
+def test_names_outlast_a_restart(tmp_path: Path) -> None:
+    file = tmp_path / "state" / "names.json"
+
+    async def main() -> None:
+        _, checks, _ = made()
+        checks.keep_names_in(file)
+        saving = asyncio.create_task(checks.keep_names_saved(0.01))
+        checks.heard(repeater_advert(name="Hill \u26f0"), -90, 7.0)
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            if file.exists():
+                break
+        assert "Hill \u26f0" in file.read_text("utf-8")
+        written = file.stat().st_mtime_ns
+        checks.heard(repeater_advert(name="Hill \u26f0"), -90, 7.0)  # Nothing new to write.
+        await asyncio.sleep(0.1)
+        assert file.stat().st_mtime_ns == written
+        saving.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await saving
+
+        _, after, air = made()
+        after.keep_names_in(file)
+        await after.find(air)
+        after.heard(answer(air.sent[0]), -90, 7.0)
+        assert names_in(after) == ["Hill \u26f0"]
+
+    asyncio.run(main())
+
+
+def test_a_clean_stop_saves_the_last_name(tmp_path: Path) -> None:
+    async def main() -> None:
+        _, checks, _ = made()
+        checks.keep_names_in(tmp_path / "names.json")
+        saving = asyncio.create_task(checks.keep_names_saved(3600))
+        checks.heard(repeater_advert(name="Hill"), -90, 7.0)
+        await asyncio.sleep(0.05)  # Into its wait before the write.
+        assert not (tmp_path / "names.json").exists()
+        saving.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await saving
+        assert "Hill" in (tmp_path / "names.json").read_text("utf-8")
+
+    asyncio.run(main())
+
+
+@pytest.mark.parametrize(
+    "text", ["{", "[]", '{"ab": "Hill"}', '{"' + "zz" * 32 + '": "x"}', '{"' + "ab" * 32 + '": 1}']
+)
+def test_a_damaged_names_file_is_logged_and_starts_empty(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, text: str
+) -> None:
+    file = tmp_path / "names.json"
+    file.write_text(text, "utf-8")
+    _, checks, _ = made()
+    checks.keep_names_in(file)
+    assert "damaged" in caplog.text
+    checks.heard(repeater_advert(name="Hill"), -90, 7.0)
+    assert names_in(checks) == ["Hill"]
+
+
+def test_a_names_file_that_cannot_be_written_is_tried_again(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tries: list[int] = []
+
+    def fails_once(*args: Any, **more: Any) -> None:
+        tries.append(1)
+        if len(tries) == 1:
+            raise OSError("disk full")
+        write_atomic(*args, **more)
+
+    monkeypatch.setattr("banshee_v.repeater_checks.write_atomic", fails_once)
+
+    async def main() -> None:
+        _, checks, _ = made()
+        checks.keep_names_in(tmp_path / "names.json")
+        saving = asyncio.create_task(checks.keep_names_saved(0.01))
+        checks.heard(repeater_advert(name="Hill"), -90, 7.0)
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            if (tmp_path / "names.json").exists():
+                break
+        assert "Hill" in (tmp_path / "names.json").read_text("utf-8")
+        assert "could not be saved" in caplog.text
+        saving.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await saving
+
+    asyncio.run(main())
+
+
+def test_a_contact_names_a_repeater_until_its_advert_is_heard() -> None:
+    _, checks, air = made()
+    checks.contact_name = {KEY.hex(): "From contacts"}.get
+    asyncio.run(checks.find(air))
+    checks.heard(answer(air.sent[0]), -90, 7.0)
+    assert names_in(checks) == ["From contacts"]
+    asyncio.run(checks.check(KEY.hex(), air))
+    assert checks.snapshot()["check"]["name"] == "From contacts"
+    checks.heard(repeater_advert(name="Heard"), -90, 7.0)
+    assert names_in(checks) == ["Heard"]
+
+
+def test_the_service_keeps_names_and_reads_a_companions_contacts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    consoles: list[Console] = []
+
+    class Kept(Console):
+        def __init__(self, *args: Any, **more: Any) -> None:
+            super().__init__(*args, **more)
+            consoles.append(self)
+
+    monkeypatch.setattr(service, "Console", Kept)
+    settings = replace(settings_for(tmp_path), marked_nodes_file=tmp_path / "state" / "marked.json")
+    names = tmp_path / "state" / "repeater-names.json"
+
+    async def one_run(during: Callable[[Console, ServiceRadio], Awaitable[None]]) -> None:
+        stop, ready, radio = asyncio.Event(), asyncio.Event(), ServiceRadio()
+        task = asyncio.create_task(
+            service.run_service(
+                settings,
+                radio_factory=lambda _: radio,
+                stop=stop,
+                notify=lambda note: ready.set() if note == "READY=1" else None,
+            )
+        )
+        await asyncio.wait_for(ready.wait(), 5)
+        await during(consoles[-1], radio)
+        stop.set()
+        await task
+
+    async def first(console: Console, radio: ServiceRadio) -> None:
+        radio.hear(repeater_advert(name="Hill"), -90, 7.0)
+        assert names_in(console.checks) == ["Hill"]
+        # The companion heard the same advert, so it has the repeater as a contact.
+        role = console._manager.role("companion")  # type: ignore[union-attr]
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            if role.contact_name(KEY.hex()):
+                break
+        assert role.contact_name(KEY.hex()) == "Hill"
+        console.checks._names.clear()
+        assert names_in(console.checks) == ["Hill"]
+        console.checks.heard(repeater_advert(name="Hill"), -90, 7.0)
+
+    async def second(console: Console, radio: ServiceRadio) -> None:
+        console.checks.contact_name = lambda _: None  # From the file alone.
+        await console.find_repeaters()
+        [request] = [p for p in radio.sent if parsed(p).get_payload_type() == 0x0B]
+        radio.hear(answer(request), -90, 7.0)
+        assert names_in(console.checks) == ["Hill"]
+
+    asyncio.run(one_run(first))
+    assert "Hill" in names.read_text("utf-8")
+    asyncio.run(one_run(second))

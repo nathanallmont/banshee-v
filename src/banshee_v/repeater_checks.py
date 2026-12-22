@@ -8,6 +8,8 @@ signed, so they are shown and mapped, never used to route.
 
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 import math
 import secrets
@@ -15,9 +17,11 @@ import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from banshee_v.advert import refusal, wait_text
+from banshee_v.files import write_atomic
 from banshee_v.listen import BULK_MAX_QUEUED_S
 from banshee_v.marker import ADVERT, read_advert
 from banshee_v.switch import TxResult
@@ -28,6 +32,7 @@ FIND_GAP_S, FIND_WINDOW_S = 600.0, 20.0
 CHECK_GAP_S, CHECK_WINDOW_S = 60.0, 15.0
 KEEP_S = 24 * 3600.0
 MAX_REPEATERS, MAX_NAMES = 50, 1000
+SAVE_NAMES_S = 60.0  # AC16: spares the SD card.
 
 TRACE, CONTROL = 0x09, 0x0B  # MeshCore payload types.
 DISCOVER_RESPONSE = 0x90
@@ -95,8 +100,52 @@ class RepeaterChecks:
         self._clock, self._wall = clock, wall
         self._repeaters: OrderedDict[str, _Repeater] = OrderedDict()  # By key; oldest heard first.
         self._names: OrderedDict[str, str] = OrderedDict()
+        self._names_file: Path | None = None
+        self._names_changed = asyncio.Event()
+        # AC14: a name from our own nodes' contacts, for a repeater whose advert we have not heard.
+        self.contact_name: Callable[[str], str | None] = lambda key: None
         self._find: _Find | None = None
         self._check: _Check | None = None
+
+    def keep_names_in(self, file: Path) -> None:
+        """AC13: read the names from file; keep_names_saved writes them there."""
+        self._names_file = file
+        if not file.exists():
+            return
+        try:
+            saved = json.loads(file.read_text("utf-8"))
+            if not isinstance(saved, dict) or not all(
+                len(bytes.fromhex(key)) == KEY_BYTES and isinstance(name, str)
+                for key, name in saved.items()
+            ):
+                raise ValueError("not names by 32-byte key")
+        except (OSError, ValueError) as err:
+            log.warning("repeater names file %s is damaged (%s); starting an empty one", file, err)
+            return
+        self._names.update(list(saved.items())[-MAX_NAMES:])
+
+    async def keep_names_saved(self, every_s: float = SAVE_NAMES_S) -> None:
+        """AC16: write after a change, at most once a period; any last change when cancelled."""
+        try:
+            while True:
+                await self._names_changed.wait()
+                await asyncio.sleep(every_s)
+                self._save_names()
+        finally:
+            if self._names_changed.is_set():
+                self._save_names()
+
+    def _save_names(self) -> None:
+        if self._names_file is None:
+            return
+        try:
+            write_atomic(self._names_file, json.dumps(self._names, ensure_ascii=False) + "\n")
+            self._names_changed.clear()
+        except Exception:  # AC15: still marked as changed, so it is tried again.
+            log.exception("repeater names could not be saved")
+
+    def _name(self, key: str) -> str | None:
+        return self._names.get(key) or self.contact_name(key)
 
     async def find(self, send: Send) -> None:
         """AC1: ask the repeaters in range to answer; CheckRefusedError if it did not go."""
@@ -173,7 +222,8 @@ class RepeaterChecks:
         if advert is None or advert.kind != REPEATER:
             return
         key = advert.key.hex()
-        self._names.pop(key, None)
+        if self._names.pop(key, None) != (advert.name or None):
+            self._names_changed.set()
         if advert.name:
             self._names[key] = advert.name
             while len(self._names) > MAX_NAMES:
@@ -242,7 +292,8 @@ class RepeaterChecks:
         self._drop_old()
         now, find, check = self._clock(), self._find, self._check
         listed = sorted(
-            self._repeaters.items(), key=lambda item: (self._names.get(item[0], "~"), item[0])
+            ((self._name(key), key, one) for key, one in self._repeaters.items()),
+            key=lambda item: (item[0] or "~", item[1]),
         )
         return {
             "finding": find is not None and now < find.ends,
@@ -252,13 +303,13 @@ class RepeaterChecks:
             "repeaters": [
                 {
                     "key": key,
-                    "name": self._names.get(key),
+                    "name": name,
                     "heard_us": one.heard_us,
                     "heard_us_at": self._when(one.heard_us_at),
                     "we_heard": one.we_heard,
                     "we_heard_at": self._when(one.at),
                 }
-                for key, one in listed
+                for name, key, one in listed
             ],
         }
 
@@ -266,7 +317,7 @@ class RepeaterChecks:
         waiting = "waiting" if now < check.ends else "no answer"
         return {
             "key": check.key,
-            "name": self._names.get(check.key),
+            "name": self._name(check.key),
             "state": "answered" if check.done else waiting,
             "heard_us": check.heard_us,
             "we_heard": check.we_heard,
