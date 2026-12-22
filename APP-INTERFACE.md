@@ -78,7 +78,9 @@ A change that would break an app gets a new number. Asking for one that is not s
 
 ## Example
 
-Answers every direct message with "Heard you". It needs `aiohttp`.
+[name-bot](https://github.com/nathanallmont/name-bot) is a whole app: a service of its own that reconnects, waits when it is refused, and installs beside banshee-v.
+
+The shortest one answers every direct message with "Heard you". It needs `aiohttp`.
 
 ```python
 import asyncio

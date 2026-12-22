@@ -648,3 +648,15 @@ def test_messages_kept_for_an_app_survive_a_full_stream(tmp_path: Path) -> None:
         assert [event["text"] for event in app._held] == ["0", "1", "2"]
 
     run(tmp_path, body)
+
+
+def test_contacts_outlast_a_restart_so_messages_still_open(tmp_path: Path) -> None:
+    async def body(h: Host) -> None:
+        await h.meet()
+        await h.manager.restart("bot")
+        await until(lambda: h.apps["bot"].listening)
+        assert h.apps["bot"].contacts() == [{"name": "Friend", "key": FRIEND_KEY.hex()}]
+        h.text("bot", "still here")
+        await until(lambda: h.apps["bot"].activity()["held"] == 1)
+
+    run(tmp_path, body)
