@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.3.0 (2026-12-22)
+
+Before updating from 0.2.0:
+
+- Install polkit first (`sudo apt install polkitd`); the installer needs it.
+- The admin screen moves to `https://<host>:8443/`, with a certificate your browser will warn about once (README says how to check it).
+- The banshee-v data format's data type, `0xFF42`, is MeshCore's development range. It will change once a number is registered, so do not build on it as final.
+
+What changed:
+
 - App interface (item 27): a program on the same computer can use the radio through banshee-v, over HTTP and a WebSocket on 127.0.0.1 with its own token. Each app is a role of a new kind, "App", and so its own node with its own key, share, adverts and off switch. It sends text and banshee-v data as Chat or Bulk, gets an answer to every send, and hears only what it subscribes to and may have. Its contacts outlast a restart, and its tile can give it a location, as for any other node. APP-INTERFACE.md is the guide, and [MeshNameBot](https://github.com/nathanallmont/MeshNameBot) a whole working app. An app that floods or stops reading is refused or cut off without slowing other roles. A Bulk packet queued behind one held for a quiet channel is now answered "held" at once too, for every role, instead of after up to a minute.
 - Data channels (item 26): banshee-v now listens for data from other banshee-v nodes, and has a way to send it (as a running role, in its airtime share, at the data's own class) that later features will use; nothing sends any yet. A "Data channels" panel on the console shows messages received and what was dropped, and is where private channels are made, shared by key (shown after the admin password) and removed. Their keys are kept in `data-channels.json` beside the role keys, readable by banshee-v only.
 - banshee-v data format (item 26): one envelope for data between banshee-v nodes, with a 4-byte header, pieces for long messages and optional signatures, inside three packet types stock MeshCore already has (channel data, a request to one node, and raw data on a direct path). DATA-FORMAT.md describes it.
