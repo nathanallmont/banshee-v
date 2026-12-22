@@ -236,6 +236,9 @@ def _data(snapshot: dict[str, Any], csrf: str) -> str:
         '<dl class="facts"><div class="half"><dt>Messages received</dt>'
         '<dd data-f="data-received">-</dd></div>'
         '<div class="half"><dt>Dropped</dt><dd data-f="data-dropped">-</dd></div></dl>'
+        # Item 20 AC10: filled in by console.js, as text.
+        '<h3 class="facts-head">Last from each node, 24 hours (UTC)</h3>'
+        '<dl class="facts named" data-list="reports"></dl>'
         '<h3 class="facts-head">Channels</h3><dl class="facts named">'
         '<div class="wide"><dt>Public</dt><dd>Every banshee-v; anyone can read it</dd></div>'
         f"{listed}</dl>"

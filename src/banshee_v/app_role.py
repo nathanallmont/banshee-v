@@ -383,20 +383,11 @@ class AppRole(CompanionRole):
         }
         if message.kind is COMPACT:
             report = compact.unpack(message.data)
-            event |= self._named(sender or report.sender) | compact.to_json(report)
+            known = ((c["key"], c["name"]) for c in self.contacts())
+            event |= compact.named(sender or report.sender, known) | compact.to_json(report)
         else:
             event["data"] = base64.b64encode(message.data).decode()
         self._give(f"data:{message.kind.name}", event)
-
-    def _named(self, key: bytes) -> dict[str, Any]:
-        """A compact message's sender: its key's first two bytes, or all of it when proven. Two
-        contacts can share two bytes, so then neither is named."""
-        fits = [c["name"] for c in self.contacts() if c["key"].startswith(key.hex())]
-        return {
-            "sender": key[: compact.SENDER_BYTES].hex(),
-            "name": (fits[0] or None) if len(fits) == 1 else None,
-            "shared": len(fits) > 1,
-        }
 
     def _channel_named(self, key: bytes) -> str | None:
         """The private data channel with this key, if this app may use it."""

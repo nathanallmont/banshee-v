@@ -293,6 +293,13 @@ class CompanionRole:
         contact = self._companion.contacts.get_by_key(bytes.fromhex(key))
         return (contact.name or None) if contact is not None else None
 
+    def nodes_known(self) -> dict[str, str]:
+        """The running companion and its contacts: names by key, in hex."""
+        if self._companion is None:
+            return {}
+        known = {c.public_key_bytes.hex(): c.name for c in self._companion.contacts.get_all()}
+        return known | {self.public_key().hex(): self._companion.prefs.node_name}
+
     def location(self) -> tuple[float, float] | None:
         """The running companion's advertised location, or None (not shared, or stopped)."""
         prefs = getattr(self._companion, "prefs", None)
