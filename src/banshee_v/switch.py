@@ -16,7 +16,7 @@ from typing import Any, Literal, Protocol
 
 from banshee_v.airtime import MAX_PAYLOAD_BYTES, LoraSettings, time_on_air_s
 from banshee_v.budget import AirtimeBudget
-from banshee_v.classes import BULK, NAMES, Class, classify
+from banshee_v.classes import BULK, NAMES, URGENT, Class, classify
 from banshee_v.listen import ListenRules, ListenStats
 from banshee_v.send_rules import source_node
 
@@ -103,6 +103,13 @@ class _TxQueue:
         self._ready = asyncio.Event()
         self._closed = False
 
+    def count(self, role: str) -> int:
+        return sum(queued.role == role for _, _, queued in self._heap)
+
+    def holding(self) -> bool:
+        """True while a Bulk packet is held for a quiet channel."""
+        return any(queued.held for _, _, queued in self._heap)
+
     def full(self) -> bool:
         return len(self._heap) >= self._max
 
@@ -170,6 +177,8 @@ class VirtualRadio:
         self.packets_out = 0
         self.last_activity = switch.clock()
         self.last_result: TxResult | None = None
+        # Item 27 AC7: Chat and Bulk packets this role may have queued at once; None is no limit.
+        self.max_queued: int | None = None
         self._tasks: set[asyncio.Future[Any]] = set()
 
     def begin(self) -> bool:
@@ -191,10 +200,13 @@ class VirtualRadio:
         return self._last_snr if self._last_snr is not None else 0.0
 
     async def send(
-        self, data: bytes, wanted: Callable[[bytes], bool] | None = None
+        self,
+        data: bytes,
+        wanted: Callable[[bytes], bool] | None = None,
+        klass: Class | None = None,
     ) -> Mapping[str, Any] | None:
         """openHop's contract: transmission metadata on success, None on any failure."""
-        result = await self._switch.transmit(self.role, data, wanted)
+        result = await self._switch.transmit(self.role, data, wanted, klass)
         self.last_result = result
         if not result.accepted:
             return None
@@ -255,6 +267,7 @@ class RadioSwitch:
         self._queue: _TxQueue | None = None
         self._worker: asyncio.Task[None] | None = None
         self._running = False
+        self._holding = False  # The packet in hand is one held for a quiet channel.
 
     @property
     def sender_alive(self) -> bool:
@@ -332,6 +345,9 @@ class RadioSwitch:
             return TxResult("invalid")
         if klass is None:
             klass = classify(bytes(data))
+        limit = self._ports[role].max_queued
+        if limit is not None and klass != URGENT and self._queue.count(role) >= limit:
+            return TxResult("queue_full")
         if self._queue.full() and not self._queue.outranks_lowest(klass):
             log.warning("transmit queue full; refused packet from %s", role)
             return TxResult("queue_full")
@@ -356,17 +372,26 @@ class RadioSwitch:
             if not evicted.done.done():
                 evicted.done.set_result(TxResult("queue_full"))
         done: asyncio.Future[TxResult] = asyncio.get_running_loop().create_future()
-        self._queue.put(_Pending(role, bytes(data), done, klass, wanted=wanted))
+        pending = _Pending(role, bytes(data), done, klass, wanted=wanted)
+        if klass == BULK and (self._queue.holding() or self._holding):
+            # It goes after the one held (item 25 AC4), so its role is let go now as well.
+            pending.held = True
+            self._stats.note("put_back")
+            done.set_result(TxResult("held"))
+        self._queue.put(pending)
         return await done
 
     async def _send_loop(self, queue: _TxQueue) -> None:
         while (pending := await queue.get()) is not None:
+            self._holding = pending.held
             try:
                 result = await self._send_one(pending, queue)
             except asyncio.CancelledError:
                 if not pending.done.done():
                     pending.done.set_result(TxResult("stopped"))
                 raise
+            finally:
+                self._holding = False
             if result is not None and not pending.done.done():
                 pending.done.set_result(result)
 

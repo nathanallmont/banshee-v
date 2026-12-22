@@ -9,6 +9,7 @@ from typing import Any
 
 from banshee_v import guest_config, isolation, room_passwords
 from banshee_v.advert import send_built_advert
+from banshee_v.app_role import AppHost, AppRole
 from banshee_v.guest import GuestRole
 from banshee_v.keys import (
     RESERVED_FIRST_BYTES,
@@ -33,7 +34,8 @@ from banshee_v.virtual_modem import ModemConfig
 SYNC_WORD = 0x12
 
 
-def build_roles(settings: Settings) -> dict[str, Role]:
+def build_roles(settings: Settings, host: AppHost | None = None) -> dict[str, Role]:
+    """host: what apps may use of the service (item 27)."""
     roles: dict[str, Role] = {}
     keys: dict[str, bytes] = {}
     taken = _first_bytes_in_use(settings)
@@ -51,6 +53,10 @@ def build_roles(settings: Settings) -> dict[str, Role]:
             )
             roles[spec.name] = companion
             keys[spec.name] = companion.public_key()
+        elif spec.kind == "app":
+            app = _app(settings, spec, taken, host or AppHost())
+            roles[spec.name] = app
+            keys[spec.name] = app.public_key()
         else:
             made = _guest(settings, spec, taken)
             roles[spec.name], keys[spec.name], keys[f"{spec.name} (host)"] = made
@@ -115,6 +121,23 @@ def _public_key(seed: bytes) -> bytes:
 
     key: bytes = LocalIdentity(seed).get_public_key()
     return key
+
+
+def _app(settings: Settings, spec: RoleSettings, taken: set[int], host: AppHost) -> AppRole:
+    if spec.token_file is None:
+        raise ValueError(f"app {spec.name} needs a token_file")
+    return AppRole(
+        seed=_seed(spec.key_file, taken),
+        node_name=spec.node_name,
+        port=spec.port,
+        state_file=_state_file(spec),
+        radio_config=radio_config(settings),
+        token=load_or_create_token(spec.token_file),
+        advert_interval_hours=spec.advert_interval_hours or 0,
+        data_channels=spec.data_channels,
+        host=host,
+        path_hash_mode=path_hash_mode(settings),
+    )
 
 
 def _guest(settings: Settings, spec: RoleSettings, taken: set[int]) -> tuple[Role, bytes, bytes]:

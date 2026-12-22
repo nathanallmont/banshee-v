@@ -18,7 +18,7 @@ from banshee_v.network import home_network
 from banshee_v.presets import CUSTOM, LEGACY_REGIONS, MAX_TX_POWER_DBM, PRESETS, check_custom
 from banshee_v.send_rules import DEFAULT_MAX_HOPS, MAX_HOPS
 
-ROLE_KINDS = frozenset({"companion", "guest"})
+ROLE_KINDS = frozenset({"companion", "guest", "app"})
 SEND_RULES = frozenset({"room_server", "repeater"})
 # Item 17 AC5: the part of a repeater's share one source node may use, by default (AC6).
 SOURCE_PART = 0.25
@@ -61,7 +61,9 @@ class RoleSettings:
     config_template: Path | None = None
     config_file: Path | None = None
     send_rule: str = ""
-    # Guests only: MeshCore's flood advert interval, 0 (off) or 3 to 168 hours.
+    # Apps only (item 27): the private data channels it may use.
+    data_channels: tuple[str, ...] = ()
+    # Guests and apps: the flood advert interval, 0 (off) or 3 to 168 hours.
     advert_interval_hours: int | None = None
     # Repeaters only (item 18 AC6): a flood is relayed only while it has come fewer hops than this.
     max_hops: int | None = None
@@ -303,6 +305,13 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
     common = {"name", "kind", "share", "key_file", "port"}
     if kind == "companion":
         _table(entry, where, common | {"node_name", "state_file"}, {"bind", "allow"})
+    elif kind == "app":
+        _table(
+            entry,
+            where,
+            common | {"node_name", "state_file", "token_file", "advert_interval_hours"},
+            {"data_channels"},
+        )
     else:
         _table(
             entry,
@@ -339,17 +348,23 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
             allow=_allow(entry, bind, where),
             state_file=_path(_get(entry, "state_file", str, where), base),
         )
+    if kind == "app":
+        names = _get(entry, "data_channels", list, where) if "data_channels" in entry else []
+        if not all(isinstance(channel, str) and channel for channel in names):
+            raise ValueError(f"{where}.data_channels must be a list of names")
+        return replace(
+            role,
+            state_file=_path(_get(entry, "state_file", str, where), base),
+            token_file=_path(_get(entry, "token_file", str, where), base),
+            advert_interval_hours=_advert_interval(entry, where),
+            data_channels=tuple(names),
+        )
     command = _get(entry, "command", list, where)
     if not command or not all(isinstance(part, str) for part in command):
         raise ValueError(f"{where}.command must be a list of strings")
     rule = _get(entry, "send_rule", str, where)
     if rule not in SEND_RULES:
         raise ValueError(f"{where}.send_rule must be one of {', '.join(sorted(SEND_RULES))}")
-    interval = None
-    if "advert_interval_hours" in entry:
-        interval = _get(entry, "advert_interval_hours", int, where)
-        if interval != 0 and not 3 <= interval <= 168:
-            raise ValueError(f"{where}.advert_interval_hours must be 0 (off) or 3 to 168")
     max_hops = DEFAULT_MAX_HOPS if rule == "repeater" else None
     if "max_hops" in entry:
         if rule != "repeater":
@@ -359,7 +374,7 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
         role,
         max_hops=max_hops,
         location=_location(entry, where),
-        advert_interval_hours=interval,
+        advert_interval_hours=_advert_interval(entry, where),
         host_key_file=_path(_get(entry, "host_key_file", str, where), base),
         token_file=_path(_get(entry, "token_file", str, where), base),
         command=tuple(command),
@@ -367,6 +382,15 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
         config_file=_path(_get(entry, "config_file", str, where), base),
         send_rule=rule,
     )
+
+
+def _advert_interval(entry: Mapping[str, Any], where: str) -> int | None:
+    if "advert_interval_hours" not in entry:
+        return None
+    hours: int = _get(entry, "advert_interval_hours", int, where)
+    if hours != 0 and not 3 <= hours <= 168:
+        raise ValueError(f"{where}.advert_interval_hours must be 0 (off) or 3 to 168")
+    return hours
 
 
 def _location(entry: Mapping[str, Any], where: str) -> tuple[float, float] | None:

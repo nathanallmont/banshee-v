@@ -74,6 +74,12 @@ function showRole(el, role, limit) {
   ]) {
     setText(el, key, fmt[key] ? fmt[key](role) : String(role[key]));
   }
+  // Item 27 AC8: an app's connection, last activity and the messages kept for it.
+  if (role.app) {
+    setText(el, "app-state", role.app.connected ? "connected" : "not connected");
+    setText(el, "app-active", role.app.last_active || "not yet");
+    setText(el, "app-held", `${role.app.held} · ${role.app.dropped} dropped`);
+  }
   setText(el, "state", role.stale ? "stale" : role.state);
   const state = el.querySelector('[data-f="state"]');
   if (state) state.className = running && !role.stale ? "on" : "off";

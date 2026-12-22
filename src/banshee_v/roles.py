@@ -81,7 +81,7 @@ class RoleManager:
             role = self._roles[name]
             if getattr(role, "relays_skipped", lambda: None)() is not None:
                 return 0
-            return 1 if isinstance(role, CompanionRole) else 2
+            return int(getattr(role, "check_rank", 2))
 
         name = min(self._tasks, key=rank, default=None)
         return None if name is None else await self.send_as(name, packet)
@@ -268,6 +268,7 @@ class CompanionRole:
         self._radio: VirtualRadio | None = None
 
     adverts = True
+    check_rank = 1
 
     def client(self) -> str | None:
         """The app connected now, by its own name, and its address if it is on another machine."""

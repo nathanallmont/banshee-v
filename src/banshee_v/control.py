@@ -126,7 +126,7 @@ class Control:
         """Each companion not already at this size, changed in place if running, else its file."""
         mode, changed = size - 1, list[str]()
         for spec in settings.roles:
-            if spec.kind != "companion" or spec.state_file is None:
+            if spec.kind not in ("companion", "app") or spec.state_file is None:
                 continue
             role = self._manager.role(spec.name) if self._manager is not None else None
             now = getattr(role, "path_hash_size", lambda: None)()
@@ -207,6 +207,16 @@ class Control:
 
         return undo
 
+    async def new_token(self, name: str) -> str:
+        """Item 27: a new token for an app; the old one stops working at once."""
+        spec = next((r for r in self.settings.roles if r.name == name), None)
+        if spec is None or spec.kind != "app" or spec.token_file is None:
+            raise KeyError(name)
+        file = spec.token_file
+        await self.rebuild_role(name, lambda _: file.unlink(missing_ok=True))
+        log.warning("admin made a new token for app %s", name)
+        return "New token made; the old one no longer works. Show it to copy it."
+
     async def restart_radio(self) -> None:
         log.info("admin restarted the radio")
         self.restart.set()
@@ -238,7 +248,7 @@ class Control:
         self, manager: RoleManager, old: RoleSettings, new: RoleSettings, role: Role
     ) -> None:
         running = manager.running(new.name)
-        if new.kind == "companion" and new.node_name != old.node_name and new.state_file:
+        if new.kind in ("companion", "app") and new.node_name != old.node_name and new.state_file:
             # A companion's saved name wins over the settings file, so rename it there too.
             await manager.stop(new.name)
             await asyncio.to_thread(set_prefs, new.state_file, {"node_name": new.node_name})

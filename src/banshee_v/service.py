@@ -5,16 +5,18 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import functools
 import json
 import logging
 import os
 import signal
 import socket
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from banshee_v.app_role import AppHost
 from banshee_v.budget import AirtimeBudget
 from banshee_v.build import SYNC_WORD, build_roles, path_hash_mode
 from banshee_v.control import Control
@@ -23,7 +25,7 @@ from banshee_v.echoes import EchoTracker
 from banshee_v.files import write_atomic
 from banshee_v.marker import MARKED_NODES
 from banshee_v.repeater_checks import RepeaterChecks
-from banshee_v.roles import RoleManager
+from banshee_v.roles import Role, RoleManager
 from banshee_v.route_map import RouteMap
 from banshee_v.send_rules import HEARD_FLOODS, OWN_PACKETS, DirectSends
 from banshee_v.settings import Settings, load_settings
@@ -137,7 +139,9 @@ async def run_service(
     With a settings path the admin screen can save changes; a radio-level change restarts the
     radio and every role here, with the screen and its sessions kept.
     """
-    control = Control(SettingsFile(settings_path), settings, build_roles) if settings_path else None
+    apps = AppHost()  # Item 27.
+    build = functools.partial(build_roles, host=apps)
+    control = Control(SettingsFile(settings_path), settings, build) if settings_path else None
     echoes = EchoTracker(settings.echo_log)  # Item 6: kept across radio restarts.
     if settings.marked_nodes_file is not None:
         MARKED_NODES.keep_in(settings.marked_nodes_file)  # Item 12: kept across restarts.
@@ -156,13 +160,17 @@ async def run_service(
         echoes=echoes,
         checks=checks,
     )
+    apps.data, apps.figures = console.data, console.snapshot
+    apps.mesh_map = routes.report if routes is not None else None
     admin: list[Any] = []  # The admin screen's runner, once started; it outlives radio restarts.
     background = [asyncio.create_task(echoes.keep_flushed())]
     if routes is not None:
         background.append(asyncio.create_task(routes.keep_written()))
     try:
         while True:
-            await _run_radio(settings, stop, radio_factory, console, control, admin, notify, routes)
+            await _run_radio(
+                settings, stop, radio_factory, console, control, admin, notify, routes, build
+            )
             if stop.is_set() or control is None or not control.restart.is_set():
                 return
             settings = control.settings
@@ -187,9 +195,10 @@ async def _run_radio(
     admin: list[Any],
     notify: Callable[[str], None],
     routes: RouteMap | None,
+    build: Callable[[Settings], Mapping[str, Role]],
 ) -> None:
     """One run of the radio and its roles, until stop or a restart."""
-    roles = build_roles(settings)
+    roles = build(settings)
     radio = radio_factory(settings)
     if not await asyncio.to_thread(radio.begin):
         raise RuntimeError("the modem did not start")

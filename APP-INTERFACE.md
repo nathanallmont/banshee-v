@@ -1,0 +1,105 @@
+# The app interface
+
+A program on the same computer as banshee-v can use the radio through it: a bot, a sensor bridge, a mailbox. Each app is its own node on the mesh, with its own key, name, adverts and airtime share. banshee-v stays the only owner of the radio, so an app cannot get round the airtime limits.
+
+This is version 1. Every address starts with `/v1/`.
+
+## Set one up
+
+1. On the admin screen, choose **Add role**, kind **App**, and give it a node name, an airtime share and a port. It adverts across the mesh when added and then every 12 hours; change that on its tile (0 is off).
+2. On its tile, under **Token**, give the admin password to show its token. Treat it as a password: whoever has it can send as the app. **New token** stops the old one at once.
+3. The app connects to `http://127.0.0.1:<port>/v1/` with the header `Authorization: Bearer <token>`.
+
+Only programs on the same computer can connect; room servers and repeaters cannot. The switch on the tile turns the app off: its connection ends and new ones fail until it is turned on again. Like any role, it starts again when banshee-v does.
+
+## Requests
+
+Bodies and answers are JSON.
+
+| Request | What it does |
+| --- | --- |
+| `GET /v1/status` | The app's name and key, airtime used and its limit, and each role's state and packet counts |
+| `GET /v1/map` | The mesh as banshee-v has heard it (README has the fields); 404 if no map is kept |
+| `GET /v1/contacts` | Nodes the app can write to: those whose adverts it has heard |
+| `GET /v1/channels` | The MeshCore channels it has joined |
+| `POST /v1/channels` | Join one: `{"name": "Club", "key": "<32 hex characters>"}`. A `#hashtag` channel needs no key |
+| `DELETE /v1/channels/<name>` | Leave one (write `#` as `%23`) |
+| `POST /v1/messages` | Send text: `{"to": "<key or name>", "text": "..."}` or `{"channel": "Club", "text": "..."}` |
+| `POST /v1/data` | Send banshee-v data (DATA-FORMAT.md): `{"kind": "test", "data": "<base64>"}`, with `"to": "<key>"` for one node or `"channel": "<name>"` for a private data channel; with neither it goes on the public one, which anyone can read |
+| `GET /v1/events` | A WebSocket for what comes in |
+
+Names on the mesh are not unique and anyone can use any name, so use keys to tell nodes apart. Text is at most 160 bytes; on a channel the app's own name and two more characters count towards it.
+
+Add `"class": "bulk"` to a message that can wait for a quiet moment; it is `"chat"` otherwise. Data goes at its kind's own class. Urgent is MeshCore's own, and not for apps.
+
+A private data channel is one made under **Data channels** on the admin screen. An app may use only those named on its tile.
+
+## Answers to a send
+
+| Answer | Meaning |
+| --- | --- |
+| 200 `{"result": "sent"}` | It went out on the radio. That does not say it was received |
+| 200 `{"result": "held"}` | Bulk, waiting for a quiet channel; dropped if there is none within a minute |
+| 429 `{"result": "refused", "reason": ..., "wait_s": 12.5}` | Not sent; try again after `wait_s` seconds. The reasons are `over_budget` (its airtime is used up), `queue_full`, `channel_busy` and `too_many_requests` |
+| 413 | `never_fits`: the app's share is too small for this packet, ever |
+| 503 | The radio is stopped or failed |
+| 400, 404, 409 | The request is wrong; `error` says why |
+
+An answer to data also has `pieces` (sent or held) and `of`. If a piece is refused, the rest are not sent.
+
+## Events
+
+Open the WebSocket, then say what you want:
+
+```json
+{"subscribe": ["messages", "channel:Club", "data:test"]}
+```
+
+The answer is `{"type": "subscribed", "topics": [...]}`, or `{"type": "error", "error": "..."}` and nothing changes. `unsubscribe` works the same way.
+
+| Type | Fields |
+| --- | --- |
+| `message` | `from` (the sender's key), `name`, `text`, `time`, `snr` |
+| `channel` | `channel`, `sender` (the name given, which proves nothing), `text`, `time`, `snr` |
+| `data` | `kind`, `via` (`public`, `channel`, `node` or `clear`), `channel`, `from` (a key, only when proven), `data` (base64) |
+
+- One connection at a time: a new one ends the last.
+- The newest 50 direct messages are kept while the app is not connected, and given when it next subscribes to `messages`. Older ones are dropped and counted on the tile. They are in memory only: restarting the app's role or banshee-v loses them. Channel messages and data are not kept.
+- An app more than 100 events behind is disconnected.
+- Data sent by one app is not heard by others on the same computer. Messages are.
+
+## Limits
+
+An app may make 20 requests a second (60 at once), and have 4 sends in hand and 4 packets queued for the radio.
+
+## Versions
+
+A change that would break an app gets a new number. Asking for one that is not served gives 410 and `{"versions": [1]}`.
+
+## Example
+
+Answers every direct message with "Heard you". It needs `aiohttp`.
+
+```python
+import asyncio
+
+import aiohttp
+
+
+async def main(url: str, token: str) -> None:
+    headers = {"Authorization": f"Bearer {token}"}
+    async with aiohttp.ClientSession(url, headers=headers) as banshee:
+        async with banshee.ws_connect("/v1/events") as events:
+            await events.send_json({"subscribe": ["messages"]})
+            async for event in events:
+                message = event.json()
+                if message["type"] != "message":
+                    continue
+                reply = {"to": message["from"], "text": "Heard you"}
+                async with banshee.post("/v1/messages", json=reply) as answer:
+                    print(await answer.json())
+
+
+if __name__ == "__main__":
+    asyncio.run(main("http://127.0.0.1:5010", "the token from the admin screen"))
+```

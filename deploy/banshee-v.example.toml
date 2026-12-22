@@ -68,6 +68,20 @@ port = 5000
 # bind = "0.0.0.0"
 # allow = ["192.168.1.23"]
 
+# An app (APP-INTERFACE.md): a program on this computer as its own node. Add it on the admin
+# screen, which fills this in.
+# [[roles]]
+# name = "bot"
+# kind = "app"
+# share = 0.01
+# key_file = "/etc/banshee-v/keys/bot.key"
+# token_file = "/etc/banshee-v/keys/bot.token"
+# state_file = "/var/lib/banshee-v/bot.json"
+# node_name = "My bot"
+# port = 5010
+# advert_interval_hours = 12  # 0 is off, or 3 to 168
+# data_channels = []
+
 # The admin screen (off unless this table is here). Home network only, over HTTPS with a
 # certificate made on this host at first start (browsers warn once; README). Open
 # https://<host>:8443/ (http://<host>:8080/ sends you there) and set the admin password with

@@ -14,6 +14,7 @@ from aiohttp import web
 
 from banshee_v import edits, identity, ports
 from banshee_v.control import Control
+from banshee_v.keys import load_or_create_token
 from banshee_v.presets import CUSTOM, PRESETS
 from banshee_v.settings_file import SettingsConflictError, SettingsDamagedError
 from banshee_v.web.auth import AuthError, WrongCodeError
@@ -74,6 +75,7 @@ async def edit_role(request: web.Request, control: Control, form: Form) -> str:
         share=edits.number(form.get("share", ""), "share") / 100 if form.get("share") else None,
         advert_interval_hours=edits.whole(interval, "advert interval") if interval else None,
         max_hops=edits.whole(hops, "hop limit") if hops else None,
+        data_channels=form.get("data_channels"),
     )
     return await control.change(_version(form), edit)
 
@@ -284,6 +286,26 @@ async def show_key(request: web.Request) -> web.StreamResponse:
     return web.json_response({"ok": True, "key": key, "message": ""})
 
 
+async def show_token(request: web.Request) -> web.StreamResponse:
+    """Item 27 AC1: the token an app connects with; needs the password again."""
+    name = request.match_info["name"]
+    spec = next((r for r in _control(request).settings.roles if r.name == name), None)
+    if spec is None or spec.kind != "app" or spec.token_file is None:
+        raise web.HTTPNotFound()
+    if (refused := await _password_again(request)) is not None:
+        return refused
+    try:
+        token = await asyncio.to_thread(load_or_create_token, spec.token_file)
+    except (OSError, ValueError) as err:
+        return reply(f"Not shown: {err}.", 400)
+    log.info("admin showed the token of app %s to %s", name, request.remote)
+    return web.json_response({"ok": True, "key": token, "message": ""})
+
+
+async def new_token(request: web.Request, control: Control, form: Form) -> str:
+    return await control.new_token(request.match_info["name"])
+
+
 async def download_backup(request: web.Request) -> web.StreamResponse:
     name = request.match_info["name"]
     if not any(r.name == name for r in _control(request).settings.roles):
@@ -371,6 +393,8 @@ def routes(app: web.Application) -> None:
     app.router.add_post("/roles/{name}/key", show_key)
     app.router.add_post("/roles/{name}/key/{file:download}", show_key)
     app.router.add_post("/roles/{name}/key/import", changing(import_key))
+    app.router.add_post("/roles/{name}/token", show_token)
+    app.router.add_post("/roles/{name}/token/new", changing(new_token, reload=False))
     app.router.add_post("/roles/{name}/backup", download_backup)
     app.router.add_post("/roles/{name}/edit", changing(edit_role))
     # Reloads: a room server or repeater saves to the settings file; the page needs its new version.

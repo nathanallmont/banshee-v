@@ -118,6 +118,14 @@ class Console:
         client: str | None = getattr(role, "client", lambda: None)()
         return client
 
+    def _app(self, name: str) -> dict[str, Any] | None:
+        """Item 27 AC8: an app's connection and last activity; None for other roles."""
+        role = getattr(self._manager, "role", lambda _: None)(name)
+        activity: dict[str, Any] | None = getattr(role, "activity", lambda: None)()
+        if activity is None:
+            return None
+        return {**activity, "last_active": _clock_time(activity["last_active"])}
+
     def _path_hash(self, name: str) -> int | None:
         role = getattr(self._manager, "role", lambda _: None)(name)
         size: int | None = getattr(role, "path_hash_size", lambda: None)()
@@ -172,6 +180,8 @@ class Console:
                     "bind": role.bind,
                     "allow": list(role.allow),
                     "client": self._client(role.name),
+                    "app": self._app(role.name),
+                    "data_channels": list(role.data_channels),
                     "path_hash_bytes": self._path_hash(role.name),
                     "echoes": self.echoes.snapshot(role.name) if self.echoes else None,
                     "adverts": bool(manager and role.name in health and manager.adverts(role.name)),

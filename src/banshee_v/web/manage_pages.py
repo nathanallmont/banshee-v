@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from html import escape
 from typing import Any
 
 from banshee_v.advert import NAME_MAX_BYTES
@@ -49,7 +50,7 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
             required="",
         )
     )
-    if role["kind"] == "guest":
+    if role["kind"] in ("guest", "app"):
         hours = role["advert_interval_hours"]
         main += field(
             "advert_interval_hours",
@@ -62,6 +63,16 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
             min="0",
             max="168",
             step="1",
+        )
+    if role["kind"] == "app":
+        main += field(
+            "data_channels",
+            "Private data channels",
+            ", ".join(role["data_channels"]),
+            scope=scope,
+            placeholder="none",
+            autocomplete="off",
+            hint="Names from Data channels, separated by commas.",
         )
     if role["max_hops"] is not None:
         low, high = MAX_HOPS
@@ -138,6 +149,8 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
             )
         )
         parts.append(form(f"{base}/phone", phone, "Save phone access"))
+    if role["kind"] == "app":
+        parts.append(_token_forms(name, csrf))
     parts.append(identity_forms(role, csrf))
     gone = hidden(csrf, version)
     parts.append(
@@ -150,6 +163,32 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
         )
     )
     return f'<div class="edit">{"".join(parts)}</div>'
+
+
+def _token_forms(name: str, csrf: str) -> str:
+    """Item 27 AC1: the token the app connects with, shown after the password; or a new one."""
+    show = (
+        f'<form method="post" action="/roles/{escape(name)}/token" class="act edit-form show-key">'
+        + hidden(csrf, None)
+        + field(
+            "password",
+            "Admin password, to show the token",
+            kind="password",
+            scope=f"{name}-token",
+            required="",
+            autocomplete="current-password",
+        )
+        + '<button type="submit" class="quiet">Show token</button>'
+        '<output class="key" data-f="key"></output></form>'
+    )
+    renew = form(
+        f"/roles/{name}/token/new",
+        hidden(csrf, None),
+        "New token",
+        warn=True,
+        confirm=f"Make a new token for {name}? The app stops until it has the new one.",
+    )
+    return f'<div class="identity"><h3>Token</h3>{show}{renew}</div>'
 
 
 def _chosen_preset(snapshot: dict[str, Any]) -> str:
@@ -341,13 +380,10 @@ def add_role_form(
     if has_guest:
         kinds.append(("room_server", "Room server"))
         kinds.append(("repeater", "Repeater"))
+    kinds.append(("app", "App (a program on this computer)"))
     inner = (
         hidden(csrf, version)
-        + (
-            choice("kind", "Kind", kinds, "companion", "add")
-            if len(kinds) > 1
-            else '<input type="hidden" name="kind" value="companion">'
-        )
+        + (choice("kind", "Kind", kinds, "companion", "add"))
         + field("node_name", "Node name", scope="add", required="", maxlength=NAME_MAX_BYTES)
         + field(
             "share",
