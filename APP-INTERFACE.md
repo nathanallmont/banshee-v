@@ -25,7 +25,7 @@ Bodies and answers are JSON.
 | `POST /v1/channels` | Join one: `{"name": "Club", "key": "<32 hex characters>"}`. A `#hashtag` channel needs no key |
 | `DELETE /v1/channels/<name>` | Leave one (write `#` as `%23`) |
 | `POST /v1/messages` | Send text: `{"to": "<key or name>", "text": "..."}` or `{"channel": "Club", "text": "..."}` |
-| `POST /v1/data` | Send banshee-v data (DATA-FORMAT.md): `{"kind": "test", "data": "<base64>"}`, with `"to": "<key>"` for one node or `"channel": "<name>"` for a private data channel; with neither it goes on the public one, which anyone can read |
+| `POST /v1/data` | Send banshee-v data (DATA-FORMAT.md): `{"kind": "test", "data": "<base64>"}`, with `"to": "<key>"` for one node or `"channel": "<name>"` for a private data channel; with neither it goes on the public one, which anyone can read. Readings, positions and statuses go as `compact` (below) |
 | `GET /v1/events` | A WebSocket for what comes in |
 
 Names on the mesh are not unique and anyone can use any name, so use keys to tell nodes apart. Text is at most 160 bytes; on a channel the app's own name and two more characters count towards it.
@@ -61,12 +61,44 @@ The answer is `{"type": "subscribed", "topics": [...]}`, or `{"type": "error", "
 | --- | --- |
 | `message` | `from` (the sender's key), `name`, `text`, `time`, `snr` |
 | `channel` | `channel`, `sender` (the name given, which proves nothing), `text`, `time`, `snr` |
-| `data` | `kind`, `via` (`public`, `channel`, `node` or `clear`), `channel`, `from` (a key, only when proven), `data` (base64) |
+| `data` | `kind`, `via` (`public`, `channel`, `node` or `clear`), `channel`, `from` (a key, only when proven), `data` (base64; `compact` has its own fields instead) |
 
 - One connection at a time: a new one ends the last.
 - The newest 50 direct messages are kept while the app is not connected, and given when it next subscribes to `messages`. Older ones are dropped and counted on the tile. They are in memory only: restarting the app's role or banshee-v loses them. Channel messages and data are not kept.
 - An app more than 100 events behind is disconnected.
-- Data sent by one app is not heard by others on the same computer. Messages are.
+- An app hears what others on the same computer send, messages and data, but never its own.
+
+## Readings, positions and statuses
+
+Send these as the kind `compact`: names and numbers go in, and banshee-v packs them, which takes roughly a quarter to a half less airtime than the same thing as text. Only programs on banshee-v can read them; to a MeshCore phone they are nothing.
+
+```json
+{
+  "kind": "compact",
+  "channel": "Family",
+  "position": {"latitude": 53.0123, "longitude": -1.1987},
+  "status": "arrived",
+  "readings": {"temperature": 21.5, "humidity": 64},
+  "only_if_changed": {"temperature": 0.5, "humidity": 2}
+}
+```
+
+- Give a position, a status, readings, or any of them together. Send it to a private data `channel` or one node (`to`); the public channel is refused, as it would show anyone where you are.
+- The statuses, and the measurements with their units, are listed under Compact in DATA-FORMAT.md. A value is rounded to its measurement's step.
+- It goes as Bulk; add `"class": "chat"` if it cannot wait.
+- `only_if_changed` is optional. A reading that has moved less than the number given since it last went there is left out, and named in the answer's `unchanged`. If nothing is left, nothing is sent and the answer is `{"result": "unchanged", ...}`. One that stays the same still goes about once an hour, so offer readings at least that often and silence means a fault.
+- "need help" is a status, not an alarm: nothing says it arrived.
+
+What an app subscribed to `data:compact` gets, besides the fields above:
+
+| Field | |
+| --- | --- |
+| `sender`, `name` | The start of the sender's key, and its name if one contact fits |
+| `shared` | True if more than one contact fits, so `name` is null |
+| `position`, `status` | As sent, or null |
+| `readings`, `units` | As sent, with each unit. One newer than this banshee-v has a number for a name, and no unit |
+
+Without `from`, the sender is only what the message claims: anyone with the channel's key can say they are any node.
 
 ## Limits
 

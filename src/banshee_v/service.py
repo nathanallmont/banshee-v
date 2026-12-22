@@ -66,15 +66,19 @@ def on_sent_by(
     echoes: Callable[[str, bytes], None] | None,
     direct: DirectSends,
     is_repeater: Callable[[str], bool],
+    data: Callable[[str, bytes], None] | None = None,
 ) -> Callable[[str, bytes], None]:
     """Every packet a role sent goes to the echo tracker (item 6) and, unless a repeater sent it
-    (mostly other nodes' packets), to the count of floods avoided (item 18 AC8)."""
+    (mostly other nodes' packets), to the count of floods avoided (item 18 AC8). banshee-v data
+    then goes to our other nodes (item 20 AC13)."""
 
     def sent(role: str, packet: bytes) -> None:
         if echoes is not None:
             echoes(role, packet)
         if not is_repeater(role):
             direct.note(packet)
+        if data is not None:
+            data(role, packet)
 
     return sent
 
@@ -226,7 +230,9 @@ async def _run_radio(
         budget,
         settings.lora,
         on_sent=OWN_PACKETS.note,
-        on_sent_by=on_sent_by(echoes.sent if echoes else None, direct, is_repeater),
+        on_sent_by=on_sent_by(
+            echoes.sent if echoes else None, direct, is_repeater, console.data.sent
+        ),
         on_heard=on_heard(echoes, routes, console.checks, console.data),
         listen=settings.listen_rules,
     )

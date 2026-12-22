@@ -75,6 +75,16 @@ def test_only_our_own_packets_count_not_those_a_repeater_passes_on() -> None:
     assert echoed == ["relay", "companion"]  # Echo tracking still sees every send.
 
 
+def test_every_packet_sent_is_offered_as_banshee_v_data() -> None:
+    offered: list[str] = []
+    note = on_sent_by(
+        None, DirectSends(), lambda role: role == "relay", lambda role, _: offered.append(role)
+    )
+    note("relay", packet(DIRECT, TXT_MSG))
+    note("companion", packet(DIRECT, TXT_MSG))
+    assert offered == ["relay", "companion"]
+
+
 def test_each_skipped_relay_is_logged_with_its_reason(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO", logger="banshee_v")
     heard = HeardFloods()

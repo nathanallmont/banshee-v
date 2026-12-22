@@ -22,7 +22,8 @@ from banshee_v import isolation
 from banshee_v.advert import refusal
 from banshee_v.app_role import AppRefusedError, Stream
 from banshee_v.classes import BULK, CHAT, NAMES, Class
-from banshee_v.envelope import KINDS, EnvelopeError
+from banshee_v.compact import CompactError
+from banshee_v.envelope import COMPACT, KINDS, EnvelopeError
 from banshee_v.settings import LOOPBACK
 from banshee_v.switch import TxResult
 
@@ -280,13 +281,15 @@ async def send_data(request: web.Request) -> web.StreamResponse:
     if kind is None:
         raise AppRefusedError(400, "no such kind of data")
     klass = _class(body, kind.klass)
-    if klass < kind.klass:
+    if klass < kind.klass and not (kind.chat and klass == CHAT):
         raise AppRefusedError(400, f"{kind.name} data goes as {NAMES[kind.klass]}")
     receiver = None
     if to is not None:
         if not re.fullmatch(r"[0-9a-fA-F]{64}", to):
             raise AppRefusedError(400, "to must be a node's key, 64 hex characters")
         receiver = bytes.fromhex(to)
+    if kind is COMPACT:
+        return await _send_compact(request.app[APP], body, receiver, channel, klass)
     try:
         data = base64.b64decode(_text(body, "data", needed=True) or "", validate=True)
     except (binascii.Error, ValueError):
@@ -298,6 +301,21 @@ async def send_data(request: web.Request) -> web.StreamResponse:
     except EnvelopeError as err:
         raise AppRefusedError(400, str(err)) from None
     return _answer(sent.last, pieces=sent.pieces, of=sent.of)
+
+
+async def _send_compact(
+    role: AppRole, body: dict[str, Any], to: bytes | None, channel: str | None, klass: Class
+) -> web.StreamResponse:
+    if "data" in body:
+        raise AppRefusedError(400, "compact takes position, status and readings, not data")
+    try:
+        sent, unchanged = await role.send_compact(body, to=to, channel=channel, klass=klass)
+    except (CompactError, EnvelopeError) as err:
+        raise AppRefusedError(400, str(err)) from None
+    left_out = {"unchanged": unchanged} if unchanged else {}
+    if sent is None:
+        return web.json_response({"result": "unchanged", **left_out})
+    return _answer(sent.last, pieces=sent.pieces, of=sent.of, **left_out)
 
 
 async def events(request: web.Request) -> web.StreamResponse:
