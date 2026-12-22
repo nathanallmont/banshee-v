@@ -13,6 +13,8 @@ from typing import Any
 
 import pytest
 
+from banshee_v.data_link import DataLink
+from banshee_v.envelope import TEST
 from banshee_v.service import build_radio, run_service, sd_notify, write_health
 from banshee_v.settings import Settings, load_settings
 from fake_radio import FakeRadio
@@ -311,3 +313,38 @@ def test_a_new_role_gets_its_key_made_on_the_host(tmp_path: Path) -> None:
     assert not grown.roles[-1].key_file.exists()
     build_roles(grown)
     assert grown.roles[-1].key_file.exists()
+
+
+def test_the_service_hands_data_one_role_sends_to_the_others_here(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Item 20 AC13, through the service's own wiring."""
+    links: list[DataLink] = []
+    attach = DataLink.attach
+
+    def attached(link: DataLink, *args: Any, **more: Any) -> None:
+        attach(link, *args, **more)
+        links.append(link)
+
+    monkeypatch.setattr(DataLink, "attach", attached)
+    got: list[bytes] = []
+    stop = asyncio.Event()
+
+    async def body() -> None:
+        ready = asyncio.Event()
+        task = asyncio.create_task(
+            run_service(
+                settings_for(tmp_path),
+                radio_factory=lambda _: ServiceRadio(),
+                stop=stop,
+                notify=lambda note: ready.set() if note == "READY=1" else None,
+            )
+        )
+        await asyncio.wait_for(ready.wait(), 10)
+        links[0].on_message(lambda _, message, __: got.append(message.data), "second")
+        assert (await links[0].to_channel("companion", TEST, b"hi")).accepted
+        stop.set()
+        await task
+
+    asyncio.run(body())
+    assert got == [b"hi"]

@@ -2,7 +2,7 @@
 
 How banshee-v nodes send data to each other inside packet types stock MeshCore already has, so other software can read and write it.
 
-**Version 0.** Checked on the air on 2026-12-22: a repeater passed on all three packets, and nothing odd showed in the MeshCore app. banshee-v listens for it; nothing sends it on its own yet. The data type below will change once a number is registered with MeshCore.
+**Version 0.** Checked on the air on 2026-12-22: a repeater passed on all three packets, and nothing odd showed in the MeshCore app. banshee-v listens for it, and apps can send it; banshee-v sends none on its own yet. The data type below will change once a number is registered with MeshCore.
 
 ## Carriers
 
@@ -60,7 +60,7 @@ In a `REQ` the frame follows MeshCore's 4-byte time and 1-byte request code. A d
 | 0 | Test: checks on the air | In use |
 | 1 | Mailbox | Set aside |
 | 2 | Compact text | Set aside |
-| 3 | Codebook | Set aside |
+| 3 | Compact: readings, a position and a status (below) | In use |
 | 4 | File piece | Set aside |
 
 Drop a version, kind or flag you do not know, quietly.
@@ -71,6 +71,48 @@ Drop a version, kind or flag you do not know, quietly.
 - Drop a message that is not whole 10 seconds per piece after its first piece came, or 60 seconds if that is longer.
 - If two copies of one piece differ, drop the whole message: two senders have used one id, or one copy is forged.
 - `GRP_DATA` and `RAW_CUSTOM` do not name the sender.
+
+## Compact
+
+Readings, a position and a status from one node, in as few bytes as they fit. It goes on a private channel or to one node, never on the public channel or in the clear, as it may say where someone is. Every message is whole in itself.
+
+| Part | Bytes | Holds |
+| --- | --- | --- |
+| Layout and status | 1 | Top 3 bits: 0 for no position, 1 for a position; any other is a layout to drop. Low 5 bits: the status, 0 for none |
+| Sender | 2 | The first two bytes of the sender's public key. Its name comes from its advert |
+| Position, if the layout says so | 6 | Latitude, then longitude, each 3 bytes, signed: 8,388,607 is 90 degrees of latitude or 180 of longitude |
+| Readings, any number | 3 each | The measurement's number (1), then its value (2, signed) in that measurement's steps |
+
+| Status | |
+| --- | --- |
+| 1 | ok |
+| 2 | on my way |
+| 3 | arrived |
+| 4 | delayed |
+| 5 | need help |
+| 6 | low battery |
+| 7 | fault |
+| 8 | all clear |
+
+| Measurement | Name | Unit | One step |
+| --- | --- | --- | --- |
+| 1 | temperature | °C | 0.1 |
+| 2 | humidity | % | 0.1 |
+| 3 | pressure | hPa | 0.1 |
+| 4 | battery_voltage | V | 0.01 |
+| 5 | battery_percent | % | 1 |
+| 6 | water_level | m | 0.01 |
+| 7 | rain, in the last hour | mm | 0.1 |
+| 8 | wind_speed | m/s | 0.1 |
+| 9 | wind_direction, where it blows from | ° | 1 |
+| 10 | count | | 1 |
+
+- These numbers are fixed: new ones may be added, none is changed or used again. Keep a status or measurement you do not know as its number, and read the rest.
+- Drop a message that ends part way through a position or reading, has one measurement twice, says nothing, has a coordinate of -8,388,608, or is marked compressed.
+- On a channel the sender is only what the message claims. Two nodes can share their first two bytes.
+- The encryption works in 16-byte blocks, and 9 bytes of data fit in a channel packet's first: a position with a status, or two readings. More bytes in the same block cost no more airtime.
+
+For example, `01 8139 01d700` is "ok" and 21.5 °C from the node whose key starts `8139`.
 
 ## Signatures
 

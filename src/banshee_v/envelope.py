@@ -14,6 +14,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
+from banshee_v import compact
 from banshee_v.classes import BULK, Class
 
 log = logging.getLogger(__name__)
@@ -67,6 +68,10 @@ class Kind:
     public: bool = False  # May go on the public channel, which anyone can read and forge.
     signed: bool = False  # Must be trusted: dropped unless its sender signed it (AC10).
     clear: bool = False  # Fine unencrypted, so it may go as raw data (AC7).
+    chat: bool = False  # An app may send it as Chat, though it is Bulk otherwise.
+    # Whether data is whole and makes sense, for a kind banshee-v reads itself. Such a kind is
+    # never compressed.
+    readable: Callable[[bytes], bool] | None = None
 
     def __post_init__(self) -> None:
         if not 0 <= self.number <= 63:
@@ -75,8 +80,10 @@ class Kind:
 
 # For checks on the air; it carries nothing that matters.
 TEST = Kind(0, "test", public=True, clear=True)
+# Item 20: readings, positions and statuses. Never public: anyone could read where a sender is.
+COMPACT = Kind(3, "compact", chat=True, readable=compact.readable)
 # Items 19 to 21 add theirs here as they are built, at the numbers DATA-FORMAT.md sets aside.
-KINDS: dict[int, Kind] = {TEST.number: TEST}
+KINDS: dict[int, Kind] = {kind.number: kind for kind in (TEST, COMPACT)}
 
 
 @dataclass(frozen=True)
@@ -317,6 +324,9 @@ class Rebuilder:
                 return None
         elif kind.signed:
             self._drop("bad_signature")
+            return None
+        if kind.readable is not None and (piece.flags & COMPRESSED or not kind.readable(data)):
+            self._drop("malformed")
             return None
         self._counts["delivered"] += 1
         return Message(

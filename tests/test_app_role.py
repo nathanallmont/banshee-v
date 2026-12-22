@@ -15,18 +15,18 @@ import pytest
 from openhop_core.protocol.identity import LocalIdentity
 from openhop_core.protocol.packet import Packet
 
-from banshee_v import app_server, carriers
+from banshee_v import app_server, carriers, compact
 from banshee_v.app_role import MAX_BACKLOG, MAX_HELD, AppHost, AppRole
 from banshee_v.budget import AirtimeBudget
 from banshee_v.channel_keys import ChannelKeys
 from banshee_v.classes import BULK, CHAT
 from banshee_v.data_link import DataLink, NodeKeys
-from banshee_v.envelope import TEST
+from banshee_v.envelope import COMPACT, TEST
 from banshee_v.keys import write_key_file
 from banshee_v.listen import ListenRules
 from banshee_v.roles import RoleManager
 from banshee_v.service import on_heard
-from banshee_v.switch import RadioSwitch
+from banshee_v.switch import RadioSwitch, TxResult
 from fake_radio import FakeRadio
 from test_roles import LORA, EchoRole
 
@@ -88,7 +88,11 @@ class Host:
             shares={"bot": share, "two": share, "other": 0.01},
         )
         self.switch = RadioSwitch(
-            radio, budget, LORA, on_heard=on_heard(None, None, None, self.data)
+            radio,
+            budget,
+            LORA,
+            on_heard=on_heard(None, None, None, self.data),
+            on_sent_by=self.data.sent,
         )
         self.other = EchoRole()
         self.manager = RoleManager(
@@ -708,5 +712,190 @@ advert_interval_hours = 0
         assert shown() == [51.5, -0.12] and await advertised() == (51.5, -0.12)
         await control.set_location("bot", None)
         assert shown() is None and await advertised() is None
+
+    run(tmp_path, body)
+
+
+# Item 20: compact data (docs: APP-INTERFACE.md, "Readings, positions and statuses").
+
+
+def compact_from(who: bytes, body: dict[str, Any]) -> bytes:
+    return compact.pack(compact.from_json(who[:2], body))
+
+
+def test_compact_goes_as_json_and_another_app_here_reads_it(tmp_path: Path) -> None:
+    """Item 20 AC2, AC13: packed, sent on the radio, and read back from the packet sent."""
+
+    async def body(h: Host) -> None:
+        h.data.channels.add("Family")
+        h.apps["two"]._data_channels = frozenset({"Family"})
+        bot, two = await h.events("data:compact"), await h.events("data:compact", app="two")
+        said = {
+            "kind": "compact",
+            "position": {"latitude": 0, "longitude": 0},
+            "status": "arrived",
+            "readings": {"temperature": 21.5},
+        }
+        status, reply = await h.call("POST", "/v1/data", {**said, "channel": "Family"})
+        assert (status, reply) == (200, {"result": "sent", "pieces": 1, "of": 1})
+        assert len(h.radio.sent) == 1
+        h.radio.hear(h.radio.sent[0])  # A repeater passes it on: given once all the same.
+        status, _ = await h.call(
+            "POST", "/v1/data", {"kind": "compact", "status": "ok", "to": key_of("two").hex()}
+        )
+        assert status == 200
+        event = await two.receive_json(timeout=5)
+        assert event == {
+            "type": "data",
+            "kind": "compact",
+            "via": "channel",
+            "channel": "Family",
+            "from": None,
+            "sender": key_of("bot")[:2].hex(),
+            "name": event["name"],
+            "shared": False,
+            "position": {"latitude": 0, "longitude": 0},
+            "status": "arrived",
+            "readings": {"temperature": 21.5},
+            "units": {"temperature": "\u00b0C"},
+        }
+        event = await two.receive_json(timeout=5)
+        assert (event["via"], event["status"]) == ("node", "ok")
+        assert event["from"] == key_of("bot").hex()
+        assert h.data.snapshot()["received"] == 0  # Only what came off the air is counted.
+        with pytest.raises(asyncio.TimeoutError):  # An app does not hear itself.
+            await bot.receive_json(timeout=0.2)
+
+    run(tmp_path, body)
+
+
+def test_apps_here_hear_only_the_data_channels_they_may_use(tmp_path: Path) -> None:
+    async def body(h: Host) -> None:
+        h.data.channels.add("Family")  # The bot's only.
+        two = await h.events("data:compact", "data:test", app="two")
+        said = {"kind": "compact", "status": "ok", "channel": "Family"}
+        assert (await h.call("POST", "/v1/data", said))[0] == 200
+        blob = base64.b64encode(b"end").decode()
+        assert (await h.call("POST", "/v1/data", {"kind": "test", "data": blob}))[0] == 200
+        assert (await two.receive_json(timeout=5))["kind"] == "test"
+
+    run(tmp_path, body)
+
+
+def test_compact_may_go_as_chat_but_is_bulk_and_never_public(tmp_path: Path) -> None:
+    async def body(h: Host) -> None:
+        h.data.channels.add("Family")
+        went: list[Any] = []
+        send = h.manager.send_as
+
+        async def noted(role: str, raw: bytes, klass: Any = None) -> Any:
+            went.append(klass)
+            return await send(role, raw, klass)
+
+        h.data.attach(noted)
+        said = {"kind": "compact", "status": "ok"}
+        for more in ({}, {"class": "chat"}):
+            assert (await h.call("POST", "/v1/data", {**said, **more, "channel": "Family"}))[
+                0
+            ] == 200
+        assert went == [BULK, CHAT]
+        for bad in (
+            said,  # The public channel: anyone could read where it is.
+            {**said, "channel": "Family", "class": "urgent"},
+            {"kind": "compact", "channel": "Family"},
+            {"kind": "compact", "channel": "Family", "data": "aGk="},
+            {**said, "channel": "Family", "data": "aGk="},
+            {"kind": "compact", "channel": "Family", "readings": {"temperature": None}},
+            {"kind": "compact", "channel": "Family", "readings": {"temperature": 1e9}},
+            {**said, "channel": "Family", "only_if_changed": {"temperature": 0}},
+        ):
+            status, reply = await h.call("POST", "/v1/data", bad)
+            assert status == 400 and reply["error"], bad
+        assert len(h.radio.sent) == 2
+
+    run(tmp_path, body)
+
+
+def test_a_reading_that_has_not_changed_is_not_sent(tmp_path: Path) -> None:
+    async def body(h: Host) -> None:
+        h.data.channels.add("Family")
+
+        async def offer(**readings: float) -> dict[str, Any]:
+            status, reply = await h.call(
+                "POST",
+                "/v1/data",
+                {
+                    "kind": "compact",
+                    "channel": "Family",
+                    "readings": readings,
+                    "only_if_changed": {"temperature": 0.5, "humidity": 2},
+                },
+            )
+            assert status == 200
+            return reply
+
+        assert "unchanged" not in await offer(temperature=20, humidity=50)
+        assert await offer(temperature=20.4, humidity=51) == {
+            "result": "unchanged",
+            "unchanged": ["temperature", "humidity"],
+        }
+        assert len(h.radio.sent) == 1
+        reply = await offer(temperature=20.5, humidity=51)
+        assert (reply["result"], reply["unchanged"]) == ("sent", ["humidity"])
+        assert len(h.radio.sent) == 2
+        # Off and on again: the first is always sent.
+        await h.manager.stop("bot")
+        await h.manager.start("bot")
+        await until(lambda: h.apps["bot"].listening)
+        assert (await offer(temperature=20.5))["result"] == "sent"
+
+    run(tmp_path, body)
+
+
+def test_one_held_or_refused_is_not_taken_as_sent(tmp_path: Path) -> None:
+    async def body(h: Host) -> None:
+        h.data.channels.add("Family")
+        results = [TxResult("held"), TxResult("queue_full"), TxResult("sent")]
+
+        async def send(role: str, raw: bytes, /, klass: Any = None) -> TxResult:
+            return results.pop(0)
+
+        h.data.attach(send)
+        said = {
+            "kind": "compact",
+            "channel": "Family",
+            "readings": {"count": 3},
+            "only_if_changed": {"count": 1},
+        }
+        got = [(await h.call("POST", "/v1/data", said))[1]["result"] for _ in range(4)]
+        assert got == ["held", "refused", "sent", "unchanged"]
+
+    run(tmp_path, body)
+
+
+def test_a_sender_is_named_only_when_its_two_bytes_fit_one_contact(tmp_path: Path) -> None:
+    async def body(h: Host) -> None:
+        h.data.channels.add("Family")
+        bot = await h.events("data:compact")
+        key = h.data.channels.key("Family")
+
+        async def heard(number: int) -> dict[str, Any]:
+            data = compact_from(FRIEND_KEY, {"status": "ok"})
+            h.radio.hear(carriers.to_channel(COMPACT, data, number, key)[0])
+            event: dict[str, Any] = await bot.receive_json(timeout=5)
+            assert event["sender"] == FRIEND_KEY[:2].hex()
+            return event
+
+        first = await heard(1)
+        assert (first["name"], first["shared"]) == (None, False)
+        await h.meet()
+        assert ((await heard(2))["name"]) == "Friend"
+        twin = [
+            {"name": "Friend", "key": FRIEND_KEY.hex()},
+            {"name": "Twin", "key": (FRIEND_KEY[:2] + bytes(30)).hex()},
+        ]
+        h.apps["bot"].contacts = lambda: twin  # type: ignore[method-assign]
+        third = await heard(3)
+        assert (third["name"], third["shared"]) == (None, True)
 
     run(tmp_path, body)

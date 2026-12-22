@@ -13,15 +13,15 @@ import time
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from banshee_v import carriers
+from banshee_v import carriers, compact
 from banshee_v.classes import CHAT, Class
 from banshee_v.companion_state import PersistentCompanion
 from banshee_v.data_link import DataLink, Sent
-from banshee_v.envelope import KINDS, Kind, Message, Source
+from banshee_v.envelope import COMPACT, KINDS, Kind, Message, Source
 from banshee_v.roles import CompanionRole
 from banshee_v.settings import LOOPBACK
 from banshee_v.switch import TxResult, VirtualRadio
@@ -179,6 +179,7 @@ class AppRole(CompanionRole):
         self._held: deque[Event] = deque()
         self._dropped = 0
         self._last_active: float | None = None
+        self._last_sent = compact.LastSent()
 
     # What the admin screen shows (AC8).
 
@@ -204,6 +205,7 @@ class AppRole(CompanionRole):
         from banshee_v.app_server import serve
 
         self.name = radio.role
+        self._last_sent.clear()
         radio.max_queued = MAX_QUEUED
         companion = AppCompanion(
             _AppRadio(radio),
@@ -224,7 +226,9 @@ class AppRole(CompanionRole):
             changed(lambda *_: companion.mark_changed())
         await companion.start()
         tasks = [asyncio.create_task(companion.keep_saved())]
-        leave = self.host.data.on_message(self._on_data) if self.host.data else lambda: None
+        leave = (
+            self.host.data.on_message(self._on_data, self.name) if self.host.data else lambda: None
+        )
         try:
             async with serve(self, self._port) as address:
                 self._companion, self._radio, self.listening = companion, radio, address
@@ -370,17 +374,29 @@ class AppRole(CompanionRole):
             if channel is None:
                 return
         sender = key if where == "node" else message.sender
-        self._give(
-            f"data:{message.kind.name}",
-            {
-                "type": "data",
-                "kind": message.kind.name,
-                "via": "channel" if where == "private" else where,
-                "channel": channel,
-                "from": sender.hex() if sender else None,  # Set only when it is proven.
-                "data": base64.b64encode(message.data).decode(),
-            },
-        )
+        event: Event = {
+            "type": "data",
+            "kind": message.kind.name,
+            "via": "channel" if where == "private" else where,
+            "channel": channel,
+            "from": sender.hex() if sender else None,  # Set only when it is proven.
+        }
+        if message.kind is COMPACT:
+            report = compact.unpack(message.data)
+            event |= self._named(sender or report.sender) | compact.to_json(report)
+        else:
+            event["data"] = base64.b64encode(message.data).decode()
+        self._give(f"data:{message.kind.name}", event)
+
+    def _named(self, key: bytes) -> dict[str, Any]:
+        """A compact message's sender: its key's first two bytes, or all of it when proven. Two
+        contacts can share two bytes, so then neither is named."""
+        fits = [c["name"] for c in self.contacts() if c["key"].startswith(key.hex())]
+        return {
+            "sender": key[: compact.SENDER_BYTES].hex(),
+            "name": (fits[0] or None) if len(fits) == 1 else None,
+            "shared": len(fits) > 1,
+        }
 
     def _channel_named(self, key: bytes) -> str | None:
         """The private data channel with this key, if this app may use it."""
@@ -481,6 +497,25 @@ class AppRole(CompanionRole):
         ):
             raise AppRefusedError(404, "no such data channel for this app")
         return await link.to_channel(self.name, kind, data, channel=channel, klass=klass)
+
+    async def send_compact(
+        self, body: Mapping[str, Any], *, to: bytes | None, channel: str | None, klass: Class
+    ) -> tuple[Sent | None, list[str]]:
+        """Item 20: how far it got, None if there was nothing new to send, and the readings left
+        out as unchanged."""
+        report = compact.from_json(self.public_key()[: compact.SENDER_BYTES], body)
+        asked = body.get("only_if_changed")
+        least = {} if asked is None else compact.steps(asked)
+        target = f"channel {channel}" if to is None else to.hex()
+        due = self._last_sent.due(target, report.readings, least)
+        unchanged = compact.names({n: v for n, v in report.readings.items() if n not in due})
+        if unchanged and not due and report.position is None and not report.status:
+            return None, unchanged
+        data = compact.pack(replace(report, readings=due))
+        sent = await self.send_data(COMPACT, data, to=to, channel=channel, klass=klass)
+        if sent.last.sent:  # Not when held: it may yet be dropped.
+            self._last_sent.note(target, due)
+        return sent, unchanged
 
     def _identity(self) -> LocalIdentity:
         from openhop_core.protocol.identity import LocalIdentity

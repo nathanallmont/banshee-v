@@ -98,9 +98,12 @@ class DataLink:
         self._nodes = nodes
         self._peers = peers  # Nodes known to run banshee-v: those that may write to ours.
         self._rebuilder = Rebuilder(kinds)
+        # What our own nodes send, for the others here; apart, so the counts are the mesh's only.
+        self._local = Rebuilder(kinds)
+        self._ours: OrderedDict[bytes, str] = OrderedDict()  # Packets sent for a role, by id.
         self._ids = MessageIds()
         self._seen: OrderedDict[bytes, None] = OrderedDict()
-        self._listeners: list[Listener] = []
+        self._listeners: list[tuple[Listener, str | None]] = []
         self._send: Send | None = None
         self._flood_hash_size = 1
 
@@ -115,10 +118,12 @@ class DataLink:
         """Called by the service each time the radio (re)starts."""
         self._send, self._flood_hash_size = send, flood_hash_size
 
-    def on_message(self, listener: Listener) -> Callable[[], None]:
-        """Give each message to a listener, until the function returned is called."""
-        self._listeners.append(listener)
-        return lambda: self._listeners.remove(listener)
+    def on_message(self, listener: Listener, role: str | None = None) -> Callable[[], None]:
+        """Give each message to a listener, until the function returned is called; not those the
+        role it listens for sent itself."""
+        entry = (listener, role)
+        self._listeners.append(entry)
+        return lambda: self._listeners.remove(entry)
 
     def snapshot(self) -> dict[str, Any]:
         """Messages received and data dropped since the service started; names, never keys."""
@@ -144,7 +149,29 @@ class DataLink:
         if message is None:
             return
         log.info("banshee-v %s data received (%s)", message.kind.name, found.source[0])
-        for listener in list(self._listeners):
+        self._give(found, message, sender=None)
+
+    def sent(self, role: str, raw: bytes) -> None:
+        """Every packet our radio sent: data from one of our nodes is read back from it for the
+        others here, as they cannot hear it on the air (item 20 AC13)."""
+        packet = carriers.packet_id(raw)
+        if packet is None or self._ours.get(packet) != role:
+            return  # Not data, or one a repeater of ours passed on.
+        del self._ours[packet]
+        found = carriers.read(
+            raw,
+            channels=self.channels.all_keys(),
+            nodes=self._nodes,
+            peers=[node.get_public_key() for node in self._nodes],
+        )
+        message = self._local.accept(found.source, found.envelope) if found else None
+        if found is not None and message is not None:
+            self._give(found, message, sender=role)
+
+    def _give(self, found: carriers.Received, message: Message, sender: str | None) -> None:
+        for listener, role in list(self._listeners):
+            if sender is not None and role == sender:
+                continue
             try:
                 listener(found.source, message, found.to)
             except Exception:
@@ -245,7 +272,15 @@ class DataLink:
             if self._send is None:
                 return Sent(gone, len(packets), last)
             self._repeat(raw)  # Remembered, so a repeater passing it on does not bring it back.
+            self._mark_ours(role, raw)
             last = await self._send(role, raw, klass)
             if not last.accepted:
                 return Sent(gone, len(packets), last)
         return Sent(len(packets), len(packets), last)
+
+    def _mark_ours(self, role: str, raw: bytes) -> None:
+        packet = carriers.packet_id(raw)
+        if packet is not None:
+            self._ours[packet] = role
+            while len(self._ours) > SEEN_KEPT:
+                self._ours.popitem(last=False)

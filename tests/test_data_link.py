@@ -220,3 +220,20 @@ def test_a_role_given_a_new_key_is_read_with_it(tmp_path: Path) -> None:
     file.unlink()
     write_key_file(file, b"\x01" * 32 + b"\x01" * 32)
     assert [k.get_public_key() for k in keys] != [B]
+
+
+def test_what_one_of_our_nodes_sent_is_given_to_the_others_here_once(tmp_path: Path) -> None:
+    """Item 20 AC13, in pieces too; not when another role puts the same packet on the air."""
+
+    async def body(t: Link) -> None:
+        own: list[Message] = []
+        t.link.on_message(lambda _, message, __: own.append(message), "role")
+        await t.link.to_channel("role", TEST, b"x" * 400)
+        for role in ("relay", "role", "role"):
+            for raw in t.radio.sent:
+                t.link.sent(role, raw)
+            assert [m.data for _, m in t.got] == ([] if role == "relay" else [b"x" * 400])
+        assert own == []
+        assert t.link.snapshot()["received"] == 0
+
+    run(tmp_path, body)
