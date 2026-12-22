@@ -210,9 +210,9 @@ def test_the_home_page_shows_them_all(tmp_path: Path) -> None:
     }
     for editable in (False, True):  # On show, not behind a button.
         page = console_body(snapshot, "token", "v1", editable=editable)
-        for row in ("bytes", "airtime", "compact", "notes", "floods", "relays", "busy"):
-            assert f'data-f="saved-{row}-hour"' in page
-            assert f'data-f="saved-{row}-day"' in page
+        for tile in ("airtime", "messages", "floods", "relays", "busy"):
+            for field in (f"saved-{tile}", f"saved-{tile}-hour", f"saved-{tile}-more"):
+                assert f'data-f="{field}"' in page
 
 
 def test_before_the_radio_starts_there_is_nothing_and_no_repeater(tmp_path: Path) -> None:
