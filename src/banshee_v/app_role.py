@@ -215,6 +215,13 @@ class AppRole(CompanionRole):
         )
         companion.on_message_event(self._on_message)
         companion.on_channel_message_event(self._on_channel_message)
+        # A companion's MeshCore server does this; without it a restart would lose the contacts.
+        for changed in (
+            companion.on_advert_received,
+            companion.on_contact_path_updated,
+            companion.on_contact_deleted,
+        ):
+            changed(lambda *_: companion.mark_changed())
         await companion.start()
         tasks = [asyncio.create_task(companion.keep_saved())]
         leave = self.host.data.on_message(self._on_data) if self.host.data else lambda: None
