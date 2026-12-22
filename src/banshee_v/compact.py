@@ -119,7 +119,9 @@ def _signed(data: bytes) -> int:
     return int.from_bytes(data, "little", signed=True)
 
 
-def readable(data: bytes) -> bool:
+def readable(data: bytes, compressed: bool) -> bool:
+    if compressed:  # This kind never is.
+        return False
     try:
         unpack(data)
     except CompactError:

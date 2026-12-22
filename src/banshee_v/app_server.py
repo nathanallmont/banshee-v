@@ -23,7 +23,8 @@ from banshee_v.advert import refusal
 from banshee_v.app_role import AppRefusedError, Stream
 from banshee_v.classes import BULK, CHAT, NAMES, Class
 from banshee_v.compact import CompactError
-from banshee_v.envelope import COMPACT, KINDS, EnvelopeError
+from banshee_v.envelope import COMPACT, KINDS, NOTE, EnvelopeError
+from banshee_v.notes import NoteError
 from banshee_v.settings import LOOPBACK
 from banshee_v.switch import TxResult
 
@@ -290,6 +291,8 @@ async def send_data(request: web.Request) -> web.StreamResponse:
         receiver = bytes.fromhex(to)
     if kind is COMPACT:
         return await _send_compact(request.app[APP], body, receiver, channel, klass)
+    if kind is NOTE:
+        return await _send_note(request.app[APP], body, receiver, channel, klass)
     try:
         data = base64.b64decode(_text(body, "data", needed=True) or "", validate=True)
     except (binascii.Error, ValueError):
@@ -316,6 +319,19 @@ async def _send_compact(
     if sent is None:
         return web.json_response({"result": "unchanged", **left_out})
     return _answer(sent.last, pieces=sent.pieces, of=sent.of, **left_out)
+
+
+async def _send_note(
+    role: AppRole, body: dict[str, Any], to: bytes | None, channel: str | None, klass: Class
+) -> web.StreamResponse:
+    if "data" in body:
+        raise AppRefusedError(400, "note takes text, not data")
+    text = str(_text(body, "text", needed=True))
+    try:
+        sent = await role.send_note(text, to=to, channel=channel, klass=klass)
+    except (NoteError, EnvelopeError) as err:
+        raise AppRefusedError(400, str(err)) from None
+    return _answer(sent.last, pieces=sent.pieces, of=sent.of)
 
 
 async def events(request: web.Request) -> web.StreamResponse:

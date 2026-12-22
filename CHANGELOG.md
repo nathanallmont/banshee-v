@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Compact data (item 20, first part): an app can send a position, a status and sensor readings as names and numbers, packed small enough that a position with a status, or two readings, takes the shortest encrypted packet there is. It goes on a private data channel or to one node, never the public channel. An app can ask for readings to be left out until they have changed enough; they still go about once an hour. DATA-FORMAT.md has the bytes and APP-INTERFACE.md the fields. The console's "Data channels" panel shows the last message from each node on each channel for 24 hours, in memory only.
+- Notes (item 20, third part): an app can send a short text that banshee-v compresses before it goes, with a model every install holds. Made-up test messages in English took about a quarter less airtime. Private data channels or one node only, and only programs on banshee-v can read them.
 - Apps on the same computer now hear each other's data, as they do messages, on the channels each may use.
 
 ## 0.3.0 (2026-12-22)

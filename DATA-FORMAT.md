@@ -59,7 +59,7 @@ In a `REQ` the frame follows MeshCore's 4-byte time and 1-byte request code. A d
 | --- | --- | --- |
 | 0 | Test: checks on the air | In use |
 | 1 | Mailbox | Set aside |
-| 2 | Compact text | Set aside |
+| 2 | Note: a short text (below) | In use |
 | 3 | Compact: readings, a position and a status (below) | In use |
 | 4 | File piece | Set aside |
 
@@ -113,6 +113,37 @@ Readings, a position and a status from one node, in as few bytes as they fit. It
 - The encryption works in 16-byte blocks, and 9 bytes of data fit in a channel packet's first: a position with a status, or two readings. More bytes in the same block cost no more airtime.
 
 For example, `01 8139 01d700` is "ok" and 21.5 °C from the node whose key starts `8139`.
+
+## Note
+
+A short text from one node. It goes on a private channel or to one node, never on the public channel or in the clear.
+
+| Part | Bytes | Holds |
+| --- | --- | --- |
+| Sender | 2 | As in Compact |
+| Model, only if compressed | 1 | The text model's number: 1 |
+| Text | the rest | UTF-8, at most 1,000 bytes once unpacked, with no zero byte |
+
+- Compress a note only if that makes it shorter, counting the model's byte; the envelope's flag 0x04 says which it is.
+- Drop a note with no text, with text that is not UTF-8, has a zero byte or is too long, or with a model you do not have.
+
+## Text model
+
+The model guesses each byte from the three before it. Its guesses come from a fixed list of made-up messages, `src/banshee_v/notes-1.txt`, one a line. Both ends must hold the same list, byte for byte: it is never changed, and a better one gets a new number.
+
+**Counts.** Put a zero byte before and after each message. For every byte after the first, count it against each run of 0, 1, 2 and 3 bytes just before it, as far as the message's start allows.
+
+**Shares.** To guess the next byte, take the longest run of up to three bytes just before it that has a count; before the first byte the run is the zero byte. All divisions drop the remainder.
+
+1. Start with a weight of 65,536 for each of the 256 bytes.
+2. For the run of no bytes, then the last byte, then the last two, up to the longest: with `n` different bytes counted after the run, `t` counts in all and `c` for this byte, its weight becomes `(c * 16777216 + n * weight) / (t + n)`.
+3. Each byte's share is its weight plus 1, and the shares lie end to end in byte order.
+
+**Packing.** Start with the range from 0 to 1. For each byte of the text, then a zero byte, keep only the part of the range that is that byte's share of the total. The compressed text is the fewest bytes that, read as a big-endian fraction (`80` is a half), fall in the last range: its start counts as inside, its end does not. Use exact whole-number arithmetic, not floating point.
+
+**Unpacking.** Follow the same shares, each time taking the byte whose part holds the fraction, until it is the zero byte.
+
+For example, `The road is flooded` packs to `b2 e2 e4 76`.
 
 ## Signatures
 

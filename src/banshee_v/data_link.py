@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from banshee_v import carriers
+from banshee_v import carriers, notes, text_model
 from banshee_v.channel_keys import ChannelKeys, file_for
 from banshee_v.classes import Class
 from banshee_v.envelope import (
@@ -109,6 +109,7 @@ class DataLink:
 
     @classmethod
     def for_settings(cls, settings: Callable[[], Settings]) -> DataLink:
+        text_model.load(notes.MODEL)
         return cls(
             ChannelKeys(file_for(settings())),
             NodeKeys(lambda: [role.key_file for role in settings().roles]),

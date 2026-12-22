@@ -14,7 +14,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
-from banshee_v import compact
+from banshee_v import compact, notes
 from banshee_v.classes import BULK, Class
 
 log = logging.getLogger(__name__)
@@ -69,9 +69,8 @@ class Kind:
     signed: bool = False  # Must be trusted: dropped unless its sender signed it (AC10).
     clear: bool = False  # Fine unencrypted, so it may go as raw data (AC7).
     chat: bool = False  # An app may send it as Chat, though it is Bulk otherwise.
-    # Whether data is whole and makes sense, for a kind banshee-v reads itself. Such a kind is
-    # never compressed.
-    readable: Callable[[bytes], bool] | None = None
+    # Whether data, compressed or not, is whole and makes sense, for a kind banshee-v reads itself.
+    readable: Callable[[bytes, bool], bool] | None = None
 
     def __post_init__(self) -> None:
         if not 0 <= self.number <= 63:
@@ -82,8 +81,10 @@ class Kind:
 TEST = Kind(0, "test", public=True, clear=True)
 # Item 20: readings, positions and statuses. Never public: anyone could read where a sender is.
 COMPACT = Kind(3, "compact", chat=True, readable=compact.readable)
+# Item 20: short notes. Never public either: people expect their words to be private.
+NOTE = Kind(2, "note", chat=True, readable=notes.readable)
 # Items 19 to 21 add theirs here as they are built, at the numbers DATA-FORMAT.md sets aside.
-KINDS: dict[int, Kind] = {kind.number: kind for kind in (TEST, COMPACT)}
+KINDS: dict[int, Kind] = {kind.number: kind for kind in (TEST, NOTE, COMPACT)}
 
 
 @dataclass(frozen=True)
@@ -325,7 +326,8 @@ class Rebuilder:
         elif kind.signed:
             self._drop("bad_signature")
             return None
-        if kind.readable is not None and (piece.flags & COMPRESSED or not kind.readable(data)):
+        compressed = bool(piece.flags & COMPRESSED)
+        if kind.readable is not None and not kind.readable(data, compressed):
             self._drop("malformed")
             return None
         self._counts["delivered"] += 1
@@ -333,7 +335,7 @@ class Rebuilder:
             kind=kind,
             data=data,
             message_id=piece.message_id,
-            compressed=bool(piece.flags & COMPRESSED),
+            compressed=compressed,
             needs_answer=bool(piece.flags & NEEDS_ANSWER),
             sender=sender,
         )
