@@ -21,7 +21,7 @@ A hypervisor for MeshCore: run several MeshCore nodes (a companion, a room serve
 | Apps         | A program on the same computer can be its own node, with its own token: [APP-INTERFACE.md](APP-INTERFACE.md)     |
 | Phone access | A companion can accept the MeshCore app from listed phone addresses on the home network                          |
 
-Status: live on one home radio, a Heltec V4 on a Raspberry Pi. Packaging for other people is planned. Design: `docs/design/admin-screen.md`; requirements: `docs/requirements/`. The format for data between banshee-v nodes: [DATA-FORMAT.md](DATA-FORMAT.md).
+Status: live on one home radio, a Heltec V4 on a Raspberry Pi. To run it yourself, see [Install and update](#install-and-update). The format for data between banshee-v nodes: [DATA-FORMAT.md](DATA-FORMAT.md).
 
 ## Install and update
 
@@ -103,11 +103,11 @@ MeshCore apps and firmware ignore the field and read the advert as before. bansh
 
 ## Why
 
-MeshCore runs one role per board today ([its roadmap](https://github.com/meshcore-dev/MeshCore) lists virtual nodes as not started). openHop already hosts several identities on one radio; banshee-v adds the management layer on top and sends fixes upstream, running on a short-lived fork only while a fix waits for an openHop release ([ADR 0001](docs/adr/0001-build-on-openhop.md)).
+MeshCore runs one role per board today ([its roadmap](https://github.com/meshcore-dev/MeshCore) lists virtual nodes as not started). openHop already hosts several identities on one radio; banshee-v adds the management layer on top and sends fixes upstream, running on a short-lived fork only while a fix waits for an openHop release.
 
 ## Requirements
 
-Python 3.11 or later. See `docs/requirements/` and `docs/adr/`.
+Python 3.11 or later.
 
 ## Licence
 
