@@ -301,10 +301,30 @@ function showChecks(c) {
   form.hidden = !c.repeaters.length;
 }
 
+// Item 26: banshee-v data received, and what was dropped, since the service started.
+const dropped = {
+  unknown: "unknown kind",
+  malformed: "damaged",
+  incomplete: "incomplete",
+  conflict: "pieces disagreed",
+  crowded: "too many at once",
+  bad_signature: "bad signature",
+  not_allowed: "wrong channel",
+};
+function showData(d) {
+  if (!d) return;
+  setText(document, "data-received", String(d.received));
+  const reasons = Object.entries(d.dropped).map(
+    ([reason, count]) => `${count} ${dropped[reason] || reason}`,
+  );
+  setText(document, "data-dropped", reasons.join(" · ") || "none");
+}
+
 function show(snapshot) {
   showActivity(snapshot);
   showStrip(snapshot);
   showChecks(snapshot.checks);
+  showData(snapshot.data);
   for (const role of snapshot.roles) {
     for (const el of document.querySelectorAll(
       `[data-role="${CSS.escape(role.name)}"]`,

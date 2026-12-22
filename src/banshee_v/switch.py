@@ -309,7 +309,11 @@ class RadioSwitch:
             log.error("radio send still running after %s s; cancelled", STOP_GRACE_S)
 
     async def transmit(
-        self, role: str, data: bytes, wanted: Callable[[bytes], bool] | None = None
+        self,
+        role: str,
+        data: bytes,
+        wanted: Callable[[bytes], bool] | None = None,
+        klass: Class | None = None,
     ) -> TxResult:
         """Class, check, charge and queue one packet, then wait until it has gone or failed.
 
@@ -317,6 +321,7 @@ class RadioSwitch:
         its place in the queue (AC2). A packet over a limit is refused at once with a wait,
         never held in the queue, so it cannot delay one queued after it (AC8). A packet no
         longer wanted once the channel is quiet is not sent (item 18 AC7); it keeps its charge.
+        banshee-v data is sent at its own kind's class (item 26 AC5), not its header's.
         """
         if role not in self._ports:
             return TxResult("not_attached")
@@ -325,7 +330,8 @@ class RadioSwitch:
         if not 1 <= len(data) <= MAX_PAYLOAD_BYTES:
             log.warning("refused packet of %d bytes from %s", len(data), role)
             return TxResult("invalid")
-        klass = classify(bytes(data))
+        if klass is None:
+            klass = classify(bytes(data))
         if self._queue.full() and not self._queue.outranks_lowest(klass):
             log.warning("transmit queue full; refused packet from %s", role)
             return TxResult("queue_full")

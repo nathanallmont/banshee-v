@@ -6,6 +6,8 @@ import ipaddress
 from html import escape
 from typing import Any
 
+from banshee_v.channel_keys import MAX_NAME
+from banshee_v.web.forms import choice, field, form, hidden
 from banshee_v.web.manage_pages import (
     add_role_form,
     admin_forms,
@@ -24,6 +26,7 @@ ICONS = {
     '<path d="M6.2 2.6a8.4 8.4 0 0 0 0 10.8M17.8 2.6a8.4 8.4 0 0 1 0 10.8"/>',
     "radio": '<path d="M12 12v9M8.5 21h7"/>'
     '<path d="M8 8a5.5 5.5 0 0 1 8 0M5.5 5.5a9 9 0 0 1 13 0"/><circle cx="12" cy="11" r="1.2"/>',
+    "data": '<path d="M4 8h13M13.5 4.5 17 8l-3.5 3.5M20 16H7M10.5 12.5 7 16l3.5 3.5"/>',
     "add": '<path d="M12 6v12M6 12h12"/>',
     "admin": '<rect x="5" y="10" width="14" height="10" rx="2"/>'
     '<path d="M8.5 10V7a3.5 3.5 0 0 1 7 0v3"/>',
@@ -210,6 +213,77 @@ def _checks(csrf: str) -> str:
     )
 
 
+def _data(snapshot: dict[str, Any], csrf: str) -> str:
+    """Item 26 AC9: the private data channels, and what banshee-v data has come in."""
+    names = [str(name) for name in snapshot["data"]["channels"]]
+    listed = "".join(
+        f'<div class="wide"><dt>{escape(name)}</dt><dd>Private</dd></div>' for name in names
+    )
+    plain = hidden(csrf, None)
+    inner = (
+        '<dl class="facts"><div class="half"><dt>Messages received</dt>'
+        '<dd data-f="data-received">-</dd></div>'
+        '<div class="half"><dt>Dropped</dt><dd data-f="data-dropped">-</dd></div></dl>'
+        '<h3 class="facts-head">Channels</h3><dl class="facts named">'
+        '<div class="wide"><dt>Public</dt><dd>Every banshee-v; anyone can read it</dd></div>'
+        f"{listed}</dl>"
+    )
+    forms = form(
+        "/data/channels/add",
+        plain
+        + field(
+            "name",
+            "New private channel",
+            scope="data",
+            required="",
+            maxlength=MAX_NAME,
+            autocomplete="off",
+            data_clear="",
+        )
+        + field(
+            "key",
+            "Key, if you were given one",
+            scope="data",
+            placeholder="Blank makes a new key",
+            autocomplete="off",
+            spellcheck="false",
+            data_clear="",
+        ),
+        "Add channel",
+    )
+    if names:
+        options = [(name, name) for name in names]
+        forms += (
+            '<form method="post" action="/data/channels/key" class="act edit-form show-key">'
+            + plain
+            + choice("channel", "Channel", options, names[0], "data-show")
+            + field(
+                "password",
+                "Admin password, to show the key",
+                kind="password",
+                scope="data-show",
+                required="",
+                autocomplete="current-password",
+            )
+            + '<button type="submit" class="quiet">Show key</button>'
+            '<output class="key" data-f="key"></output></form>'
+        )
+        forms += form(
+            "/data/channels/remove",
+            plain + choice("channel", "Channel", options, names[0], "data-remove"),
+            "Remove channel",
+            warn=True,
+            confirm="Remove this channel? Its key is deleted here and cannot be brought back.",
+        )
+    return (
+        '<button type="button" class="fold" data-opens="data" aria-expanded="false">'
+        f'<span class="fold-icon">{icon("data")}</span>'
+        '<span class="fold-title">Data channels</span>'
+        '<span class="fold-note">data between banshee-v nodes</span></button>'
+        + _panel("data", "Data channels", f'{inner}<div class="edit">{forms}</div>')
+    )
+
+
 def _panel(key: str, title: str, inner: str, *, tag: str = "", role: str = "") -> str:
     owner = f' data-role="{escape(role)}"' if role else ""
     return (
@@ -267,6 +341,7 @@ def console_body(
         '<span class="section-note" data-f="roles-note">tap a role for its settings</span></div>'
         f'<div class="device-grid">{tiles}</div>{panels}</section>'
         + f'<section class="section">{_checks(csrf)}</section>'
+        + (f'<section class="section">{_data(snapshot, csrf)}</section>' if editable else "")
         + (f'<section class="section">{admin}</section>' if admin else "")
         + '<p class="live" data-f="live">Live</p>'
     )

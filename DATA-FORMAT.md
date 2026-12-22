@@ -2,7 +2,7 @@
 
 How banshee-v nodes send data to each other inside packet types stock MeshCore already has, so other software can read and write it.
 
-**Draft, version 0.** The format may still change until it has been checked on the air against a stock repeater and a stock companion. banshee-v does not send or listen for it yet.
+**Version 0.** Checked on the air on 2026-12-22: a repeater passed on all three packets, and nothing odd showed in the MeshCore app. banshee-v listens for it; nothing sends it on its own yet. The data type below will change once a number is registered with MeshCore.
 
 ## Carriers
 

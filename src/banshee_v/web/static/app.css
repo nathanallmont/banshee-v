@@ -794,18 +794,20 @@ button.tile:hover {
   height: 44px;
   margin: 0;
 }
-/* Item 30: a repeater's name keeps its own capitals, and a long one stays inside the panel. */
+/* Items 26, 30: a name keeps its own capitals, and a long one stays inside the panel. */
 .panel .advert select {
   max-width: 100%;
 }
 [data-list="repeaters"] {
   margin-top: 12px;
 }
-[data-list="repeaters"] dt {
+[data-list="repeaters"] dt,
+.facts.named dt {
   text-transform: none;
   overflow-wrap: anywhere;
 }
-[data-list="repeaters"] dd {
+[data-list="repeaters"] dd,
+.facts.named dd {
   font-size: 15px;
 }
 .live {

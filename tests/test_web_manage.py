@@ -286,3 +286,37 @@ def test_a_refused_room_add_leaves_no_passwords(tmp_path: Path) -> None:
         assert kept.read_text("utf-8") == '{"admin_password": "old"}\n'
 
     run(tmp_path, body, GOOD + GUEST)
+
+
+def test_item_26_private_data_channels(tmp_path: Path) -> None:
+    """AC9: made, shown after the password again, and removed; the page never holds a key."""
+    shared = "00112233445566778899aabbccddeeff"
+
+    async def body(client: Any, form: dict[str, str], control: Any) -> None:
+        csrf = {"csrf": form["csrf"]}
+        status, reply = await post(client, "/data/channels/add", {**csrf, "name": "<b>Us</b>"})
+        assert (status, reply["reload"]) == (200, True)
+        named = {**csrf, "channel": "Work"}
+        status, _ = await post(
+            client, "/data/channels/add", {**csrf, "name": "Work", "key": shared}
+        )
+        assert status == 200
+        home = await (await client.get("/")).text()
+        assert "&lt;b&gt;Us&lt;/b&gt;" in home and "<b>Us</b>" not in home
+        assert shared not in home
+        status, reply = await post(client, "/data/channels/add", {**csrf, "name": "work"})
+        assert status == 400 and "already" in reply["message"]
+        status, reply = await post(client, "/data/channels/key", {**named, "password": "wrong"})
+        assert status == 400 and "key" not in reply
+        status, reply = await post(client, "/data/channels/key", {**named, "password": PASSWORD})
+        assert (status, reply["key"]) == (200, shared)
+        gone = {**csrf, "channel": "nobody"}
+        response = await client.post("/data/channels/key", data={**gone, "password": PASSWORD})
+        assert response.status == 404
+        assert (await client.post("/data/channels/remove", data=gone)).status == 404
+        assert (await client.post("/data/channels/add", data={"name": "x"})).status == 403
+        status, reply = await post(client, "/data/channels/remove", named)
+        assert status == 200
+        assert "Work" not in await (await client.get("/")).text()
+
+    run(tmp_path, body)

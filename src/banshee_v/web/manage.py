@@ -300,6 +300,39 @@ async def download_backup(request: web.Request) -> web.StreamResponse:
     return _download(json.dumps(backup, indent=1), filename, "application/json", ascii_name)
 
 
+def _held_channel(request: web.Request, form: Form) -> str:
+    name = form.get("channel", "")
+    if name not in request.app[CONSOLE].data.channels.names():
+        raise KeyError(name)
+    return name
+
+
+async def add_channel(request: web.Request, control: Control, form: Form) -> str:
+    """Item 26 AC9: a private data channel, with a new key or one another operator shared."""
+    channels = request.app[CONSOLE].data.channels
+    channels.add(form.get("name", ""), form.get("key", ""))
+    return "Channel added."
+
+
+async def remove_channel(request: web.Request, control: Control, form: Form) -> str:
+    request.app[CONSOLE].data.channels.remove(_held_channel(request, form))
+    return "Channel removed."
+
+
+async def show_channel_key(request: web.Request) -> web.StreamResponse:
+    """The channel's key, to share with another operator; needs the password again."""
+    _control(request)
+    try:
+        name = _held_channel(request, await _form(request))
+    except KeyError:
+        raise web.HTTPNotFound() from None
+    if (refused := await _password_again(request)) is not None:
+        return refused
+    log.info("admin showed a data channel's key to %s", request.remote)
+    key = request.app[CONSOLE].data.channels.key(name).hex()
+    return web.json_response({"ok": True, "key": key, "message": ""})
+
+
 async def import_key(request: web.Request, control: Control, form: Form) -> str:
     return await identity.import_key(control, request.match_info["name"], form.get("key", ""))
 
@@ -347,6 +380,9 @@ def routes(app: web.Application) -> None:
     app.router.add_post("/roles/{name}/remove", changing(remove_role))
     app.router.add_post("/roles/{name}/passwords", changing(room_passwords, reload=False))
     app.router.add_post("/roles/{name}/phone", changing(phone_access))
+    app.router.add_post("/data/channels/add", changing(add_channel))
+    app.router.add_post("/data/channels/remove", changing(remove_channel))
+    app.router.add_post("/data/channels/key", show_channel_key)
     app.router.add_post("/radio", changing(edit_radio))
     app.router.add_post("/radio/restart", changing(restart_radio))
     app.router.add_post("/airtime", changing(edit_airtime))

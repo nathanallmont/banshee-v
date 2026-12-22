@@ -217,6 +217,23 @@ def read(
     return None
 
 
+def packet_id(raw: bytes) -> bytes | None:
+    """One id for a packet and every repeat of it, or None if it is no carrier of ours."""
+    from openhop_core.protocol.packet import Packet
+
+    packet = Packet()
+    try:
+        packet.read_from(raw)
+        kind, payload = packet.get_payload_type(), packet.get_payload()
+        if packet.is_route_direct() and packet.get_path_hash_count() > 0:
+            kind |= 0x80  # On its way to another node: it may still come to us.
+    except Exception:
+        return None
+    if kind & 0x7F not in (REQ, GRP_DATA, RAW_CUSTOM):
+        return None
+    return hashlib.sha256(bytes([kind]) + payload).digest()[:16]
+
+
 def _decrypt(secret: bytes, sealed: bytes) -> bytes | None:
     from openhop_core.protocol.crypto import CryptoUtils
 
