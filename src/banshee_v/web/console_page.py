@@ -26,6 +26,8 @@ ICONS = {
     '<path d="M6.2 2.6a8.4 8.4 0 0 0 0 10.8M17.8 2.6a8.4 8.4 0 0 1 0 10.8"/>',
     "radio": '<path d="M12 12v9M8.5 21h7"/>'
     '<path d="M8 8a5.5 5.5 0 0 1 8 0M5.5 5.5a9 9 0 0 1 13 0"/><circle cx="12" cy="11" r="1.2"/>',
+    "app": '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/>'
+    '<path d="m8 9.5 3 2.5-3 2.5M13 15h3.5"/>',
     "data": '<path d="M4 8h13M13.5 4.5 17 8l-3.5 3.5M20 16H7M10.5 12.5 7 16l3.5 3.5"/>',
     "add": '<path d="M12 6v12M6 12h12"/>',
     "admin": '<rect x="5" y="10" width="14" height="10" rx="2"/>'
@@ -33,7 +35,7 @@ ICONS = {
 }
 
 
-ADD_KINDS = "companion, room server or repeater"
+ADD_KINDS = "companion, room server, repeater or app"
 
 
 def icon(name: str) -> str:
@@ -80,7 +82,7 @@ def _switch(name: str, running: bool, csrf: str) -> str:
 def _role_tile(role: dict[str, Any], csrf: str) -> str:
     name = str(role["name"])
     running = role["state"] == "running"
-    kind = "companion" if role["kind"] == "companion" else "room"
+    kind = str(role["kind"]) if role["kind"] in ("companion", "app") else "room"
     if role.get("send_rule") == "repeater":
         kind = "repeater"
     return (
@@ -98,6 +100,9 @@ def _role_tile(role: dict[str, Any], csrf: str) -> str:
 
 def _app_address(role: dict[str, Any], host: str | None) -> str:
     """Where the MeshCore app connects, shown first so it is obvious (companions only)."""
+    if role["kind"] == "app":
+        address = f"http://127.0.0.1:{role['port']}/v1/"
+        return f'<div class="wide"><dt>The app connects to</dt><dd>{escape(address)}</dd></div>'
     if role["kind"] != "companion":
         return ""
     if not role.get("phone_access"):
@@ -144,6 +149,13 @@ def _role_panel(
             '<div class="half"><dt>App connected</dt><dd data-f="client">-</dd></div>'
             '<div class="half"><dt>Path hash</dt><dd data-f="path_hash_bytes">-</dd></div>'
             if role["kind"] == "companion"
+            else ""
+        )
+        + (
+            '<div class="half"><dt>App</dt><dd data-f="app-state">-</dd></div>'
+            '<div class="half"><dt>Last active</dt><dd data-f="app-active">-</dd></div>'
+            '<div class="wide"><dt>Messages waiting for it</dt><dd data-f="app-held">-</dd></div>'
+            if role["kind"] == "app"
             else ""
         )
         + '<div class="wide"><dt>Airtime by class</dt><dd data-f="airtime_by_class">-</dd></div>'
@@ -322,7 +334,7 @@ def console_body(
             '<button type="button" class="device add" data-opens="add" aria-expanded="false">'
             f'<span class="device-icon">{icon("add")}</span>'
             '<span class="device-name">Add role</span>'
-            f'<span class="device-sub">{ADD_KINDS if has_guest else "companion"}'
+            f'<span class="device-sub">{ADD_KINDS if has_guest else "companion or app"}'
             "</span></button>"
         )
         panels += _panel("add", "Add role", add_role_form(csrf, version, has_guest, free_ports))

@@ -13,6 +13,7 @@ from banshee_v.build import _public_key, build_roles
 from banshee_v.keys import write_key_file
 from banshee_v.settings import load_settings
 from test_service import settings_for
+from test_settings_keys import GOOD, write
 
 
 def clashing(seed: bytes) -> bytes:
@@ -55,3 +56,46 @@ def test_keys_made_together_never_share_a_first_byte(
     monkeypatch.setattr(secrets, "token_bytes", lambda n: next(offered, None) or real(n))
     built = build_roles(settings_for(tmp_path))
     assert len(built) == 2  # Built at all means no two roles share a first byte.
+
+
+APP = """
+[[roles]]
+name = "bot"
+kind = "app"
+share = 0.01
+key_file = "keys/bot.key"
+token_file = "keys/bot.token"
+state_file = "state/bot.json"
+node_name = "Bot"
+port = 5020
+advert_interval_hours = 12
+"""
+
+
+def test_item_27_a_new_app_never_shares_a_first_byte(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clash, fresh = b"\x01" * 32, b"\x02" * 32
+    write_key_file(tmp_path / "keys" / "companion.key", clash)
+    drawn = iter([b"\x05" * 32, clash, fresh])
+    monkeypatch.setattr("banshee_v.keys.secrets.token_bytes", lambda _: next(drawn, b"\x07" * 32))
+    settings = load_settings(write(tmp_path, GOOD + APP))
+    roles = build_roles(settings)
+    assert (tmp_path / "keys" / "bot.key").read_bytes() == fresh
+    first = {role.public_key()[0] for role in roles.values()}  # type: ignore[attr-defined]
+    assert len(first) == 3
+    assert len((tmp_path / "keys" / "bot.token").read_text("utf-8")) >= 32
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("advert_interval_hours = 12", "advert_interval_hours = 2"),
+        ("advert_interval_hours = 12", 'advert_interval_hours = 12\nbind = "0.0.0.0"'),
+        ("advert_interval_hours = 12", "advert_interval_hours = 12\ndata_channels = [5]"),
+        ('token_file = "keys/bot.token"\n', ""),
+    ],
+)
+def test_item_27_a_wrong_app_entry_stops_the_start(tmp_path: Path, old: str, new: str) -> None:
+    with pytest.raises(ValueError, match="roles"):
+        load_settings(write(tmp_path, GOOD + APP.replace(old, new)))

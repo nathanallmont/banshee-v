@@ -41,7 +41,7 @@ class Link:
         self.keys = ChannelKeys(tmp_path / "channels.json")
         self.got: list[tuple[str, Message]] = []
         self.link = DataLink(self.keys, NodeKeys(lambda: [key_file]), peers=[A], kinds=KINDS)
-        self.link.on_message(lambda source, message: self.got.append((source[0], message)))
+        self.link.on_message(lambda source, message, _: self.got.append((source[0], message)))
         self.radio = FakeRadio()
         budget = AirtimeBudget(total_fraction=total, window_s=3600, shares={"role": share})
         self.switch = RadioSwitch(
@@ -121,7 +121,7 @@ def test_one_listener_failing_does_not_stop_the_next(tmp_path: Path) -> None:
             raise RuntimeError("no")
 
         t.link.on_message(broken)
-        t.link.on_message(lambda _, message: later.append(message))
+        t.link.on_message(lambda _, message, __: later.append(message))
         t.radio.hear(carriers.to_channel(TEST, b"ok", 2, PUBLIC_KEY)[0])
         assert len(later) == 1
 

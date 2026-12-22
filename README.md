@@ -18,6 +18,7 @@ A hypervisor for MeshCore: run several MeshCore nodes (a companion, a room serve
 | Repeater     | Relays other nodes' packets once each, up to a hop limit set on its tile, and skips floods another repeater has already passed on; never repeats anything banshee-v's own nodes sent |
 | Admin screen | Sign in from a browser on the home network: live tiles per node, add or remove nodes, shares, presets, passwords |
 | App settings | Settings changed from the MeshCore app on a room server or repeater are kept across restarts                     |
+| Apps         | A program on the same computer can be its own node, with its own token: [APP-INTERFACE.md](APP-INTERFACE.md)     |
 | Phone access | A companion can accept the MeshCore app from listed phone addresses on the home network                          |
 
 Status: live on one home radio, a Heltec V4 on a Raspberry Pi. Packaging for other people is planned. Design: `docs/design/admin-screen.md`; requirements: `docs/requirements/`. The format for data between banshee-v nodes: [DATA-FORMAT.md](DATA-FORMAT.md).

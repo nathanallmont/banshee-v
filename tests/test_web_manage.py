@@ -257,12 +257,12 @@ def test_a_preset_in_the_file_is_checked_at_start(
         load_settings(write(tmp_path, change(text)))
 
 
-def test_without_a_room_server_to_copy_add_role_offers_companion_only(tmp_path: Path) -> None:
+def test_without_a_room_server_to_copy_add_role_offers_companion_and_app(tmp_path: Path) -> None:
     async def body(client: Any, form: dict[str, str], control: Any) -> None:
         home = await (await client.get("/")).text()
-        assert '<input type="hidden" name="kind" value="companion">' in home
-        assert 'name="kind"><option' not in home
-        assert '<span class="device-sub">companion</span>' in home
+        assert 'value="companion" selected' in home and 'value="app"' in home
+        assert 'value="room_server"' not in home
+        assert '<span class="device-sub">companion or app</span>' in home
 
     run(tmp_path, body)
 
@@ -318,5 +318,39 @@ def test_item_26_private_data_channels(tmp_path: Path) -> None:
         status, reply = await post(client, "/data/channels/remove", named)
         assert status == 200
         assert "Work" not in await (await client.get("/")).text()
+
+    run(tmp_path, body)
+
+
+def test_item_27_an_app_is_added_shown_its_token_and_changed(tmp_path: Path) -> None:
+    async def body(client: Any, form: dict[str, str], control: Any) -> None:
+        add = {"kind": "app", "node_name": "Name Bot", "port": "5019", "share": "1"}
+        status, reply = await post(client, "/roles/add", {**form, **add})
+        assert status == 200 and "name-bot" in reply["message"]
+        spec = load_settings(control.file.path).roles[-1]
+        assert (spec.kind, spec.advert_interval_hours, spec.data_channels) == ("app", 12, ())
+        assert spec.token_file and spec.token_file.parent == spec.key_file.parent
+        csrf = {"csrf": form["csrf"]}
+        status, reply = await post(client, "/roles/name-bot/token", {**csrf, "password": "wrong"})
+        assert status == 400 and "key" not in reply
+        asked = {**csrf, "password": PASSWORD}
+        status, reply = await post(client, "/roles/name-bot/token", asked)
+        token = reply["key"]
+        assert status == 200 and len(token) >= 32
+        home = await (await client.get("/")).text()
+        assert token not in home and "http://127.0.0.1:5019/v1/" in home
+        assert (await client.post("/roles/companion/token", data=asked)).status == 404
+        assert (await client.post("/roles/companion/token/new", data=csrf)).status == 404
+        assert (await post(client, "/roles/name-bot/token/new", csrf))[0] == 200
+        assert (await post(client, "/roles/name-bot/token", asked))[1]["key"] != token
+        edit = {**form, "version": control.version(), "data_channels": " Family, ,Work "}
+        status, _ = await post(
+            client, "/roles/name-bot/edit", {**edit, "advert_interval_hours": "0"}
+        )
+        assert status == 200
+        spec = load_settings(control.file.path).roles[-1]
+        assert (spec.advert_interval_hours, spec.data_channels) == (0, ("Family", "Work"))
+        edit = {**form, "version": control.version(), "data_channels": "Family"}
+        assert (await post(client, "/roles/second/edit", edit))[0] == 400
 
     run(tmp_path, body)

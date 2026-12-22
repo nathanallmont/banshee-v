@@ -17,7 +17,8 @@ from banshee_v.settings import Settings, check_role_name
 
 Raw = dict[str, Any]
 Edit = Callable[[Raw], None]
-KINDS = ("companion", "room_server", "repeater")
+KINDS = ("companion", "room_server", "repeater", "app")
+ADVERT_HOURS = 12  # A new repeater's or app's flood advert, twice a day until changed.
 REPEATER_TEMPLATE = "repeater.yaml.template"
 
 
@@ -53,6 +54,7 @@ def edit_role(
     share: float | None = None,
     advert_interval_hours: int | None = None,
     max_hops: int | None = None,
+    data_channels: str | None = None,
 ) -> Edit:
     def edit(raw: Raw) -> None:
         entry = role_entry(raw, name)
@@ -64,6 +66,11 @@ def edit_role(
             entry["advert_interval_hours"] = advert_interval_hours
         if max_hops is not None:
             entry["max_hops"] = max_hops
+        if data_channels is not None:
+            if entry.get("kind") != "app":
+                raise ValueError("data channels are set here for apps only")
+            names = [name.strip() for name in data_channels.split(",")]
+            entry["data_channels"] = [name for name in names if name]
 
     return edit
 
@@ -133,7 +140,7 @@ def role_name_for(settings: Settings, node_name: str, kind: str) -> str:
 def add_role(
     settings: Settings, kind: str, name: str, node_name: str, port: int, share: float
 ) -> Edit:
-    """A new companion, room server or repeater; its key is made on the host when it is built."""
+    """A new companion, room server, repeater or app; its key is made when it is built."""
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {', '.join(KINDS)}")
     check_role_name(name)
@@ -144,6 +151,13 @@ def add_role(
     entry["key_file"] = str(keys / f"{name}.key")
     if kind == "companion":
         entry.update(kind="companion", state_file=str(state / f"{name}.json"))
+    elif kind == "app":
+        entry.update(
+            kind="app",
+            state_file=str(state / f"{name}.json"),
+            token_file=str(keys / f"{name}.token"),
+            advert_interval_hours=ADVERT_HOURS,
+        )
     else:
         model = next((r for r in settings.roles if r.kind == "guest"), None)
         if model is None or model.config_template is None:
@@ -163,9 +177,7 @@ def add_role(
             send_rule="repeater" if kind == "repeater" else "room_server",
         )
         if kind == "repeater":
-            entry["advert_interval_hours"] = (
-                12  # Flood advert twice a day until changed on its tile.
-            )
+            entry["advert_interval_hours"] = ADVERT_HOURS
 
     def edit(raw: Raw) -> None:
         raw["roles"].append(dict(entry))

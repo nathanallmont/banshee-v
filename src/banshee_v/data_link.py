@@ -35,6 +35,8 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+# Where a message came from, the message, and which of our nodes it was for if it named one.
+Listener = Callable[[Source, Message, bytes | None], None]
 SEEN_KEPT = 500  # Packets remembered, ours and others', so a repeat is not read again.
 
 
@@ -98,7 +100,7 @@ class DataLink:
         self._rebuilder = Rebuilder(kinds)
         self._ids = MessageIds()
         self._seen: OrderedDict[bytes, None] = OrderedDict()
-        self._listeners: list[Callable[[Source, Message], None]] = []
+        self._listeners: list[Listener] = []
         self._send: Send | None = None
         self._flood_hash_size = 1
 
@@ -113,8 +115,10 @@ class DataLink:
         """Called by the service each time the radio (re)starts."""
         self._send, self._flood_hash_size = send, flood_hash_size
 
-    def on_message(self, listener: Callable[[Source, Message], None]) -> None:
+    def on_message(self, listener: Listener) -> Callable[[], None]:
+        """Give each message to a listener, until the function returned is called."""
         self._listeners.append(listener)
+        return lambda: self._listeners.remove(listener)
 
     def snapshot(self) -> dict[str, Any]:
         """Messages received and data dropped since the service started; names, never keys."""
@@ -140,9 +144,9 @@ class DataLink:
         if message is None:
             return
         log.info("banshee-v %s data received (%s)", message.kind.name, found.source[0])
-        for listener in self._listeners:
+        for listener in list(self._listeners):
             try:
-                listener(found.source, message)
+                listener(found.source, message, found.to)
             except Exception:
                 log.exception("handling banshee-v data failed")
 
@@ -165,6 +169,7 @@ class DataLink:
         channel: str | None = None,
         path: carriers.Path | None = None,
         signer: Signer | None = None,
+        klass: Class | None = None,
         **flags: Any,
     ) -> Sent:
         """To everyone on a private channel, or on the public one; KeyError if unknown."""
@@ -179,7 +184,7 @@ class DataLink:
             signer=signer,
             **flags,
         )
-        return await self._go(role, packets, kind)
+        return await self._go(role, packets, kind.klass if klass is None else klass)
 
     async def to_node(
         self,
@@ -191,6 +196,7 @@ class DataLink:
         sender: LocalIdentity,
         path: carriers.Path | None = None,
         signer: Signer | None = None,
+        klass: Class | None = None,
         **flags: Any,
     ) -> Sent:
         """To one node, readable by it alone, from the identity given."""
@@ -205,7 +211,7 @@ class DataLink:
             signer=signer,
             **flags,
         )
-        return await self._go(role, packets, kind)
+        return await self._go(role, packets, kind.klass if klass is None else klass)
 
     async def in_clear(
         self,
@@ -216,6 +222,7 @@ class DataLink:
         *,
         path: carriers.Path | None,
         signer: Signer | None = None,
+        klass: Class | None = None,
         **flags: Any,
     ) -> Sent:
         """Unencrypted, along a direct path to a node known to run banshee-v."""
@@ -229,16 +236,16 @@ class DataLink:
             signer=signer,
             **flags,
         )
-        return await self._go(role, packets, kind)
+        return await self._go(role, packets, kind.klass if klass is None else klass)
 
-    async def _go(self, role: str, packets: list[bytes], kind: Kind) -> Sent:
+    async def _go(self, role: str, packets: list[bytes], klass: Class) -> Sent:
         """Each piece in turn; the first one refused ends it, as the rest would be wasted."""
         last = TxResult("stopped")
         for gone, raw in enumerate(packets):
             if self._send is None:
                 return Sent(gone, len(packets), last)
             self._repeat(raw)  # Remembered, so a repeater passing it on does not bring it back.
-            last = await self._send(role, raw, kind.klass)
+            last = await self._send(role, raw, klass)
             if not last.accepted:
                 return Sent(gone, len(packets), last)
         return Sent(len(packets), len(packets), last)
