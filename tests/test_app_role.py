@@ -660,3 +660,53 @@ def test_contacts_outlast_a_restart_so_messages_still_open(tmp_path: Path) -> No
         await until(lambda: h.apps["bot"].activity()["held"] == 1)
 
     run(tmp_path, body)
+
+
+def test_a_location_goes_out_in_adverts_and_outlasts_a_restart(tmp_path: Path) -> None:
+    from banshee_v.control import Control
+    from banshee_v.marker import read_advert
+    from banshee_v.settings import load_settings
+    from banshee_v.settings_file import SettingsFile
+    from banshee_v.web.console import Console
+    from test_settings_keys import GOOD, write
+
+    app = """[[roles]]
+name = "bot"
+kind = "app"
+share = 0.01
+key_file = "bot.key"
+token_file = "bot.token"
+state_file = "bot.json"
+node_name = "bot node"
+port = 5019
+advert_interval_hours = 0
+"""
+    path = write(tmp_path, GOOD + app)
+
+    async def body(h: Host) -> None:
+        settings = load_settings(path)
+        control = Control(SettingsFile(path), settings, lambda _: {})
+        control.attach(h.manager, h.switch.budget, settings)
+        console = Console(h.manager, settings, airtime_used_s=lambda: 0.0, control=control)
+
+        def shown() -> Any:
+            return next(r["location"] for r in console.snapshot()["roles"] if r["name"] == "bot")
+
+        async def advertised() -> tuple[float, float] | None:
+            h.radio.sent.clear()
+            result = await h.apps["bot"].advert(True)
+            assert result is not None and result.accepted
+            advert = read_advert(h.radio.sent[-1])
+            assert advert is not None and advert.key == key_of("bot")
+            return advert.location
+
+        assert shown() is None and await advertised() is None  # Off until it is set.
+        await control.set_location("bot", (51.5, -0.12))
+        assert shown() == [51.5, -0.12] and await advertised() == (51.5, -0.12)
+        await h.manager.restart("bot")
+        await until(lambda: h.apps["bot"].listening)
+        assert shown() == [51.5, -0.12] and await advertised() == (51.5, -0.12)
+        await control.set_location("bot", None)
+        assert shown() is None and await advertised() is None
+
+    run(tmp_path, body)

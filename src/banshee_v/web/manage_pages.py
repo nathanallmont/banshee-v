@@ -95,7 +95,7 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
                 f"{base}/passwords", hidden(csrf, None) + _passwords(scope, False), "Save passwords"
             )
         )
-    if role["kind"] in ("companion", "guest"):
+    if role["kind"] in ("companion", "guest", "app"):
         where = role["location"] or ["", ""]
         # A guest's location is in the settings file, so its forms carry the file's version.
         kept = version if role["kind"] == "guest" else None
