@@ -1,31 +1,47 @@
+# Runs on big changes only: a pull request labelled "big", or by hand; and at every release tag.
+# All five jobs are required checks on main. A skipped job passes its check, but only if its name
+# is fixed: a skipped matrix job loses its name and blocks the merge, so there is no matrix.
 name: ci
 on:
-  push:
-    branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
   workflow_call: # the release workflow runs every check at the tag first
 permissions:
   contents: read
 jobs:
-  check:
-    runs-on: ${{ matrix.runner || 'ubuntu-latest' }}
-    strategy:
-      matrix:
-        python: ["3.11", "3.12", "3.13"]
-        include:
-          - python: "3.13" # the Pi's Python, on ARM like the Pi
-            runner: ubuntu-24.04-arm
-    steps:
+  check-3-11:
+    name: check (3.11)
+    if: &big github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'big')
+    runs-on: ubuntu-latest
+    env:
+      PYTHON_VERSION: "3.11"
+    steps: &check
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: ${{ matrix.python }}
+          python-version: ${{ env.PYTHON_VERSION }}
       - run: python -m pip install --require-hashes --no-deps -r requirements-dev.lock
       - run: bash scripts/check.sh
+  check-3-12:
+    name: check (3.12)
+    if: *big
+    runs-on: ubuntu-latest
+    env:
+      PYTHON_VERSION: "3.12"
+    steps: *check
+  check-3-13:
+    name: check (3.13)
+    if: *big
+    runs-on: ubuntu-24.04-arm # the Pi's Python, on ARM like the Pi
+    env:
+      PYTHON_VERSION: "3.13"
+    steps: *check
   room-guest:
     # Dry run: openhop_repeater, pinned, as the room-server guest on a test radio.
+    if: *big
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -45,6 +61,7 @@ jobs:
       - run: python -m pytest -q tests/integration -rs
   meshcore-js:
     # The meshcore.js library, at a pinned version, against the companion.
+    if: *big
     runs-on: ubuntu-latest
     env:
       BANSHEE_REQUIRE_MESHCORE_JS: "1"
