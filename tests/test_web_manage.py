@@ -354,3 +354,21 @@ def test_item_27_an_app_is_added_shown_its_token_and_changed(tmp_path: Path) -> 
         assert (await post(client, "/roles/second/edit", edit))[0] == 400
 
     run(tmp_path, body)
+
+
+def test_an_app_has_a_location_like_any_other_node(tmp_path: Path) -> None:
+    async def body(client: Any, form: dict[str, str], control: Any) -> None:
+        add = {"kind": "app", "node_name": "Name Bot", "port": "5019", "share": "1"}
+        assert (await post(client, "/roles/add", {**form, **add}))[0] == 200
+        home = await (await client.get("/")).text()
+        assert 'action="/roles/name-bot/location"' in home
+        assert 'action="/roles/name-bot/location/clear"' in home
+        here = {"csrf": form["csrf"], "latitude": "51.5", "longitude": "-0.12"}
+        assert (await post(client, "/roles/name-bot/location", here))[0] == 200
+        for wrong in ({"latitude": "91"}, {"longitude": "181"}, {"longitude": ""}):
+            status, reply = await post(client, "/roles/name-bot/location", {**here, **wrong})
+            assert status == 400 and "itude" in reply["message"]
+        clear = {"csrf": form["csrf"]}
+        assert (await post(client, "/roles/name-bot/location/clear", clear))[0] == 200
+
+    run(tmp_path, body)

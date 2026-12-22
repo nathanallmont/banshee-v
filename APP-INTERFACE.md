@@ -6,7 +6,7 @@ This is version 1. Every address starts with `/v1/`.
 
 ## Set one up
 
-1. On the admin screen, choose **Add role**, kind **App**, and give it a node name, an airtime share and a port. It adverts across the mesh when added and then every 12 hours; change that on its tile (0 is off).
+1. On the admin screen, choose **Add role**, kind **App**, and give it a node name, an airtime share and a port. It adverts across the mesh when added and then every 12 hours; change that on its tile (0 is off). Its tile can also give it a location, as for any other node; it goes out in every advert, for anyone to see.
 2. On its tile, under **Token**, give the admin password to show its token. Treat it as a password: whoever has it can send as the app. **New token** stops the old one at once.
 3. The app connects to `http://127.0.0.1:<port>/v1/` with the header `Authorization: Bearer <token>`.
 
@@ -78,7 +78,7 @@ A change that would break an app gets a new number. Asking for one that is not s
 
 ## Example
 
-[name-bot](https://github.com/nathanallmont/name-bot) is a whole app: a service of its own that reconnects, waits when it is refused, and installs beside banshee-v.
+[MeshNameBot](https://github.com/nathanallmont/MeshNameBot) is a whole app: a service of its own that reconnects, waits when it is refused, and installs beside banshee-v.
 
 The shortest one answers every direct message with "Heard you". It needs `aiohttp`.
 
