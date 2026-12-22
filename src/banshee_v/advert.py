@@ -32,6 +32,12 @@ def check_node_name(name: str) -> str:
     return name
 
 
+def wait_text(seconds: float) -> str:
+    """How long until it may be asked again, in words for the screen."""
+    whole = math.ceil(seconds)
+    return f"{whole} s" if whole < 60 else f"{math.ceil(whole / 60)} min"
+
+
 def refusal(result: TxResult | None) -> str:
     """Why a send did not go, in words for the screen."""
     if result is None:
@@ -40,13 +46,13 @@ def refusal(result: TxResult | None) -> str:
         wait = f"; try again in {math.ceil(result.wait_s)} s" if result.wait_s else ""
         return f"its airtime share is used up{wait}"
     if result.reason == "never_fits":
-        return "its airtime share is too small for an advert"
+        return "its airtime share is too small for this packet"
     return {
         "queue_full": "the radio is busy; try again",
         "failed": "the modem did not send it",
         "stopped": "the radio is stopped",
         "not_attached": "the role is not on the air",
-        "invalid": "the advert was refused",
+        "invalid": "the packet was refused",
         "channel_busy": "the channel stayed busy; try again",
     }.get(result.reason, result.reason)
 

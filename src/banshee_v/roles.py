@@ -11,7 +11,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
-from banshee_v.advert import refusal
+from banshee_v.advert import refusal, wait_text
 from banshee_v.switch import RadioSwitch, TxResult, VirtualRadio
 
 log = logging.getLogger(__name__)
@@ -19,6 +19,8 @@ log = logging.getLogger(__name__)
 State = Literal["stopped", "running", "crashed"]
 # AC13: at most one advert per role a minute from the screen.
 ADVERT_GAP_S = 60.0
+# Item 30 AC8: and one flood an hour, as every repeater passes it on.
+FLOOD_GAP_S = 3600.0
 
 
 class AdvertRefusedError(Exception):
@@ -59,6 +61,7 @@ class RoleManager:
         self._radios: dict[str, VirtualRadio] = {}
         self._crashed: set[str] = set()
         self._advert_at: dict[str, float] = {}
+        self._flood_at: dict[str, float] = {}
         self.advert_sent: dict[str, float] = {}  # Wall-clock time of each role's last advert.
 
     def role(self, name: str) -> Role | None:
@@ -70,7 +73,32 @@ class RoleManager:
     def adverts(self, name: str) -> bool:
         return bool(getattr(self._roles[name], "adverts", False))
 
-    async def advert(self, name: str, flood: bool, wall: Callable[[], float] = time.time) -> None:
+    async def send_check(self, packet: bytes) -> TxResult | None:
+        """Item 30 AC5: send a check as a running repeater, else a companion, else any role."""
+
+        def rank(name: str) -> int:
+            role = self._roles[name]
+            if getattr(role, "relays_skipped", lambda: None)() is not None:
+                return 0
+            return 1 if isinstance(role, CompanionRole) else 2
+
+        name = min(self._tasks, key=rank, default=None)
+        if name is None:
+            return None
+        radio = self._radios[name]
+        result = await self._switch.transmit(name, packet)
+        if result.sent:  # One held is counted by the switch when it goes.
+            radio.counted_sent()
+        return result
+
+    async def advert(
+        self,
+        name: str,
+        flood: bool,
+        wall: Callable[[], float] = time.time,
+        *,
+        renamed: bool = False,
+    ) -> None:
         """Send one advert for a running role, through the budget; AdvertRefusedError if not."""
         role = self._roles[name]
         if not self.adverts(name):
@@ -83,10 +111,27 @@ class RoleManager:
             raise AdvertRefusedError(
                 f"one advert a minute; try again in {int(ADVERT_GAP_S - since) + 1} s"
             )
-        result: TxResult | None = await role.advert(flood)  # type: ignore[attr-defined]
+        since = now - self._flood_at.get(name, -FLOOD_GAP_S)
+        if flood and not renamed and since < FLOOD_GAP_S:
+            wait = wait_text(FLOOD_GAP_S - since)
+            raise AdvertRefusedError(f"one mesh advert an hour; try again in {wait}")
+        # Held before the send, so a second press meanwhile is refused; given back if it fails.
+        times = [self._advert_at, self._flood_at] if flood else [self._advert_at]
+        before = [kept.get(name) for kept in times]
+        for kept in times:
+            kept[name] = now
+        result: TxResult | None = None
+        try:
+            result = await role.advert(flood)  # type: ignore[attr-defined]
+        finally:
+            if result is None or not result.accepted:
+                for kept, at in zip(times, before, strict=True):
+                    if at is None:
+                        kept.pop(name, None)
+                    else:
+                        kept[name] = at
         if result is None or not result.accepted:
             raise AdvertRefusedError(f"advert not sent: {refusal(result)}")
-        self._advert_at[name] = now
         self.advert_sent[name] = wall()
         if result.sent:
             log.info("role %s sent a %s advert", name, "flood" if flood else "zero-hop")
@@ -141,6 +186,7 @@ class RoleManager:
         del self._roles[name]
         self._crashed.discard(name)
         self._advert_at.pop(name, None)
+        self._flood_at.pop(name, None)
         self.advert_sent.pop(name, None)
 
     async def start_all(self) -> None:

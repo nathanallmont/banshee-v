@@ -237,9 +237,74 @@ function showActivity(snapshot) {
   );
 }
 
+// Item 30: the repeaters in range. Names are other nodes' own words, so only ever set as text.
+const db = (snr) => (snr === null ? "unknown" : `${snr.toFixed(1)} dB`);
+const hhmm = (at) => at.slice(0, 5);
+const repeaterName = (r) =>
+  r.name ? `${r.name} (${r.key.slice(0, 8)})` : r.key.slice(0, 8);
+let listed = "";
+function showChecks(c) {
+  if (!c) return;
+  setText(
+    document,
+    "find-state",
+    c.answered === null
+      ? "not yet"
+      : `${hhmm(c.asked_at)} UTC · ${c.answered} answered${c.finding ? ", listening" : ""}`,
+  );
+  const k = c.check;
+  setText(
+    document,
+    "check-state",
+    !k
+      ? "not yet"
+      : `${hhmm(k.at)} UTC · ${repeaterName(k)} · ` +
+          (k.state === "answered"
+            ? `hears us ${db(k.heard_us)}, we hear it ${db(k.we_heard)}`
+            : k.state),
+  );
+  const text = JSON.stringify(c.repeaters);
+  if (text === listed) return;
+  listed = text;
+  const list = document.querySelector('[data-list="repeaters"]');
+  const form = document.querySelector('[data-needs="repeaters"]');
+  if (!list || !form) return;
+  const row = (term, detail) => {
+    const div = document.createElement("div");
+    div.className = "wide";
+    const dt = document.createElement("dt");
+    const dd = document.createElement("dd");
+    dt.textContent = term;
+    dd.textContent = detail;
+    div.append(dt, dd);
+    return div;
+  };
+  list.replaceChildren(
+    ...(c.repeaters.length
+      ? c.repeaters.map((r) =>
+          row(
+            repeaterName(r),
+            `we hear it ${db(r.we_heard)} (${hhmm(r.we_heard_at)})` +
+              (r.heard_us_at
+                ? ` · hears us ${db(r.heard_us)} (${hhmm(r.heard_us_at)})`
+                : ""),
+          ),
+        )
+      : [row("None yet", "Find repeaters asks who is there")]),
+  );
+  const select = form.elements.repeater;
+  const chosen = select.value;
+  select.replaceChildren(
+    ...c.repeaters.map((r) => new Option(repeaterName(r), r.key)),
+  );
+  if (c.repeaters.some((r) => r.key === chosen)) select.value = chosen;
+  form.hidden = !c.repeaters.length;
+}
+
 function show(snapshot) {
   showActivity(snapshot);
   showStrip(snapshot);
+  showChecks(snapshot.checks);
   for (const role of snapshot.roles) {
     for (const el of document.querySelectorAll(
       `[data-role="${CSS.escape(role.name)}"]`,

@@ -253,7 +253,7 @@ async def _advert_when_up(manager: RoleManager, name: str, tries: int = 40) -> N
     """AC15: a renamed role tells the mesh once it is back on the air; a refusal is logged."""
     for _ in range(tries):
         try:
-            await manager.advert(name, flood=True)
+            await manager.advert(name, flood=True, renamed=True)
             return
         except AdvertRefusedError as err:
             if "not on the air" not in str(err) or not manager.running(name):

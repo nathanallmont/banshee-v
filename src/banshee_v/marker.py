@@ -33,6 +33,7 @@ class Advert:
     marked: bool
     location: tuple[float, float] | None
     name: str | None = None  # The node's own words, printable characters only.
+    kind: int = 0  # MeshCore's node type: 1 companion, 2 repeater, 3 room server, 4 sensor.
 
 
 def _parse(packet: bytes) -> tuple[int, bytes] | None:
@@ -81,7 +82,7 @@ def read_advert(packet: bytes) -> Advert | None:
     if flags & HAS_NAME:
         text = appdata[at:].decode("utf-8", "replace")
         name = "".join(ch for ch in text if ch.isprintable()) or None
-    return Advert(key=key, marked=feature2 == MARK, location=location, name=name)
+    return Advert(key=key, marked=feature2 == MARK, location=location, name=name, kind=flags & 0x0F)
 
 
 class MarkedNodes:

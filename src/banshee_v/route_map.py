@@ -113,6 +113,12 @@ class RouteMap:
             if start != end:  # Two repeaters may share a short hash.
                 _note(self._links, (start, end), now, snr if end == HERE else None, MAX_LINKS)
 
+    def neighbour(self, key: str, snr: float | None) -> None:
+        """Item 30 AC9: a repeater that answered us directly, so no hops away."""
+        node = self._nodes.get(key)
+        self._note_node(key, node.name if node is not None else None, (), snr)
+        _note(self._links, (key, HERE), self._clock(), snr, MAX_LINKS)
+
     def _note_node(self, key: str, name: str | None, path: Path_, snr: float | None) -> None:
         now = self._clock()
         node = self._nodes.pop(key, None) or _Node(now)
