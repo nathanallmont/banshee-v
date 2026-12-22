@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from banshee_v.classes import NAMES, Class
 from banshee_v.data_link import DataLink
-from banshee_v.repeater_checks import CheckRefusedError, RepeaterChecks
+from banshee_v.repeater_checks import CheckRefusedError, RepeaterChecks, signal_levels
 from banshee_v.settings import Settings
 from banshee_v.switch import TxResult
 
@@ -220,6 +220,7 @@ class Console:
             "listen": self._listen_stats(),
             "relays": self._relays(),
             "checks": self.checks.snapshot(),
+            "signal_levels": signal_levels(settings.lora.spreading_factor),
             "data": self.data.snapshot(),
             "roles": roles,
         }
