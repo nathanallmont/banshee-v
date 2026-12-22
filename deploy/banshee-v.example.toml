@@ -35,6 +35,7 @@ health_interval_s = 30
 # Echoes of each role's packets heard from repeaters, one line each, written once a minute.
 echo_log = "/var/lib/banshee-v/echoes.jsonl"
 # Keys of other banshee-v nodes heard (item 12), kept across restarts; without it, memory only.
+# Names of repeaters heard (item 30) are kept beside it, in repeater-names.json.
 marked_nodes_file = "/var/lib/banshee-v/marked-nodes.json"
 # A map of the mesh from the packets heard (item 18), for other programs to read; written once a
 # minute. Keep it under /run (memory), to spare the SD card.

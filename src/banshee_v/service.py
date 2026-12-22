@@ -152,6 +152,8 @@ async def run_service(
         held_s=settings.listen_rules.bulk_max_queued_s,
         on_neighbour=routes.neighbour if routes is not None else None,
     )
+    if settings.marked_nodes_file is not None:
+        checks.keep_names_in(settings.marked_nodes_file.with_name("repeater-names.json"))
     console = Console(
         None,
         settings,
@@ -163,7 +165,10 @@ async def run_service(
     apps.data, apps.figures = console.data, console.snapshot
     apps.mesh_map = routes.report if routes is not None else None
     admin: list[Any] = []  # The admin screen's runner, once started; it outlives radio restarts.
-    background = [asyncio.create_task(echoes.keep_flushed())]
+    background = [
+        asyncio.create_task(echoes.keep_flushed()),
+        asyncio.create_task(checks.keep_names_saved()),
+    ]
     if routes is not None:
         background.append(asyncio.create_task(routes.keep_written()))
     try:
