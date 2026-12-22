@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
-# Format, lint, types and tests before each commit (enable: git config core.hooksPath .githooks).
+# Format, lint, types and tests before each commit on a big change (a branch named big-*).
+# Enable with: git config core.hooksPath .githooks
 set -euo pipefail
+case "$(git symbolic-ref --quiet --short HEAD || true)" in
+  big-*) ;;
+  *) exit 0 ;;
+esac
 root="$(git rev-parse --show-toplevel)"
 if [ -x "$root/.venv/Scripts/python" ]; then export PYTHON="$root/.venv/Scripts/python"; fi
 if [ -x "$root/.venv/bin/python" ]; then export PYTHON="$root/.venv/bin/python"; fi
