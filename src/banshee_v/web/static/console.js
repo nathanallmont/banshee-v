@@ -373,19 +373,46 @@ function showReports(reports) {
   );
 }
 
-// What the layer's features saved, this hour and in 24.
+// What the layer's features saved: the day's figure, this hour's, and what it is made of.
 function showSavings(savings) {
-  for (const [when, s] of Object.entries(savings || {})) {
-    const put = (row, text) => setText(document, `saved-${row}-${when}`, text);
-    const count = (n) => n.toLocaleString("en-GB");
-    put("bytes", count(s.bytes));
-    put("airtime", `${s.airtime_s.toFixed(s.airtime_s < 100 ? 2 : 0)} s`);
-    put("compact", `${s.compact_sent} / ${s.compact_heard}`);
-    put("notes", `${s.notes_sent} / ${s.notes_heard}`);
-    put("floods", count(s.floods_avoided));
-    put("relays", s.relays_skipped === null ? "no repeater" : count(s.relays_skipped));
-    put("busy", count(s.busy));
+  if (!savings) return;
+  const { hour, day } = savings;
+  const count = (n) => n.toLocaleString("en-GB");
+  const seconds = (s) => `${s.toFixed(s && s < 100 ? 1 : 0)} s`;
+  const size = (n) => (n < 1000 ? `${n} bytes` : `${(n / 1000).toFixed(1)} KB`);
+  const sent = (s) => s.compact_sent + s.notes_sent;
+  const heard = (s) => s.compact_heard + s.notes_heard;
+  const put = (key, value, inHour, more) => {
+    setText(document, `saved-${key}`, value);
+    setText(document, `saved-${key}-hour`, `${inHour} this hour`);
+    setText(document, `saved-${key}-more`, more);
+  };
+  put(
+    "airtime",
+    seconds(day.airtime_s),
+    seconds(hour.airtime_s),
+    `${size(day.bytes)} fewer`,
+  );
+  put(
+    "messages",
+    count(sent(day) + heard(day)),
+    count(sent(hour) + heard(hour)),
+    `${count(sent(day))} sent, ${count(heard(day))} heard`,
+  );
+  put("floods", count(day.floods_avoided), count(hour.floods_avoided), "sent direct");
+  if (day.relays_skipped === null) {
+    setText(document, "saved-relays", "-");
+    setText(document, "saved-relays-hour", "no repeater");
+    setText(document, "saved-relays-more", "");
+  } else {
+    put(
+      "relays",
+      count(day.relays_skipped),
+      count(hour.relays_skipped),
+      "by your repeater",
+    );
   }
+  put("busy", count(day.busy), count(hour.busy), "waited first");
 }
 
 function show(snapshot) {

@@ -199,29 +199,27 @@ def _airtime_panel(snapshot: dict[str, Any], csrf: str, version: str | None) -> 
 
 
 SAVED = (
-    ("bytes", "Bytes saved, estimated"),
-    ("airtime", "Airtime saved, estimated"),
-    ("compact", "Compact messages, sent / heard"),
-    ("notes", "Notes, sent / heard"),
-    ("floods", "Floods avoided by sending direct"),
-    ("relays", "Repeater relays skipped"),
-    ("busy", "Waits for a busy channel"),
+    ("airtime", "Airtime saved"),
+    ("messages", "Messages"),
+    ("floods", "Floods avoided"),
+    ("relays", "Relays skipped"),
+    ("busy", "Channel busy"),
 )
 
 
 def _savings() -> str:
-    """What the layer's features saved; the figures arrive pushed (console.js)."""
-    rows = "".join(
-        f'<tr><th scope="row">{label}</th><td data-f="saved-{key}-hour">-</td>'
-        f'<td data-f="saved-{key}-day">-</td></tr>'
+    """What the layer's features saved: a day in figures, with this hour below; they arrive
+    pushed (console.js)."""
+    tiles = "".join(
+        f'<div class="tile"><span class="tile-label">{label}</span>'
+        f'<span class="tile-value" data-f="saved-{key}">-</span>'
+        f'<span class="tile-caption" data-f="saved-{key}-hour">&nbsp;</span>'
+        f'<span class="tile-caption" data-f="saved-{key}-more">&nbsp;</span></div>'
         for key, label in SAVED
     )
-    return block(
-        "Radio savings",
-        '<table class="figures"><thead><tr><td></td><th scope="col">This hour</th>'
-        f'<th scope="col">24 hours</th></tr></thead><tbody>{rows}</tbody></table>'
-        '<p class="note">Bytes and airtime are against the same thing sent as text. '
-        "A restart starts the counts again.</p>",
+    return (
+        '<div class="section-head"><h2>Radio savings</h2>'
+        f'<span class="section-note">last 24 hours</span></div><div class="savings">{tiles}</div>'
     )
 
 
