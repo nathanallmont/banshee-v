@@ -1,0 +1,244 @@
+"""Item 26: banshee-v data in and out of the running service.
+
+Every packet heard is offered here; messages rebuilt from them go to whoever asked (items 19 to
+21, 27). Data is sent as a running role, in its airtime share, at its kind's own class.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections import OrderedDict
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Protocol
+
+from banshee_v import carriers
+from banshee_v.channel_keys import ChannelKeys, file_for
+from banshee_v.classes import Class
+from banshee_v.envelope import (
+    KINDS,
+    Kind,
+    Message,
+    MessageIds,
+    Rebuilder,
+    Signer,
+    Source,
+)
+from banshee_v.keys import load_or_create_seed
+from banshee_v.marker import MARKED_NODES
+from banshee_v.settings import Settings
+from banshee_v.switch import TxResult
+
+if TYPE_CHECKING:
+    from openhop_core.protocol.identity import LocalIdentity
+
+log = logging.getLogger(__name__)
+
+SEEN_KEPT = 500  # Packets remembered, ours and others', so a repeat is not read again.
+
+
+class Send(Protocol):
+    async def __call__(self, role: str, raw: bytes, /, klass: Class | None = None) -> TxResult: ...
+
+
+@dataclass(frozen=True)
+class Sent:
+    """How far a message got: pieces sent or held for a quiet channel, of how many."""
+
+    pieces: int
+    of: int
+    last: TxResult
+
+    @property
+    def accepted(self) -> bool:
+        return self.pieces == self.of
+
+
+class NodeKeys:
+    """Our roles' identities, read from their key files and again when a file changes."""
+
+    def __init__(self, files: Callable[[], Iterable[Path]]) -> None:
+        self._files = files
+        self._held: dict[Path, tuple[tuple[int, int], LocalIdentity]] = {}
+
+    def __iter__(self) -> Iterator[LocalIdentity]:
+        for file in self._files():
+            try:
+                found = file.stat()
+                stamp = (found.st_mtime_ns, found.st_size)
+                held = self._held.get(file)
+                if held is None or held[0] != stamp:
+                    held = self._held[file] = (stamp, _identity(file))
+            except (OSError, ValueError):
+                continue  # A role with no key yet, or one being replaced, hears nothing.
+            yield held[1]
+
+
+def _identity(file: Path) -> LocalIdentity:
+    from openhop_core.protocol.identity import LocalIdentity
+
+    return LocalIdentity(load_or_create_seed(file))
+
+
+class DataLink:
+    """The service's end of the banshee-v data format; kept across radio restarts."""
+
+    def __init__(
+        self,
+        channels: ChannelKeys,
+        nodes: NodeKeys,
+        *,
+        peers: Collection[bytes] = MARKED_NODES,
+        kinds: Mapping[int, Kind] = KINDS,
+    ) -> None:
+        self.channels = channels
+        self._nodes = nodes
+        self._peers = peers  # Nodes known to run banshee-v: those that may write to ours.
+        self._rebuilder = Rebuilder(kinds)
+        self._ids = MessageIds()
+        self._seen: OrderedDict[bytes, None] = OrderedDict()
+        self._listeners: list[Callable[[Source, Message], None]] = []
+        self._send: Send | None = None
+        self._flood_hash_size = 1
+
+    @classmethod
+    def for_settings(cls, settings: Callable[[], Settings]) -> DataLink:
+        return cls(
+            ChannelKeys(file_for(settings())),
+            NodeKeys(lambda: [role.key_file for role in settings().roles]),
+        )
+
+    def attach(self, send: Send, flood_hash_size: int = 1) -> None:
+        """Called by the service each time the radio (re)starts."""
+        self._send, self._flood_hash_size = send, flood_hash_size
+
+    def on_message(self, listener: Callable[[Source, Message], None]) -> None:
+        self._listeners.append(listener)
+
+    def snapshot(self) -> dict[str, Any]:
+        """Messages received and data dropped since the service started; names, never keys."""
+        counts = self._rebuilder.counts()
+        received = counts.pop("delivered")
+        return {
+            "channels": self.channels.names(),
+            "received": received,
+            "waiting": self._rebuilder.waiting(),
+            "dropped": {reason: count for reason, count in counts.items() if count},
+        }
+
+    def heard(self, raw: bytes, rssi: int | None, snr: float | None) -> None:
+        """Every packet off the air; all but banshee-v data for us is left alone."""
+        if self._repeat(raw):
+            return
+        found = carriers.read(
+            raw, channels=self.channels.all_keys(), nodes=self._nodes, peers=self._peers
+        )
+        if found is None:
+            return
+        message = self._rebuilder.accept(found.source, found.envelope)
+        if message is None:
+            return
+        log.info("banshee-v %s data received (%s)", message.kind.name, found.source[0])
+        for listener in self._listeners:
+            try:
+                listener(found.source, message)
+            except Exception:
+                log.exception("handling banshee-v data failed")
+
+    def _repeat(self, raw: bytes) -> bool:
+        """True for a packet that is not a carrier, or was heard or sent before."""
+        seen = carriers.packet_id(raw)
+        if seen is None or seen in self._seen:
+            return True
+        self._seen[seen] = None
+        while len(self._seen) > SEEN_KEPT:
+            self._seen.popitem(last=False)
+        return False
+
+    async def to_channel(
+        self,
+        role: str,
+        kind: Kind,
+        data: bytes,
+        *,
+        channel: str | None = None,
+        path: carriers.Path | None = None,
+        signer: Signer | None = None,
+        **flags: Any,
+    ) -> Sent:
+        """To everyone on a private channel, or on the public one; KeyError if unknown."""
+        key = carriers.PUBLIC_KEY if channel is None else self.channels.key(channel)
+        packets = carriers.to_channel(
+            kind,
+            data,
+            self._ids.next(),
+            key,
+            path=path,
+            flood_hash_size=self._flood_hash_size,
+            signer=signer,
+            **flags,
+        )
+        return await self._go(role, packets, kind)
+
+    async def to_node(
+        self,
+        role: str,
+        kind: Kind,
+        data: bytes,
+        receiver: bytes,
+        *,
+        sender: LocalIdentity,
+        path: carriers.Path | None = None,
+        signer: Signer | None = None,
+        **flags: Any,
+    ) -> Sent:
+        """To one node, readable by it alone, from the identity given."""
+        packets = carriers.to_node(
+            kind,
+            data,
+            self._ids.next(),
+            sender,
+            receiver,
+            path=path,
+            flood_hash_size=self._flood_hash_size,
+            signer=signer,
+            **flags,
+        )
+        return await self._go(role, packets, kind)
+
+    async def in_clear(
+        self,
+        role: str,
+        kind: Kind,
+        data: bytes,
+        receiver: bytes,
+        *,
+        path: carriers.Path | None,
+        signer: Signer | None = None,
+        **flags: Any,
+    ) -> Sent:
+        """Unencrypted, along a direct path to a node known to run banshee-v."""
+        packets = carriers.in_clear(
+            kind,
+            data,
+            self._ids.next(),
+            receiver,
+            path=path,
+            marked=self._peers,
+            signer=signer,
+            **flags,
+        )
+        return await self._go(role, packets, kind)
+
+    async def _go(self, role: str, packets: list[bytes], kind: Kind) -> Sent:
+        """Each piece in turn; the first one refused ends it, as the rest would be wasted."""
+        last = TxResult("stopped")
+        for gone, raw in enumerate(packets):
+            if self._send is None:
+                return Sent(gone, len(packets), last)
+            self._repeat(raw)  # Remembered, so a repeater passing it on does not bring it back.
+            last = await self._send(role, raw, kind.klass)
+            if not last.accepted:
+                return Sent(gone, len(packets), last)
+        return Sent(len(packets), len(packets), last)

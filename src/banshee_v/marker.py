@@ -12,6 +12,7 @@ import json
 import logging
 import struct
 from collections import OrderedDict
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -116,6 +117,9 @@ class MarkedNodes:
 
     def __len__(self) -> int:
         return len(self._keys)
+
+    def __iter__(self) -> Iterator[bytes]:
+        return iter(self._keys)
 
     def __contains__(self, key: object) -> bool:
         return key in self._keys

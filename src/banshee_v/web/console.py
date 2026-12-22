@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, Protocol
 
 from banshee_v.classes import NAMES, Class
+from banshee_v.data_link import DataLink
 from banshee_v.repeater_checks import CheckRefusedError, RepeaterChecks
 from banshee_v.settings import Settings
 from banshee_v.switch import TxResult
@@ -63,6 +64,7 @@ class Console:
         control: Control | None = None,
         echoes: EchoTracker | None = None,
         checks: RepeaterChecks | None = None,
+        data: DataLink | None = None,
     ) -> None:
         self._manager = manager
         self.echoes = echoes
@@ -73,6 +75,8 @@ class Console:
         self._listen_stats = listen_stats
         self._floods_avoided = floods_avoided
         self.control = control
+        # Item 26: kept, like the checks, across radio restarts.
+        self.data = data or DataLink.for_settings(lambda: self.settings)
         self.modem = "starting"  # Set by the service's health loop.
 
     def attach(
@@ -198,6 +202,7 @@ class Console:
             "listen": self._listen_stats(),
             "relays": self._relays(),
             "checks": self.checks.snapshot(),
+            "data": self.data.snapshot(),
             "roles": roles,
         }
 

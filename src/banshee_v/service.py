@@ -16,8 +16,9 @@ from pathlib import Path
 from typing import Any
 
 from banshee_v.budget import AirtimeBudget
-from banshee_v.build import SYNC_WORD, build_roles
+from banshee_v.build import SYNC_WORD, build_roles, path_hash_mode
 from banshee_v.control import Control
+from banshee_v.data_link import DataLink
 from banshee_v.echoes import EchoTracker
 from banshee_v.files import write_atomic
 from banshee_v.marker import MARKED_NODES
@@ -38,10 +39,11 @@ def on_heard(
     echoes: EchoTracker | None,
     routes: RouteMap | None = None,
     checks: RepeaterChecks | None = None,
+    data: DataLink | None = None,
 ) -> Callable[[bytes, int | None, float | None], None]:
     """Every packet heard goes to the records of floods heard (item 18) and marked nodes (item 12),
-    the echo tracker (item 6), the route map (item 18) and the repeater checks (item 30), in that
-    order so a failure in a later one costs the others nothing."""
+    the echo tracker (item 6), the route map (item 18), the repeater checks (item 30) and banshee-v
+    data (item 26), in that order so a failure in a later one costs the others nothing."""
 
     def heard(packet: bytes, rssi: int | None, snr: float | None) -> None:
         HEARD_FLOODS.heard(packet)
@@ -52,6 +54,8 @@ def on_heard(
             routes.heard(packet, rssi, snr)
         if checks is not None:
             checks.heard(packet, rssi, snr)
+        if data is not None:
+            data.heard(packet, rssi, snr)
 
     return heard
 
@@ -209,7 +213,7 @@ async def _run_radio(
         settings.lora,
         on_sent=OWN_PACKETS.note,
         on_sent_by=on_sent_by(echoes.sent if echoes else None, direct, is_repeater),
-        on_heard=on_heard(echoes, routes, console.checks),
+        on_heard=on_heard(echoes, routes, console.checks, console.data),
         listen=settings.listen_rules,
     )
     manager = RoleManager(switch, roles, stale_after_s=settings.stale_after_s)
@@ -221,6 +225,8 @@ async def _run_radio(
         switch.listen_stats,
         direct.count,
     )
+    hash_mode = path_hash_mode(settings)
+    console.data.attach(manager.send_as, 1 if hash_mode is None else hash_mode + 1)
     if control is not None:
         control.attach(manager, budget, settings)
     restart = control.restart if control is not None else asyncio.Event()

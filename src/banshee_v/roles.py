@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from banshee_v.advert import refusal, wait_text
+from banshee_v.classes import Class
 from banshee_v.switch import RadioSwitch, TxResult, VirtualRadio
 
 log = logging.getLogger(__name__)
@@ -83,10 +84,14 @@ class RoleManager:
             return 1 if isinstance(role, CompanionRole) else 2
 
         name = min(self._tasks, key=rank, default=None)
-        if name is None:
-            return None
+        return None if name is None else await self.send_as(name, packet)
+
+    async def send_as(self, name: str, packet: bytes, klass: Class | None = None) -> TxResult:
+        """Send a ready packet as one role, in its share, at a class or the packet's own."""
+        if name not in self._tasks:
+            return TxResult("not_attached")
         radio = self._radios[name]
-        result = await self._switch.transmit(name, packet)
+        result = await self._switch.transmit(name, packet, klass=klass)
         if result.sent:  # One held is counted by the switch when it goes.
             radio.counted_sent()
         return result
