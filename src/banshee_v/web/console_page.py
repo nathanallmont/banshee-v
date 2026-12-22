@@ -183,6 +183,33 @@ def _airtime_panel(snapshot: dict[str, Any], csrf: str, version: str | None) -> 
     return _panel("airtime", "Airtime by class", inner)
 
 
+def _checks(csrf: str) -> str:
+    """Item 30: find the repeaters in range and check the signal to one. The list and its names
+    are filled in by console.js, as text."""
+    token = f'<input type="hidden" name="csrf" value="{escape(csrf)}">'
+    inner = (
+        '<dl class="facts"><div class="half"><dt>Last asked</dt>'
+        '<dd data-f="find-state">-</dd></div>'
+        '<div class="half"><dt>Last signal check</dt><dd data-f="check-state">-</dd></div></dl>'
+        '<form method="post" action="/checks/find" class="act advert" '
+        'data-confirm="Ask the repeaters in range to answer?">'
+        f'{token}<button type="submit">Find repeaters</button></form>'
+        '<h3 class="facts-head">In range, last 24 hours (UTC)</h3>'
+        '<dl class="facts" data-list="repeaters"></dl>'
+        '<form method="post" action="/checks/signal" class="act advert" data-needs="repeaters" '
+        'data-confirm="Send a signal check to this repeater?" hidden>'
+        f'{token}<select name="repeater" aria-label="Repeater"></select>'
+        '<button type="submit">Check signal</button></form>'
+    )
+    return (
+        '<button type="button" class="fold" data-opens="checks" aria-expanded="false">'
+        f'<span class="fold-icon">{icon("repeater")}</span>'
+        '<span class="fold-title">Nearby repeaters</span>'
+        '<span class="fold-note">who is in range, and how well</span></button>'
+        + _panel("checks", "Nearby repeaters", inner)
+    )
+
+
 def _panel(key: str, title: str, inner: str, *, tag: str = "", role: str = "") -> str:
     owner = f' data-role="{escape(role)}"' if role else ""
     return (
@@ -239,6 +266,7 @@ def console_body(
         strip + radio + '<section class="section"><div class="section-head"><h2>Roles</h2>'
         '<span class="section-note" data-f="roles-note">tap a role for its settings</span></div>'
         f'<div class="device-grid">{tiles}</div>{panels}</section>'
+        + f'<section class="section">{_checks(csrf)}</section>'
         + (f'<section class="section">{admin}</section>' if admin else "")
         + '<p class="live" data-f="live">Live</p>'
     )

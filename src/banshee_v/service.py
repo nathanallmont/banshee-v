@@ -21,6 +21,7 @@ from banshee_v.control import Control
 from banshee_v.echoes import EchoTracker
 from banshee_v.files import write_atomic
 from banshee_v.marker import MARKED_NODES
+from banshee_v.repeater_checks import RepeaterChecks
 from banshee_v.roles import RoleManager
 from banshee_v.route_map import RouteMap
 from banshee_v.send_rules import HEARD_FLOODS, OWN_PACKETS, DirectSends
@@ -34,11 +35,13 @@ log = logging.getLogger("banshee_v")
 
 
 def on_heard(
-    echoes: EchoTracker | None, routes: RouteMap | None = None
+    echoes: EchoTracker | None,
+    routes: RouteMap | None = None,
+    checks: RepeaterChecks | None = None,
 ) -> Callable[[bytes, int | None, float | None], None]:
     """Every packet heard goes to the records of floods heard (item 18) and marked nodes (item 12),
-    the echo tracker (item 6) and the route map (item 18), last so a failure in it costs the
-    others nothing."""
+    the echo tracker (item 6), the route map (item 18) and the repeater checks (item 30), in that
+    order so a failure in a later one costs the others nothing."""
 
     def heard(packet: bytes, rssi: int | None, snr: float | None) -> None:
         HEARD_FLOODS.heard(packet)
@@ -47,6 +50,8 @@ def on_heard(
             echoes.heard(packet, rssi, snr)
         if routes is not None:
             routes.heard(packet, rssi, snr)
+        if checks is not None:
+            checks.heard(packet, rssi, snr)
 
     return heard
 
@@ -132,12 +137,24 @@ async def run_service(
     echoes = EchoTracker(settings.echo_log)  # Item 6: kept across radio restarts.
     if settings.marked_nodes_file is not None:
         MARKED_NODES.keep_in(settings.marked_nodes_file)  # Item 12: kept across restarts.
-    console = Console(None, settings, airtime_used_s=lambda: 0.0, control=control, echoes=echoes)
-    admin: list[Any] = []  # The admin screen's runner, once started; it outlives radio restarts.
-    background = [asyncio.create_task(echoes.keep_flushed())]
     routes = None  # Item 18: kept across radio restarts.
     if settings.route_map is not None:
         routes = RouteMap(settings.route_map, is_ours=OWN_PACKETS.is_ours)
+    checks = RepeaterChecks(  # Item 30: kept across radio restarts, so its limits hold.
+        held_s=settings.listen_rules.bulk_max_queued_s,
+        on_neighbour=routes.neighbour if routes is not None else None,
+    )
+    console = Console(
+        None,
+        settings,
+        airtime_used_s=lambda: 0.0,
+        control=control,
+        echoes=echoes,
+        checks=checks,
+    )
+    admin: list[Any] = []  # The admin screen's runner, once started; it outlives radio restarts.
+    background = [asyncio.create_task(echoes.keep_flushed())]
+    if routes is not None:
         background.append(asyncio.create_task(routes.keep_written()))
     try:
         while True:
@@ -192,7 +209,7 @@ async def _run_radio(
         settings.lora,
         on_sent=OWN_PACKETS.note,
         on_sent_by=on_sent_by(echoes.sent if echoes else None, direct, is_repeater),
-        on_heard=on_heard(echoes, routes),
+        on_heard=on_heard(echoes, routes, console.checks),
         listen=settings.listen_rules,
     )
     manager = RoleManager(switch, roles, stale_after_s=settings.stale_after_s)

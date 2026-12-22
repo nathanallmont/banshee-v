@@ -14,6 +14,7 @@ from aiohttp import web
 
 from banshee_v import isolation, ports
 from banshee_v.network import home_network
+from banshee_v.repeater_checks import CheckRefusedError
 from banshee_v.roles import AdvertRefusedError
 from banshee_v.settings_file import SettingsDamagedError
 from banshee_v.web import events, manage, pages
@@ -271,6 +272,31 @@ async def send_advert(request: web.Request) -> web.StreamResponse:
     return web.json_response({"ok": True, "message": "Advert sent."})
 
 
+async def find_repeaters(request: web.Request) -> web.StreamResponse:
+    """Item 30 AC1: ask which repeaters are in range; answers arrive with the live figures."""
+    if CONSOLE not in request.app:
+        raise web.HTTPNotFound()
+    try:
+        await request.app[CONSOLE].find_repeaters()
+    except CheckRefusedError as err:
+        return web.json_response({"ok": False, "message": str(err)}, status=409)
+    log.info("admin asked which repeaters are in range from %s", request.remote)
+    return web.json_response({"ok": True, "message": "Asked."})
+
+
+async def check_signal(request: web.Request) -> web.StreamResponse:
+    """Item 30 AC2: trace to one listed repeater and back."""
+    if CONSOLE not in request.app:
+        raise web.HTTPNotFound()
+    key = str((await request.post()).get("repeater", ""))
+    try:
+        await request.app[CONSOLE].check_signal(key)
+    except CheckRefusedError as err:
+        return web.json_response({"ok": False, "message": str(err)}, status=409)
+    log.info("admin checked the signal to a repeater from %s", request.remote)
+    return web.json_response({"ok": True, "message": "Sent."})
+
+
 async def live(request: web.Request) -> web.StreamResponse:
     if CONSOLE not in request.app:
         raise web.HTTPNotFound()
@@ -308,6 +334,8 @@ def build_app(
     app.router.add_get("/events", live)
     app.router.add_post("/admin/sign-out-all", sign_out_all)
     manage.routes(app)
+    app.router.add_post("/checks/find", find_repeaters)
+    app.router.add_post("/checks/signal", check_signal)
     app.router.add_post("/roles/{name}/advert", send_advert)
     app.router.add_post("/roles/{name}/{action}", role_action)
     app.router.add_static("/static/", STATIC, follow_symlinks=False, append_version=False)

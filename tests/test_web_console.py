@@ -18,6 +18,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from banshee_v.roles import AdvertRefusedError
 from banshee_v.service import run_service
 from banshee_v.settings import load_settings
+from banshee_v.switch import TxResult
 from banshee_v.web.app import build_app
 from banshee_v.web.auth import AdminStore, Lockout, Sessions
 from banshee_v.web.console import Console
@@ -41,6 +42,7 @@ class FakeManager:
         self.calls: list[tuple[str, str]] = []
         self.advert_sent: dict[str, float] = {}
         self.refuse: str | None = None
+        self.checked: list[bytes] = []
 
     def adverts(self, name: str) -> bool:
         return name == "companion"
@@ -50,6 +52,10 @@ class FakeManager:
             raise AdvertRefusedError(self.refuse)
         self.calls.append(("advert flood" if flood else "advert zero-hop", name))
         self.advert_sent[name] = 0.0
+
+    async def send_check(self, packet: bytes) -> TxResult | None:
+        self.checked.append(packet)
+        return TxResult("sent")
 
     async def start(self, name: str) -> None:
         self._act("start", name, "running")
@@ -103,12 +109,12 @@ def test_bad_admin_tables_are_refused(tmp_path: Path, extra: str, message: str) 
         load_settings(settings_file(tmp_path, extra))
 
 
-def run(tmp_path: Path, body: Any, manager: FakeManager | None = None) -> FakeManager:
+def run(tmp_path: Path, body: Any, manager: FakeManager | None = None, **more: Any) -> FakeManager:
     manager = manager or FakeManager()
 
     async def main() -> None:
         settings = load_settings(settings_file(tmp_path))
-        console = Console(manager, settings, airtime_used_s=lambda: 12.5)
+        console = Console(manager, settings, airtime_used_s=lambda: 12.5, **more)
         store = AdminStore(tmp_path / "admin.json")
         store.complete_setup(PASSWORD)
         app = build_app(store, Sessions(), Lockout(), console)

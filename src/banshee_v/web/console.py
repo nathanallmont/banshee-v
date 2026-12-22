@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, Protocol
 
 from banshee_v.classes import NAMES, Class
+from banshee_v.repeater_checks import CheckRefusedError, RepeaterChecks
 from banshee_v.settings import Settings
+from banshee_v.switch import TxResult
 
 if TYPE_CHECKING:
     from banshee_v.control import Control
@@ -37,6 +39,7 @@ class Manager(Protocol):
     def health(self) -> dict[str, dict[str, Any]]: ...
     def adverts(self, name: str) -> bool: ...
     async def advert(self, name: str, flood: bool) -> None: ...
+    async def send_check(self, packet: bytes) -> TxResult | None: ...
 
     advert_sent: dict[str, float]
 
@@ -59,9 +62,11 @@ class Console:
         floods_avoided: Callable[[], int] = int,
         control: Control | None = None,
         echoes: EchoTracker | None = None,
+        checks: RepeaterChecks | None = None,
     ) -> None:
         self._manager = manager
         self.echoes = echoes
+        self.checks = checks or RepeaterChecks()
         self._settings = settings
         self._airtime_used_s = airtime_used_s
         self._airtime_by_class = airtime_by_class
@@ -192,6 +197,7 @@ class Console:
             # Item 25 AC5: this hour's listening before sends; None before the radio starts.
             "listen": self._listen_stats(),
             "relays": self._relays(),
+            "checks": self.checks.snapshot(),
             "roles": roles,
         }
 
@@ -206,6 +212,19 @@ class Console:
         if route not in ROUTES or name not in self.role_names():
             raise KeyError(name)
         await self._manager_now().advert(name, route == "flood")
+
+    async def find_repeaters(self) -> None:
+        """Item 30 AC1: CheckRefusedError with the reason if the request did not go."""
+        await self.checks.find(self._send_check())
+
+    async def check_signal(self, key: str) -> None:
+        """Item 30 AC2: CheckRefusedError with the reason if the trace did not go."""
+        await self.checks.check(key, self._send_check())
+
+    def _send_check(self) -> Callable[[bytes], Awaitable[TxResult | None]]:
+        if self._manager is None:
+            raise CheckRefusedError("the radio has not started")
+        return self._manager.send_check
 
 
 def _clock_time(when: float | None) -> str | None:
