@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from banshee_v.classes import NAMES, Class
 from banshee_v.data_link import DataLink
 from banshee_v.repeater_checks import CheckRefusedError, RepeaterChecks, signal_levels
+from banshee_v.reports import Reports
 from banshee_v.settings import Settings
 from banshee_v.switch import TxResult
 
@@ -78,6 +79,8 @@ class Console:
         self.control = control
         # Item 26: kept, like the checks, across radio restarts.
         self.data = data or DataLink.for_settings(lambda: self.settings)
+        self._reports = Reports()
+        self.data.on_message(self._reports.heard)
         self.modem = "starting"  # Set by the service's health loop.
 
     def attach(
@@ -125,6 +128,18 @@ class Console:
         roles = (role_of(name) for name in self.role_names())
         names = (getattr(role, "contact_name", lambda _: None)(key) for role in roles)
         return next((name for name in names if name), None)
+
+    def reports(self) -> list[dict[str, Any]]:
+        """Item 20 AC10: the last compact message from each sender."""
+        held = self.data.channels
+        return self._reports.snapshot({held.key(n): n for n in held.names()}, self._nodes_known)
+
+    def _nodes_known(self) -> dict[str, str]:
+        role_of = getattr(self._manager, "role", lambda _: None)
+        known: dict[str, str] = {}
+        for name in self.role_names():
+            known |= getattr(role_of(name), "nodes_known", dict)()
+        return known
 
     def _app(self, name: str) -> dict[str, Any] | None:
         """Item 27 AC8: an app's connection and last activity; None for other roles."""
@@ -221,7 +236,7 @@ class Console:
             "relays": self._relays(),
             "checks": self.checks.snapshot(),
             "signal_levels": signal_levels(settings.lora.spreading_factor),
-            "data": self.data.snapshot(),
+            "data": {**self.data.snapshot(), "reports": self.reports()},
             "roles": roles,
         }
 

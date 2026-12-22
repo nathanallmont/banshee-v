@@ -253,6 +253,16 @@ const signal = (snr, levels) =>
 const hhmm = (at) => at.slice(0, 5);
 const repeaterName = (r) =>
   r.name ? `${r.name} (${r.key.slice(0, 8)})` : r.key.slice(0, 8);
+function row(term, detail) {
+  const div = document.createElement("div");
+  div.className = "wide";
+  const dt = document.createElement("dt");
+  const dd = document.createElement("dd");
+  dt.textContent = term;
+  dd.textContent = detail;
+  div.append(dt, dd);
+  return div;
+}
 let listed = "";
 function showChecks(c, levels) {
   if (!c) return;
@@ -280,16 +290,6 @@ function showChecks(c, levels) {
   const list = document.querySelector('[data-list="repeaters"]');
   const form = document.querySelector('[data-needs="repeaters"]');
   if (!list || !form) return;
-  const row = (term, detail) => {
-    const div = document.createElement("div");
-    div.className = "wide";
-    const dt = document.createElement("dt");
-    const dd = document.createElement("dd");
-    dt.textContent = term;
-    dd.textContent = detail;
-    div.append(dt, dd);
-    return div;
-  };
   list.replaceChildren(
     ...(c.repeaters.length
       ? c.repeaters.map((r) =>
@@ -329,6 +329,48 @@ function showData(d) {
     ([reason, count]) => `${count} ${dropped[reason] || reason}`,
   );
   setText(document, "data-dropped", reasons.join(" · ") || "none");
+  showReports(d.reports);
+}
+
+// Item 20: the last readings, position and status from each node.
+const sender = (r) =>
+  r.name
+    ? `${r.name} (${r.sender})`
+    : r.sender + (r.shared ? " (more than one node fits)" : "");
+function reading([name, value], units) {
+  const unit = units[name];
+  if (unit === undefined) return `measurement ${name}: ${value}`;
+  const gap = unit && !/^[%°]/.test(unit) ? " " : "";
+  return `${name.replaceAll("_", " ")} ${value}${gap}${unit}`;
+}
+function reportText(r) {
+  const place = r.position;
+  return [
+    hhmm(r.at),
+    typeof r.status === "number" ? `status ${r.status}` : r.status,
+    place &&
+      `at ${place.latitude.toFixed(5)}, ${place.longitude.toFixed(5)}`,
+    ...Object.entries(r.readings).map((one) => reading(one, r.units)),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+let reported = "";
+function showReports(reports) {
+  const text = JSON.stringify(reports);
+  const list = document.querySelector('[data-list="reports"]');
+  if (!list || text === reported) return;
+  reported = text;
+  list.replaceChildren(
+    ...(reports.length
+      ? reports.map((r) =>
+          row(
+            `${sender(r)} · ${r.channel === null ? "to one node here" : r.channel}`,
+            reportText(r),
+          ),
+        )
+      : [row("None yet", "Readings, positions and statuses show here")]),
+  );
 }
 
 function show(snapshot) {

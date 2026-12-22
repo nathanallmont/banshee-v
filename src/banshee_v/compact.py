@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -204,6 +204,17 @@ def to_json(report: Report) -> dict[str, Any]:
             for n, value in report.readings.items()
         },
         "units": {m.name: m.unit for m in known.values()},
+    }
+
+
+def named(sender: bytes, nodes: Iterable[tuple[str, str]]) -> dict[str, Any]:
+    """Who sent it: sender is its key's first two bytes, or all of it when proven, and nodes the
+    keys (hex) and names known. Two nodes can share two bytes, so then neither is named."""
+    fits = [name for key, name in nodes if key.startswith(sender.hex())]
+    return {
+        "sender": sender[:SENDER_BYTES].hex(),
+        "name": (fits[0] or None) if len(fits) == 1 else None,
+        "shared": len(fits) > 1,
     }
 
 
