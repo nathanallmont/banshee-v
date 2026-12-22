@@ -25,7 +25,7 @@ Bodies and answers are JSON.
 | `POST /v1/channels` | Join one: `{"name": "Club", "key": "<32 hex characters>"}`. A `#hashtag` channel needs no key |
 | `DELETE /v1/channels/<name>` | Leave one (write `#` as `%23`) |
 | `POST /v1/messages` | Send text: `{"to": "<key or name>", "text": "..."}` or `{"channel": "Club", "text": "..."}` |
-| `POST /v1/data` | Send banshee-v data (DATA-FORMAT.md): `{"kind": "test", "data": "<base64>"}`, with `"to": "<key>"` for one node or `"channel": "<name>"` for a private data channel; with neither it goes on the public one, which anyone can read. Readings, positions and statuses go as `compact` (below) |
+| `POST /v1/data` | Send banshee-v data (DATA-FORMAT.md): `{"kind": "test", "data": "<base64>"}`, with `"to": "<key>"` for one node or `"channel": "<name>"` for a private data channel; with neither it goes on the public one, which anyone can read. Readings, positions and statuses go as `compact`, short texts as `note` (both below) |
 | `GET /v1/events` | A WebSocket for what comes in |
 
 Names on the mesh are not unique and anyone can use any name, so use keys to tell nodes apart. Text is at most 160 bytes; on a channel the app's own name and two more characters count towards it.
@@ -61,7 +61,7 @@ The answer is `{"type": "subscribed", "topics": [...]}`, or `{"type": "error", "
 | --- | --- |
 | `message` | `from` (the sender's key), `name`, `text`, `time`, `snr` |
 | `channel` | `channel`, `sender` (the name given, which proves nothing), `text`, `time`, `snr` |
-| `data` | `kind`, `via` (`public`, `channel`, `node` or `clear`), `channel`, `from` (a key, only when proven), `data` (base64; `compact` has its own fields instead) |
+| `data` | `kind`, `via` (`public`, `channel`, `node` or `clear`), `channel`, `from` (a key, only when proven), `data` (base64; `compact` and `note` have their own fields instead) |
 
 - One connection at a time: a new one ends the last.
 - The newest 50 direct messages are kept while the app is not connected, and given when it next subscribes to `messages`. Older ones are dropped and counted on the tile. They are in memory only: restarting the app's role or banshee-v loses them. Channel messages and data are not kept.
@@ -99,6 +99,15 @@ What an app subscribed to `data:compact` gets, besides the fields above:
 | `readings`, `units` | As sent, with each unit. One newer than this banshee-v has a number for a name, and no unit |
 
 Without `from`, the sender is only what the message claims: anyone with the channel's key can say they are any node.
+
+## Notes
+
+Send a short text as the kind `note`, and banshee-v compresses it: `{"kind": "note", "channel": "Family", "text": "The road is flooded"}`. On made-up test messages in English this took about a quarter less airtime than sending them uncompressed. Only programs on banshee-v can read a note; to write to a phone, use `/v1/messages`.
+
+- Up to 1,000 bytes of text, to a private data `channel` or one node (`to`), never the public channel. A long one goes in several packets.
+- One that would not get smaller goes as it is; other languages gain less.
+- It goes as Bulk; add `"class": "chat"` if it cannot wait.
+- An app subscribed to `data:note` gets `text`, with `sender`, `name` and `shared` as above.
 
 ## Limits
 

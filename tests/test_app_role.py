@@ -816,6 +816,51 @@ def test_compact_may_go_as_chat_but_is_bulk_and_never_public(tmp_path: Path) -> 
     run(tmp_path, body)
 
 
+def test_a_note_goes_as_text_compressed_and_another_app_here_reads_it(tmp_path: Path) -> None:
+    """Item 20 AC11."""
+
+    async def body(h: Host) -> None:
+        h.data.channels.add("Family")
+        h.apps["two"]._data_channels = frozenset({"Family"})
+        two = await h.events("data:note", app="two")
+        text = "The road is flooded near the bridge"
+        said = {"kind": "note", "text": text}
+        status, reply = await h.call("POST", "/v1/data", {**said, "channel": "Family"})
+        assert (status, reply) == (200, {"result": "sent", "pieces": 1, "of": 1})
+        assert len(h.radio.sent[0]) == 37  # Uncompressed it is 53.
+        event = await two.receive_json(timeout=5)
+        assert event == {
+            "type": "data",
+            "kind": "note",
+            "via": "channel",
+            "channel": "Family",
+            "from": None,
+            "sender": key_of("bot")[:2].hex(),
+            "name": event["name"],
+            "shared": False,
+            "text": text,
+        }
+        more = {"text": "\u6211", "to": key_of("two").hex(), "class": "chat"}
+        assert (await h.call("POST", "/v1/data", {**said, **more}))[0] == 200
+        event = await two.receive_json(timeout=5)
+        assert (event["via"], event["text"]) == ("node", "\u6211")
+        assert event["from"] == key_of("bot").hex()
+        went = len(h.radio.sent)
+        for bad in (
+            said,  # The public channel.
+            {"kind": "note", "channel": "Family"},
+            {**said, "channel": "Family", "text": ""},
+            {**said, "channel": "Family", "text": 3},
+            {**said, "channel": "Family", "text": "a" * 1001},
+            {**said, "channel": "Family", "data": "aGk="},
+        ):
+            status, reply = await h.call("POST", "/v1/data", bad)
+            assert status == 400 and reply["error"], bad
+        assert len(h.radio.sent) == went
+
+    run(tmp_path, body)
+
+
 def test_a_reading_that_has_not_changed_is_not_sent(tmp_path: Path) -> None:
     async def body(h: Host) -> None:
         h.data.channels.add("Family")

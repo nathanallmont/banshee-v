@@ -17,11 +17,11 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from banshee_v import carriers, compact
+from banshee_v import carriers, compact, notes
 from banshee_v.classes import CHAT, Class
 from banshee_v.companion_state import PersistentCompanion
 from banshee_v.data_link import DataLink, Sent
-from banshee_v.envelope import COMPACT, KINDS, Kind, Message, Source
+from banshee_v.envelope import COMPACT, KINDS, NOTE, Kind, Message, Source
 from banshee_v.roles import CompanionRole
 from banshee_v.settings import LOOPBACK
 from banshee_v.switch import TxResult, VirtualRadio
@@ -381,9 +381,12 @@ class AppRole(CompanionRole):
             "channel": channel,
             "from": sender.hex() if sender else None,  # Set only when it is proven.
         }
-        if message.kind is COMPACT:
+        known = ((c["key"], c["name"]) for c in self.contacts())
+        if message.kind is NOTE:
+            note = notes.unpack(message.data, message.compressed)
+            event |= {**compact.named(sender or note.sender, known), "text": note.text}
+        elif message.kind is COMPACT:
             report = compact.unpack(message.data)
-            known = ((c["key"], c["name"]) for c in self.contacts())
             event |= compact.named(sender or report.sender, known) | compact.to_json(report)
         else:
             event["data"] = base64.b64encode(message.data).decode()
@@ -473,7 +476,14 @@ class AppRole(CompanionRole):
         return ask.result or TxResult("failed")
 
     async def send_data(
-        self, kind: Kind, data: bytes, *, to: bytes | None, channel: str | None, klass: Class
+        self,
+        kind: Kind,
+        data: bytes,
+        *,
+        to: bytes | None,
+        channel: str | None,
+        klass: Class,
+        compressed: bool = False,
     ) -> Sent:
         link = self.host.data
         if link is None:
@@ -481,13 +491,30 @@ class AppRole(CompanionRole):
         if to is not None:
             path = self._path_to(to)
             return await link.to_node(
-                self.name, kind, data, to, sender=self._identity(), path=path, klass=klass
+                self.name,
+                kind,
+                data,
+                to,
+                sender=self._identity(),
+                path=path,
+                klass=klass,
+                compressed=compressed,
             )
         if channel is not None and (
             channel not in self._data_channels or channel not in link.channels.names()
         ):
             raise AppRefusedError(404, "no such data channel for this app")
-        return await link.to_channel(self.name, kind, data, channel=channel, klass=klass)
+        return await link.to_channel(
+            self.name, kind, data, channel=channel, klass=klass, compressed=compressed
+        )
+
+    async def send_note(
+        self, text: str, *, to: bytes | None, channel: str | None, klass: Class
+    ) -> Sent:
+        data, compressed = notes.pack(self.public_key()[: compact.SENDER_BYTES], text)
+        return await self.send_data(
+            NOTE, data, to=to, channel=channel, klass=klass, compressed=compressed
+        )
 
     async def send_compact(
         self, body: Mapping[str, Any], *, to: bytes | None, channel: str | None, klass: Class

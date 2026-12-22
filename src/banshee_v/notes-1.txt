@@ -1,0 +1,1127 @@
+I'm on my way
+On my way home now
+I'll be there in 10 minutes
+I'll be there in about half an hour
+Running late, sorry
+We are running about 20 minutes late
+Where are you?
+Where are you now?
+Are you OK?
+Is everyone OK?
+We're all OK here
+All good here thanks
+Everything is fine
+I'm fine, don't worry
+Thank you
+Thanks very much
+Thanks for letting me know
+No problem
+OK, see you soon
+See you later
+See you tomorrow morning
+See you there at 7
+Good morning
+Good morning everyone
+Good night
+Good evening all
+Hello, is anyone there?
+Hi, can you hear me?
+Can anyone hear this message?
+Testing, testing
+This is a test message, please ignore
+Test received, signal is good
+Your signal is weak, try again
+I can hear you but the signal is very weak
+How is the signal from there?
+What is your location?
+Send me your location please
+My location is on the map
+We are at the car park
+Meet at the car park at 10
+Meet me at the station
+Meet us outside the pub at half past six
+Waiting at the bus stop
+We are waiting for you at the main entrance
+I'm at the front gate
+I'm at home
+I'm at work until five
+I'm still at work
+Just arrived
+We have arrived at the campsite
+Arrived safely, all well
+Got here safely
+Nearly there
+Almost home
+Leaving now
+Leaving in five minutes
+We're leaving the house now
+Setting off now, should be there by 12
+Stopping for a break
+Stopping for lunch at the cafe
+Back on the path in 15 minutes
+We have stopped at the top of the hill
+Heading back down now
+Heading back to the car
+Heading north along the river
+Going to the shop, do you need anything?
+Do you need anything from the shop?
+Do you need any help?
+Need help please
+Need help, we are lost
+Need help with the tent
+Please send help
+Please call me when you can
+Please call the police
+Call an ambulance please
+Someone is hurt, we need first aid
+One person injured, not serious
+Nobody is hurt
+The weather is getting worse
+It is raining here
+It's raining heavily, take care
+It has stopped raining
+Heavy rain expected tonight
+Strong wind warning for this evening
+Storm warning until tomorrow morning
+Snow on the hills, roads are icy
+It's very cold up here
+Very hot today, drink plenty of water
+The river is very high
+The river is rising fast, move your car
+The river has gone down
+Flood warning for the village
+Flood water on the main road
+The road is flooded, do not use it
+The bridge is closed
+The road is closed because of an accident
+The road is open again
+Traffic is very slow on the main road
+There has been an accident near the roundabout
+Take the other road
+Take care on the way home
+Drive carefully
+The power is off
+The power is back on
+No power here since 4 o'clock
+There is no phone signal here
+There is no internet at home
+Mobile network is down
+The internet is working again
+Is your power on?
+When will the power be back?
+When will you be back?
+When are you coming home?
+When does it start?
+What time does it start?
+What time is the meeting?
+What time are you leaving?
+The meeting is at 7 in the village hall
+The meeting has been cancelled
+The meeting has been moved to Tuesday
+Meeting starts in 10 minutes
+The event starts at 9 tomorrow
+The event is finished
+The race has started
+The race will start in 5 minutes
+Last runner has passed checkpoint 2
+Runner number 57 has stopped
+First runners are coming in
+We need more water at checkpoint 3
+We need two more people at the gate
+Can someone bring some water?
+Can someone help with the tables?
+Can you bring the spare battery?
+Can you bring my coat?
+Can you call me?
+Can you come and get me?
+Can you hear me on this channel?
+Could you check the repeater please?
+The repeater is working again
+The repeater is down
+The repeater battery is low
+New repeater on the hill, please test it
+I have moved the antenna
+I'm going to restart the node
+The node is back online
+The node has been offline since last night
+Battery is at 20 percent
+Battery is low, I will turn off soon
+Battery is full now, solar is working well
+My phone battery is low
+Phone is nearly dead, use this
+I will message you later
+I will let you know
+I will check and let you know
+I will try again later
+I will be home late tonight
+I'll be home for dinner
+I'll pick you up at 4
+I'll pick up the children from school
+Can you pick up the children?
+The children are at school
+The children are with me
+Mum is OK
+Dad is on his way
+Have you got the keys?
+I have got the keys
+I've left the keys under the pot
+The key is with the neighbour
+The door is locked
+The gate is open
+Please close the gate
+Please shut the gate, sheep in the field
+There are cows in the field
+Is the dog with you?
+We found the dog
+Dinner is ready
+Lunch is at one
+What do you want for dinner?
+Would you like a cup of tea?
+Coffee in the kitchen if you want some
+Food is ready at the main tent
+Food and water at the community centre
+The shop is closed
+The shop is open until 8
+The pub is full
+The car park is full, use the field
+We have space for one more car
+We have room for three people
+We have enough food and water
+We have no water
+We have lost the path
+We have found the path
+Which way did you go?
+Follow the path to the left
+Turn right at the crossroads
+Go back to the last checkpoint
+Stay where you are
+Stay there, we are coming to you
+Stay inside
+Do not go near the river
+Do not use this road
+Do not drink the tap water
+Be careful, the path is slippery
+Be careful on the bridge
+Wait for me
+Wait there please
+Wait until it is light
+We will wait here
+We will be with you soon
+We will meet you at the top
+We will start again in the morning
+We'll be there soon
+We're on the train
+We're in the car
+We're at the hospital
+The train is late
+The train has been cancelled
+The bus has not come
+The last bus is at 11
+Next bus is in 25 minutes
+My car has broken down
+I have a flat tyre
+Out of petrol near the farm
+Tractor on the road, slow down
+Anyone near the village?
+Anyone going to the station?
+Anyone know what happened?
+Anyone seen my gloves?
+Has anyone seen John?
+Has anyone got a torch?
+Have you seen this?
+Have you heard from Sarah?
+Have you had any news?
+No news yet
+No change here
+Not yet
+Not sure, I will ask
+I don't know
+I don't think so
+I think so
+Yes please
+Yes, that's fine
+Yes, I can hear you
+No, not today
+No thanks
+Maybe tomorrow
+That's great
+That's a good idea
+Sounds good
+Well done everyone
+Good luck today
+Have a good day
+Have a good weekend
+Happy new year
+Happy Christmas everyone
+Welcome to the mesh
+Hello from the hill
+Hello from the new node
+How are you?
+How are you getting on?
+How far away are you?
+How long will you be?
+How many people are with you?
+There are four of us
+There are 12 people here
+There is smoke near the woods
+There is a fire at the farm
+Fire brigade is here
+The police are here
+Everyone is out and safe
+All clear, you can go home
+All volunteers please meet at the fire station
+Volunteers needed at the hall tomorrow at 9
+Please bring blankets and torches
+Please bring boots and a coat
+Please keep the road clear
+Please pass this on
+Please reply if you get this
+Did you get my message?
+I got your message
+I did not get the last message
+Say again please
+Message received
+Sorry, I missed that
+Sorry I missed your call
+Let me know when you get there
+Let me know when you are home
+Let us know if you need anything
+Tell them we are coming
+Tell Mum I'll be late
+Ask him to call me
+He is with me
+She is on her way
+They are not here yet
+They have just left
+They said it would be ready by Friday
+It will be ready on Monday
+It is not working
+It's working now
+Try turning it off and on again
+Try channel 2
+Change to the other channel
+Turn the radio off when you are done
+The first group has reached the bridge
+The second group is still at the lake
+Last group is back
+We are camping by the lake tonight
+The tent is up
+The view is lovely from here
+It is getting dark
+It's getting late, going to bed
+Up early tomorrow
+Back at the house by 5
+Back in ten minutes
+Back soon
+I've just got back
+I've got the map and the torch
+I've sent you the details
+I've turned the water off
+I've parked behind the hall
+I've run out of battery
+I've been waiting for an hour
+I can see you
+I can see the lake from here
+I can't get through on the phone
+I can't find the path
+I can't come tonight, sorry
+I can't hear you very well
+I can bring some food
+I can give you a lift
+I need a hand with this
+I need to go now
+I need some more time
+I need a new battery
+I need to charge my phone
+I think we are lost
+I think the battery is flat
+I think it's the second house on the right
+I hope you are well
+I hope to be there by lunchtime
+I'm nearly at the top
+I'm near the bridge
+I'm next to the big tree
+I'm not feeling well
+I'm not going to make it today
+I'm stuck in traffic
+I'm walking back along the canal
+I'm just behind you
+I'm just going to check
+I'm at the shops
+I'm outside
+I'm going out for an hour
+I'm going to bed, good night
+I'm with the others at the back
+I'm sorry to hear that
+I'll be back at 6
+I'll be back before dark
+I'll be waiting by the car
+I'll bring the food
+I'll bring it round later
+I'll call you when I get home
+I'll call you tonight
+I'll come and find you
+I'll do that now
+I'll get the tea on
+I'll leave it by the back door
+I'll meet you there
+I'll see what I can do
+I'll see you on Saturday
+I'll send the position again
+I'll take the dog out
+I'll wait for you here
+I'll write it down
+I will be there on Sunday
+I will bring the spare radio
+I will call the doctor
+I will come back tomorrow
+I will send someone to help
+I will stay here with them
+I will turn the repeater off for an hour
+We are at the finish
+We are back at the house
+We are by the lake, come and join us
+We are going to stay here tonight
+We are heading for the station
+We are in the kitchen
+We are in the field next to the farm
+We are looking for a missing person
+We are looking for the other group
+We are lost, please can you help
+We are moving to higher ground
+We are nearly out of fuel
+We are on the bus
+We are on the north side of the hill
+We are safe and dry
+We are staying at the hotel
+We are still waiting for the others
+We are taking a short cut
+We are taking the lower path
+We are two miles from the finish
+We can see the lights of the town
+We can't get across the river
+We can't get up the lane
+We could do with some help
+We got home at 9
+We had to turn back because of the wind
+We have a fire going
+We have a problem with the generator
+We have a visitor
+We have been told to wait
+We have everything we need
+We have food for three days
+We have found him, he is OK
+We have found her, she is safe
+We have heating and hot water
+We have moved to the other field
+We have no signal at the house
+We have one injured walker
+We have run out of bread
+We have to be out by 11
+We have to leave before 4
+We left at 8 this morning
+We need a doctor
+We need a tow
+We need another tent
+We need blankets
+We need fuel for the generator
+We need more batteries
+We need more sandbags at the bridge
+We need more volunteers this afternoon
+We need to talk
+We should be home around 10
+We should go back
+We will be at the hall from 9 until 12
+We will be late for dinner
+We will come to you
+We will leave at first light
+We will try the other way
+We won't be there today
+Are the roads clear?
+Are the shops open today?
+Are you at home?
+Are you awake?
+Are you coming with us?
+Are you coming tonight?
+Are you near the station?
+Are you on the way?
+Are you ready to go?
+Are you still there?
+Are you warm enough?
+Are the children with you?
+Can I borrow your ladder?
+Can I come round later?
+Can I get anything for you?
+Can we meet at 3 instead?
+Can we talk later?
+Can you ask her to ring me?
+Can you bring the big torch?
+Can you check on Mum please
+Can you check the battery?
+Can you confirm please
+Can you feed the cat?
+Can you get here by 8?
+Can you give me a lift?
+Can you leave the light on?
+Can you let the others know?
+Can you look out of the window?
+Can you open the door?
+Can you see the road from there?
+Can you see us?
+Can you send that again?
+Can you send the car back?
+Can you wait ten minutes?
+Could you call the hospital
+Could you get some bread and milk
+Could you move your van please
+Could you turn it down please
+Did they get there?
+Did you find it?
+Did you lock the door?
+Did you remember the tickets?
+Did you see that?
+Do they need any help?
+Do we need to bring anything?
+Do you have a spare radio?
+Do you have power?
+Do you have room for one more?
+Do you know the way?
+Do you know where he is?
+Do you want a lift?
+Do you want to come?
+Do you want to meet up?
+Does anyone have a first aid kit?
+Does anyone have a spare charger?
+Does anyone know the way from here?
+Does it work now?
+Has the bus gone?
+Has the rain stopped there?
+Has the train left yet?
+Have they left?
+Have you arrived?
+Have you eaten?
+Have you finished?
+Have you got enough water?
+Have you got signal there?
+How did it go?
+How do I get there?
+How far is it?
+How high is the water now?
+How is everyone?
+How is the road?
+How is the weather there?
+How long until you get here?
+How many do you need?
+How much battery do you have left?
+How much is it?
+How much further?
+How was your day?
+Is he with you?
+Is it still raining there?
+Is it working?
+Is she OK?
+Is that you by the gate?
+Is the bridge open?
+Is the kettle on?
+Is the road clear?
+Is there a toilet near here?
+Is there anyone at the hall?
+Is there any food left?
+Is there parking there?
+Is this the right channel?
+Is your phone on?
+What are you doing?
+What are you doing tomorrow?
+What do you need?
+What happened?
+What is the address?
+What is the plan for tomorrow?
+What is the weather like?
+What is your battery level?
+What is your call sign?
+What is your name?
+What radio are you using?
+What settings are you using?
+What time is dinner?
+What time is it?
+What time is the last train?
+What time will you be here?
+What was that noise?
+Where do you want to meet?
+Where have you been?
+Where is the best place to park?
+Where is the car?
+Where is the key?
+Where is the medical tent?
+Where shall we meet?
+Which channel are you on?
+Which house is it?
+Which train are you on?
+Who has the keys?
+Who is at the gate?
+Who is this?
+Who needs a lift?
+Who wants tea?
+Why is it closed?
+Will you be here for lunch?
+Will you be long?
+Would you mind waiting?
+A tree has come down across the lane
+A few of us are going to the pub later
+A van is blocking the entrance
+All roads to the coast are closed
+All the lights have gone out
+All the paths are muddy
+All tickets have been sold
+Antenna is up, please send a test
+At the hospital, nothing serious
+At the back of the queue
+At the library until 4
+Ambulance has arrived
+Ambulance is on its way
+Barn door has blown open
+Bring a warm coat and good boots
+Bring a chair if you have one
+Bring some wood for the fire
+Bring the dog lead
+Bring your own cup
+Boat is in, no fish
+Bus is running late
+Cancel that, all sorted
+Car is packed, ready when you are
+Channel is busy, wait a minute
+Check in every hour please
+Check the oil before you go
+Check your messages
+Clear skies here
+Clouds coming in from the west
+Come and see this
+Come back when you are ready
+Come in, the door is open
+Come to the side door
+Control to all marshals, please reply
+Course is clear
+Cows are out on the lane
+Crossing the field now
+Dark clouds to the south, rain soon
+Delayed at the border
+Delivery has arrived
+Deep water by the bend, go round
+Don't forget the key
+Don't forget to charge the batteries
+Don't forget your lunch
+Don't wait for me
+Don't worry about it
+Don't touch the fence, it is live
+Everybody back to base please
+Everybody is accounted for
+Emergency services have been called
+Enjoy the rest of your day
+Feeling better today
+Fence is broken by the stream
+Ferry is cancelled today
+Field is too wet to park on
+Fine and dry here
+Fire is out
+Food is on the table
+Forecast is good for the weekend
+Found a set of keys at the gate
+Free tomorrow afternoon if you need me
+Gas is off
+Gate code is 2468
+Get well soon
+Give me five minutes
+Give me a shout when you are ready
+Go ahead without me
+Go to channel 3
+Go to the meeting point now
+Going down to the beach
+Going off air now
+Going offline, back in the morning
+Got it
+Got it, thanks
+Got the parcel
+Ground is frozen hard
+Group 1 is at the start
+Group 3 has left the lunch stop
+Hail and thunder here
+Heading east on the coast path
+Heading home
+Heading into the woods, may lose signal
+Heading south towards the village
+Heating is off
+Help is on the way
+Hold on
+Hold your position
+Home at last
+Hope you have a safe journey
+Hot drinks at the finish line
+House is cold
+Hurry up
+I am at the top of the mast
+I am here if you need me
+I am very well thank you
+Ice on the road by the school
+In a meeting, will call back
+In bed already
+In the garden
+It has been a long day
+It is a lovely day
+It is all under control
+It is clear and cold tonight
+It is not far now
+It is on the kitchen table
+It is quiet here
+It is too windy for the boat
+It is very foggy on the motorway
+It was good to see you
+It will take about two hours
+It's a long way round
+It's a boy
+It's all gone quiet
+It's cold and wet
+It's not urgent
+It's on the left after the pub
+It's too dark to see
+It's very busy here
+Just checking in, all well
+Just had lunch
+Just passed the garage
+Just setting up the tent
+Just testing the range from here
+Just to let you know we got back
+Keep going, not far now
+Keep left at the fork
+Keep warm
+Keep your radio on
+Kettle is on
+Lake is frozen
+Landslip on the hill road
+Last bus has gone
+Leave it with me
+Leave the lights on
+Leave your boots outside
+Left my phone at home
+Lights are on but no one is in
+Lightning close by, get off the hill
+Look after yourself
+Looking forward to it
+Looks like rain
+Lost signal in the valley
+Lovely sunset tonight
+Lunch at the top
+Make sure the gate is shut
+Make your way to the hall
+Marshal needed at the crossing
+Message for John, please call home
+Message not understood
+Milk and bread are running low
+Mist in the valley this morning
+Missed the train, next one in an hour
+More rain on the way
+More snow due tonight
+Moving again now
+Music starts at 8
+My node is on the roof
+My radio is on the window
+Need a lift from the station
+Need a new antenna
+Need more firewood
+Need picking up
+New battery fitted, all working
+New here, hello
+New node is running well
+Nice to hear from you
+No answer at the door
+No bus until tomorrow
+No change in the river level
+No hurry
+No one is here
+No parking left
+No rush, take your time
+No water in the village, pipe has burst
+Node is running on solar
+Not far now
+Not long now
+Not much signal here
+Not tonight, too tired
+Nothing to report
+Now at checkpoint 6
+Off to work
+Old bridge is not safe
+On site now
+On the bus
+On the last hill
+On the motorway, junction 25
+On the way back from the hospital
+One more mile
+One of the lambs is out
+One of the runners has fallen
+Only two more to come
+Our node is back up
+Over the stile and turn right
+Parcel for you at the post office
+Park at the bottom of the hill
+Party at our house on Saturday
+Pass this message to everyone
+Passing the church now
+Path is flooded near the lock
+Phone is charging
+Picking up the kids then coming home
+Plenty of space here
+Please add me to your contacts
+Please check on your neighbours
+Please collect your rubbish
+Please come to the desk
+Please do not feed the horses
+Please go home
+Please leave the door open
+Please move your car
+Please stay on the path
+Please stop sending test messages
+Please tell the others
+Please turn the lights off
+Please use the other entrance
+Police are at the roundabout
+Pressure is falling, storm coming
+Put the kettle on
+Put the oven on please
+Queue is very long
+Radio is working fine
+Rain has stopped, sun is out
+Rain later
+Range test from the hill, please reply
+Reached the bottom
+Ready to go
+Ready when you are
+Repeater has been moved to the church tower
+Repeater is on battery
+Rescue team is on the way
+Road is icy near the bridge
+Road is very muddy
+Road works on the main road until Friday
+Running out of time
+Safe journey
+Same time tomorrow?
+Save me a seat
+School is closed today because of the snow
+Search team is leaving now
+See you at the start line
+See you in a bit
+See you in the morning
+See you next week
+Send my love to everyone
+Sensor on the gate has stopped
+Service is good on all lines
+She has gone to bed
+She will be fine
+Shelter is open to anyone who needs it
+Shut the windows, storm coming
+Signal is better by the window
+Sky is clear, good for the stars tonight
+Slept well
+Slow down at the bend
+Snow is melting
+Solar panel is covered in snow
+Someone has left their lights on
+Someone is coming to help you
+Sorry for the delay
+Sorry, I was asleep
+Sorry, wrong person
+Sounds like a plan
+Start without us
+Station is closed
+Stay safe
+Stay together
+Still at the shop
+Still here
+Still no power
+Still raining
+Still waiting for the bus
+Stop at the next village
+Stopped for fuel
+Stopped for coffee
+Street lights are out
+Sun is out
+Supplies have arrived at the school
+Swim was cold but good
+Switching to low power
+Take a photo
+Take an umbrella
+Take it easy
+Take the first left
+Take the second turning on the right
+Take your time
+Taxi is here
+Tea or coffee?
+Tell her I said hello
+Tell him to wait there
+Thanks for coming
+Thanks for the lift
+Thanks for your help today
+Thanks, got it
+That is not possible
+That was fun
+The alarm is going off
+The baby is asleep
+The boat has left
+The building is empty
+The cafe is open
+The car is fixed
+The cat is in
+The coach leaves at 5
+The doctor is here
+The door is open
+The engine will not start
+The farm shop has eggs
+The fence is down by the road
+The ferry is on time
+The fire has spread to the trees
+The generator has stopped
+The ground is very wet
+The hall is warm and there is tea
+The heating has stopped working
+The kids are asleep
+The lane is blocked
+The leader is through checkpoint 5
+The lift is out of order
+The lights are back
+The lock is broken
+The map is wrong
+The mast is up
+The motorway is shut
+The music is too loud
+The others are behind us
+The other side is easier
+The path is steep
+The pipes are frozen
+The plumber is coming at 2
+The post has come
+The pump is working
+The rain is easing off
+The roof is leaking
+The school is open
+The shop has no bread
+The show starts at 7
+The signal drops at the bottom of the hill
+The stream is too deep to cross
+The sun is going down
+The tank is empty
+The tap is running brown
+The tide is coming in
+The tide is out
+The toilets are by the car park
+The track is closed for the winter
+The train is on time
+The train is packed
+The van is loaded
+The walk is off, too much snow
+The water is off
+The water is safe to drink
+The weather is lovely
+The weather looks good for tomorrow
+The well is dry
+The wind has dropped
+The whole team is here
+There are no trains today
+There are plenty of seats
+There is a car in the ditch
+There is a hole in the road
+There is a message for you
+There is ice on the steps
+There is no one at the desk
+There is water coming in
+There will be a short delay
+They are on the next train
+They are with us
+They have closed the road
+They have gone home
+They will be here soon
+This is the new node on the farm
+This is urgent
+This way is quicker
+Ticket office is shut
+Time to go
+Time to eat
+Tired but happy
+Today was good
+Tomorrow at the same place
+Too cold to stay out
+Too far for tonight
+Trains are not running
+Turn around when you can
+Turn the pump on
+Two more to go
+Two of us are staying here
+Up on the hill with the radio
+Use the back gate
+Use the stairs
+Use your torch
+Very quiet on the mesh today
+Very windy up here
+Voting closes at 10
+Wait at the bridge
+Wake me at 7
+Walk is on, meet at the usual place
+Walking home
+Warm and dry now
+Watch out for the hole in the path
+Watch your step
+Water has reached the garden
+Water is off until 6
+Water level is falling
+Water level is going up again
+Waves are big today
+Well done
+Went the wrong way, back on track
+What a day
+Wood is in the shed
+Working from home today
+Working late tonight
+Wrong turning, going back
+Yes, all good
+Yes, come in
+Yes, I am here
+Yes, I will
+You are breaking up
+You are coming through well
+You are nearly there
+You can stay with us
+You can use my phone
+You have left your bag
+You missed a good night
+You were right
+Your car lights are on
+Your dog is here
+Your food is ready
+Your message came through twice
+Your node is showing on the map
+Your parcel is at our house
+Your turn
+be there soon
+back at 5
+be careful
+brb
+cu later
+thx
+ty
+np
+lol
+ok
+ok thanks
+ok will do
+omw
+on way
+no
+no signal
+yes
+yep
+nope
+hi
+hi all
+hello
+hey
+morning
+morning all
+night
+pls call
+what's up
+SOS
+SOS need help
+HELP
+TEST
+Test 1 2 3
+Ping
+Pong
+QSL
+73
+Monday
+Tuesday
+Wednesday
+Friday
+Saturday
+Sunday
+January
+February
+March
+April
+June
+July
+August
+September
+October
+November
+December
+at 08:30
+at 09:15
+at 10:45 on Monday
+at 12:00
+at 16:20
+at 21:50
+from 13:00 to 15:30
+5 km to go
+3 miles left
+20 minutes
+2 hours
+100 metres on the left
+50 people
+Temperature is -3 outside
+Temperature is 25 degrees in the shade
+Humidity 80%
+Battery 95%
+Battery 3.7V
+Battery 12.6V, solar 1.2A
+SNR 9.5, RSSI -87
+Heard you direct, 3 hops back
+Heard via 2 hops, SNR -4
+Grid SO 215 340
+Location 54.4609, -3.0886
+At 50.7184, -3.5339
+😀
+😂
+❤️
+👋
+Thanks 👍
+Good morning 👋
+Bonjour à tous
+Bonjour, tu me reçois ?
+Je suis en route
+Je suis arrivé
+On arrive dans dix minutes
+Où es-tu ?
+Merci beaucoup
+Pas de problème
+À demain
+Bonne nuit
+Il y a de la neige sur la route
+Besoin d'aide
+Guten Morgen
+Guten Abend zusammen
+Ich bin unterwegs
+Ich bin zu Hause
+Wir sind auf dem Weg
+Wo bist du?
+Alles gut hier
+Vielen Dank
+Bis morgen
+Kannst du mich hören?
+Test aus Berlin
+Wir brauchen Hilfe
+Goedemorgen
+Ik ben onderweg
+Waar ben je?
+Dank je wel
+Tot morgen
+Alles goed hier
+Buenos días
+Estoy en casa
+Vamos de camino
+¿Dónde estás?
+Muchas gracias
+Hasta mañana
+Todo bien por aquí
+Necesitamos ayuda
+Dzień dobry
+Jestem w domu
+Gdzie jesteś?
+Dziękuję
