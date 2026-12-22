@@ -117,7 +117,7 @@ def test_the_console_shows_floods_avoided_and_relays_skipped(tmp_path: Path) -> 
     assert roles["room"].relays_skipped() is None
     roles["relay"]._wanted(via(THEIRS, "5a", "6b", "7c", "8d", "e1"))
     console = Console(
-        Manager(roles), settings, airtime_used_s=lambda: 0.0, floods_avoided=lambda: 3
+        Manager(roles), settings, airtime_used_s=lambda: 0.0, floods_avoided=lambda _: 3
     )
     snapshot = console.snapshot()
     assert snapshot["relays"] == {
@@ -162,6 +162,8 @@ def test_a_direct_send_reaches_the_console_through_the_running_service(
         assert (await switch.transmit("companion", packet(DIRECT, TXT_MSG))).sent
         assert (await switch.transmit("companion", packet(FLOOD, TXT_MSG))).sent
         assert consoles[0].snapshot()["relays"] == {"floods_avoided": 1, "skipped": None}
+        assert consoles[0].snapshot()["savings"]["day"]["floods_avoided"] == 1
+        assert 0.1 < consoles[0].data._airtime_s(21) < 1  # For the savings panel.
         stop.set()
         await task
 

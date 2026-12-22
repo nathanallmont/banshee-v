@@ -198,6 +198,33 @@ def _airtime_panel(snapshot: dict[str, Any], csrf: str, version: str | None) -> 
     return _panel("airtime", "Airtime by class", inner)
 
 
+SAVED = (
+    ("bytes", "Bytes saved, estimated"),
+    ("airtime", "Airtime saved, estimated"),
+    ("compact", "Compact messages, sent / heard"),
+    ("notes", "Notes, sent / heard"),
+    ("floods", "Floods avoided by sending direct"),
+    ("relays", "Repeater relays skipped"),
+    ("busy", "Waits for a busy channel"),
+)
+
+
+def _savings() -> str:
+    """What the layer's features saved; the figures arrive pushed (console.js)."""
+    rows = "".join(
+        f'<tr><th scope="row">{label}</th><td data-f="saved-{key}-hour">-</td>'
+        f'<td data-f="saved-{key}-day">-</td></tr>'
+        for key, label in SAVED
+    )
+    return block(
+        "Radio savings",
+        '<table class="figures"><thead><tr><td></td><th scope="col">This hour</th>'
+        f'<th scope="col">24 hours</th></tr></thead><tbody>{rows}</tbody></table>'
+        '<p class="note">Bytes and airtime are against the same thing sent as text. '
+        "A restart starts the counts again.</p>",
+    )
+
+
 def _checks(csrf: str) -> str:
     """Item 30: find the repeaters in range and check the signal to one. The list and its names
     are filled in by console.js, as text."""
@@ -355,6 +382,7 @@ def console_body(
         strip + radio + '<section class="section"><div class="section-head"><h2>Roles</h2>'
         '<span class="section-note" data-f="roles-note">tap a role for its settings</span></div>'
         f'<div class="device-grid">{tiles}</div>{panels}</section>'
+        + f'<section class="section">{_savings()}</section>'
         + f'<section class="section">{_checks(csrf)}</section>'
         + (f'<section class="section">{_data(snapshot, csrf)}</section>' if editable else "")
         + (f'<section class="section">{admin}</section>' if admin else "")

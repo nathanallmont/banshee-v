@@ -14,6 +14,7 @@ RETRY_MS = 200
 # AC4: a Bulk packet put back is dropped once it has been queued this long in all.
 BULK_MAX_QUEUED_S = 60.0
 WINDOW_S = 3600.0
+DAY_S = 24 * WINDOW_S
 
 Event = Literal["put_back", "dropped", "scan_failed"]
 
@@ -41,7 +42,8 @@ class _Send:
 
 
 class ListenStats:
-    """The last hour of sends and events, kept in memory only (no disk writes)."""
+    """The last hour of sends and events, and when the channel was busy in the last day; kept in
+    memory only (no disk writes)."""
 
     def __init__(
         self, window_s: float = WINDOW_S, clock: Callable[[], float] = time.monotonic
@@ -50,9 +52,12 @@ class ListenStats:
         self._clock = clock
         self._sends: deque[_Send] = deque()
         self._events: deque[tuple[float, Event]] = deque()
+        self._busy_at: deque[float] = deque()
 
     def sent(self, waited_s: float, *, busy: bool, forced: bool) -> None:
         self._sends.append(_Send(self._clock(), waited_s, busy, forced))
+        if busy:
+            self._busy_at.append(self._clock())
         self._prune()
 
     def note(self, event: Event) -> None:
@@ -65,6 +70,8 @@ class ListenStats:
             self._sends.popleft()
         while self._events and self._events[0][0] < cutoff:
             self._events.popleft()
+        while self._busy_at and self._busy_at[0] < self._clock() - DAY_S:
+            self._busy_at.popleft()
 
     def snapshot(self) -> dict[str, Any]:
         """AC5: this hour's sends, busy ones, their waits, forced sends and Bulk put back."""
@@ -77,6 +84,7 @@ class ListenStats:
         return {
             "sends": len(self._sends),
             "busy": len(busy),
+            "busy_day": len(self._busy_at),
             "wait_avg_ms": round(1000 * sum(waits) / len(waits)) if waits else 0,
             "wait_max_ms": round(1000 * max(waits)) if waits else 0,
             "forced": sum(1 for s in self._sends if s.forced),

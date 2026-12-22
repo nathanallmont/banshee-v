@@ -10,6 +10,7 @@ from banshee_v.classes import NAMES, Class
 from banshee_v.data_link import DataLink
 from banshee_v.repeater_checks import CheckRefusedError, RepeaterChecks, signal_levels
 from banshee_v.reports import Reports
+from banshee_v.savings import DAY_S, HOUR_S
 from banshee_v.settings import Settings
 from banshee_v.switch import TxResult
 
@@ -23,6 +24,10 @@ Split = Callable[..., dict[Class, float]]
 
 def _no_split(role: str | None = None) -> dict[Class, float]:
     return {}
+
+
+def _none_avoided(_window_s: float) -> int:
+    return 0
 
 
 def _no_listen() -> dict[str, Any] | None:
@@ -61,7 +66,7 @@ class Console:
         airtime_used_s: Callable[[], float],
         airtime_by_class: Split = _no_split,
         listen_stats: Callable[[], dict[str, Any] | None] = _no_listen,
-        floods_avoided: Callable[[], int] = int,
+        floods_avoided: Callable[[float], int] = _none_avoided,
         control: Control | None = None,
         echoes: EchoTracker | None = None,
         checks: RepeaterChecks | None = None,
@@ -90,7 +95,7 @@ class Console:
         airtime_used_s: Callable[[], float],
         airtime_by_class: Split = _no_split,
         listen_stats: Callable[[], dict[str, Any] | None] = _no_listen,
-        floods_avoided: Callable[[], int] = int,
+        floods_avoided: Callable[[float], int] = _none_avoided,
     ) -> None:
         """Called by the service each time the radio (re)starts."""
         self._manager, self._settings, self._airtime_used_s = manager, settings, airtime_used_s
@@ -154,16 +159,35 @@ class Console:
         size: int | None = getattr(role, "path_hash_size", lambda: None)()
         return size
 
-    def _relays(self) -> dict[str, Any]:
-        """Item 18 AC8: this hour's floods avoided and relays skipped (None with no repeater)."""
+    def _relays(self, window_s: float = HOUR_S) -> dict[str, Any]:
+        """Item 18 AC8: floods avoided and relays skipped (None with no repeater)."""
         find = getattr(self._manager, "role", lambda _: None)
         skips = [
             found
             for name in self.role_names()
-            if (found := getattr(find(name), "relays_skipped", lambda: None)()) is not None
+            if (found := getattr(find(name), "relays_skipped", lambda _: None)(window_s))
+            is not None
         ]
         total = {k: sum(s[k] for s in skips) for k in ("hop_limit", "already_relayed")}
-        return {"floods_avoided": self._floods_avoided(), "skipped": total if skips else None}
+        return {
+            "floods_avoided": self._floods_avoided(window_s),
+            "skipped": total if skips else None,
+        }
+
+    def _savings(self) -> dict[str, Any]:
+        """What the layer's features saved, this hour and in 24 (or since the radio started)."""
+        listen = self._listen_stats() or {}
+        found = {}
+        for name, window_s, busy in (("hour", HOUR_S, "busy"), ("day", DAY_S, "busy_day")):
+            relays = self._relays(window_s)
+            skipped = relays["skipped"]
+            found[name] = {
+                **self.data.savings.snapshot(window_s),
+                "floods_avoided": relays["floods_avoided"],
+                "relays_skipped": None if skipped is None else sum(skipped.values()),
+                "busy": listen.get(busy, 0),
+            }
+        return found
 
     def _location(self, name: str) -> list[float] | None:
         spec = next((r for r in self.settings.roles if r.name == name), None)
@@ -234,6 +258,7 @@ class Console:
             # Item 25 AC5: this hour's listening before sends; None before the radio starts.
             "listen": self._listen_stats(),
             "relays": self._relays(),
+            "savings": self._savings(),
             "checks": self.checks.snapshot(),
             "signal_levels": signal_levels(settings.lora.spreading_factor),
             "data": {**self.data.snapshot(), "reports": self.reports()},

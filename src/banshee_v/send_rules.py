@@ -206,6 +206,7 @@ class HeardFloods:
 
 
 SKIP_WINDOW_S = 3600.0
+KEPT_S = 24 * SKIP_WINDOW_S
 DEFAULT_MAX_HOPS = 4
 MAX_HOPS = (1, 64)  # MeshCore's own range; 64 is no limit, as a path holds 63.
 
@@ -241,17 +242,17 @@ class RelayLimits:
             return False
         return True
 
-    def skipped(self) -> dict[str, Any]:
-        """Relays skipped in the last hour, by reason."""
-        cutoff = self._clock() - SKIP_WINDOW_S
-        while self._skips and self._skips[0][0] <= cutoff:
+    def skipped(self, window_s: float = SKIP_WINDOW_S) -> dict[str, Any]:
+        """Relays skipped in the last hour, or up to a day, by reason."""
+        now = self._clock()
+        while self._skips and self._skips[0][0] <= now - KEPT_S:
             self._skips.popleft()
-        reasons = [reason for _, reason in self._skips]
+        reasons = [reason for at, reason in self._skips if at > now - window_s]
         return {kind: reasons.count(kind) for kind in ("hop_limit", "already_relayed")}
 
 
 class DirectSends:
-    """Item 18 AC8: our own packets sent direct in the last hour, each a flood avoided.
+    """Item 18 AC8: our own packets sent direct, each a flood avoided.
 
     Only kinds that flood when no path is known: a zero-hop advert or a trace never would.
     """
@@ -276,13 +277,15 @@ class DirectSends:
             self._expire()
 
     def _expire(self) -> None:
-        cutoff = self._clock() - SKIP_WINDOW_S
+        cutoff = self._clock() - KEPT_S
         while self._sent and self._sent[0] <= cutoff:
             self._sent.popleft()
 
-    def count(self) -> int:
+    def count(self, window_s: float = SKIP_WINDOW_S) -> int:
+        """In the last hour, or up to a day."""
         self._expire()
-        return len(self._sent)
+        cutoff = self._clock() - window_s
+        return sum(at > cutoff for at in self._sent)
 
 
 # One record per service: the switch notes every packet it sends; repeater rules read it.

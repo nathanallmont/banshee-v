@@ -419,6 +419,7 @@ def test_ac5_stats_cover_the_last_hour_only() -> None:
     assert stats.snapshot() == {
         "sends": 3,
         "busy": 2,
+        "busy_day": 2,
         "wait_avg_ms": 2250,
         "wait_max_ms": 4000,
         "forced": 1,
@@ -435,6 +436,7 @@ def test_ac5_empty_stats() -> None:
     assert ListenStats().snapshot() == {
         "sends": 0,
         "busy": 0,
+        "busy_day": 0,
         "wait_avg_ms": 0,
         "wait_max_ms": 0,
         "forced": 0,
