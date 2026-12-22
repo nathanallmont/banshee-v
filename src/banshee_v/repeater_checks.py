@@ -86,6 +86,16 @@ def _level(snr: float | None) -> str:
     return "an unknown level" if snr is None else f"{snr:.1f} dB"
 
 
+def signal_levels(spreading_factor: int) -> dict[str, float]:
+    """The lowest signal, in dB, the screen calls good and OK; anything under OK is weak.
+
+    LoRa's weakest readable signal is -7.5 dB at SF7 and 2.5 dB lower for each step up. OK
+    starts 5 dB above that, good 10 dB.
+    """
+    weakest = 10 - 2.5 * spreading_factor
+    return {"good": weakest + 10, "ok": weakest + 5}
+
+
 class RepeaterChecks:
     def __init__(
         self,

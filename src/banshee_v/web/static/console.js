@@ -244,12 +244,17 @@ function showActivity(snapshot) {
 }
 
 // Item 30: the repeaters in range. Names are other nodes' own words, so only ever set as text.
-const db = (snr) => (snr === null ? "unknown" : `${snr.toFixed(1)} dB`);
+const signalWord = (snr, levels) =>
+  snr >= levels.good ? "🟢 Good" : snr >= levels.ok ? "🟠 OK" : "🔴 Weak";
+const signal = (snr, levels) =>
+  snr === null
+    ? "unknown"
+    : `${snr.toFixed(1)} dB ${signalWord(snr, levels)}`;
 const hhmm = (at) => at.slice(0, 5);
 const repeaterName = (r) =>
   r.name ? `${r.name} (${r.key.slice(0, 8)})` : r.key.slice(0, 8);
 let listed = "";
-function showChecks(c) {
+function showChecks(c, levels) {
   if (!c) return;
   setText(
     document,
@@ -266,10 +271,10 @@ function showChecks(c) {
       ? "not yet"
       : `${hhmm(k.at)} UTC · ${repeaterName(k)} · ` +
           (k.state === "answered"
-            ? `hears us ${db(k.heard_us)}, we hear it ${db(k.we_heard)}`
+            ? `hears us ${signal(k.heard_us, levels)} · we hear it ${signal(k.we_heard, levels)}`
             : k.state),
   );
-  const text = JSON.stringify(c.repeaters);
+  const text = JSON.stringify([c.repeaters, levels]);
   if (text === listed) return;
   listed = text;
   const list = document.querySelector('[data-list="repeaters"]');
@@ -290,9 +295,9 @@ function showChecks(c) {
       ? c.repeaters.map((r) =>
           row(
             repeaterName(r),
-            `we hear it ${db(r.we_heard)} (${hhmm(r.we_heard_at)})` +
+            `we hear it ${signal(r.we_heard, levels)} (${hhmm(r.we_heard_at)})` +
               (r.heard_us_at
-                ? ` · hears us ${db(r.heard_us)} (${hhmm(r.heard_us_at)})`
+                ? ` · hears us ${signal(r.heard_us, levels)} (${hhmm(r.heard_us_at)})`
                 : ""),
           ),
         )
@@ -329,7 +334,7 @@ function showData(d) {
 function show(snapshot) {
   showActivity(snapshot);
   showStrip(snapshot);
-  showChecks(snapshot.checks);
+  showChecks(snapshot.checks, snapshot.signal_levels);
   showData(snapshot.data);
   for (const role of snapshot.roles) {
     for (const el of document.querySelectorAll(

@@ -25,6 +25,7 @@ from banshee_v.repeater_checks import (
     MAX_REPEATERS,
     CheckRefusedError,
     RepeaterChecks,
+    signal_levels,
 )
 from banshee_v.roles import AdvertRefusedError
 from banshee_v.route_map import RouteMap
@@ -730,3 +731,19 @@ def test_the_service_keeps_names_and_reads_a_companions_contacts(
     asyncio.run(one_run(first))
     assert "Hill" in names.read_text("utf-8")
     asyncio.run(one_run(second))
+
+
+@pytest.mark.parametrize(
+    ("spreading_factor", "good", "ok"), [(7, 2.5, -2.5), (8, 0.0, -5.0), (12, -10.0, -15.0)]
+)
+def test_signal_words_follow_the_spreading_factor(
+    spreading_factor: int, good: float, ok: float
+) -> None:
+    assert signal_levels(spreading_factor) == {"good": good, "ok": ok}
+
+
+def test_the_console_judges_signals_by_the_radios_own_spreading_factor(tmp_path: Path) -> None:
+    settings = load_settings(settings_file(tmp_path))
+    settings = replace(settings, lora=replace(settings.lora, spreading_factor=9))
+    shown = Console(FakeManager(), settings, airtime_used_s=lambda: 0.0).snapshot()
+    assert shown["signal_levels"] == signal_levels(9)
