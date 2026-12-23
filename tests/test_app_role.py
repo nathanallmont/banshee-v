@@ -24,8 +24,10 @@ from banshee_v.classes import BULK, CHAT
 from banshee_v.data_link import DataLink, NodeKeys
 from banshee_v.envelope import COMPACT, TEST
 from banshee_v.keys import write_key_file
+from banshee_v.known_paths import KnownPaths
 from banshee_v.listen import ListenRules
 from banshee_v.roles import RoleManager
+from banshee_v.route_map import RouteMap
 from banshee_v.service import on_heard
 from banshee_v.switch import RadioSwitch, TxResult
 from fake_radio import FakeRadio
@@ -51,7 +53,9 @@ def key_of(name: str) -> bytes:
 class Host:
     """Two apps and an ordinary role on one fake radio."""
 
-    def __init__(self, tmp_path: Path, radio: FakeRadio, share: float, total: float) -> None:
+    def __init__(
+        self, tmp_path: Path, radio: FakeRadio, share: float, total: float, known: bool
+    ) -> None:
         files = []
         for name, seed in SEEDS.items():
             files.append(tmp_path / f"{name}.key")
@@ -61,6 +65,9 @@ class Host:
         )
         self.host = AppHost()
         self.host.data = self.data
+        self.routes = RouteMap()
+        if known:  # Item 31.
+            self.host.paths = KnownPaths(self.routes)
         self.host.figures = lambda: {
             "airtime_used_s": 1.5,
             "airtime_limit_s": 360.0,
@@ -92,7 +99,7 @@ class Host:
             radio,
             budget,
             LORA,
-            on_heard=on_heard(None, None, None, self.data),
+            on_heard=on_heard(None, self.routes, None, self.data),
             on_sent_by=self.data.sent,
         )
         self.other = EchoRole()
@@ -171,9 +178,10 @@ def run(
     radio: FakeRadio | None = None,
     share: float = 0.02,
     total: float = 0.10,
+    known: bool = False,
 ) -> None:
     async def main() -> None:
-        h = Host(tmp_path, radio or FakeRadio(), share, total)
+        h = Host(tmp_path, radio or FakeRadio(), share, total, known)
         await h.switch.start()
         await h.manager.start_all()
         await until(lambda: all(app.listening for app in h.apps.values()))

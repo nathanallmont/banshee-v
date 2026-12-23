@@ -69,6 +69,7 @@ The answer is `{"type": "subscribed", "topics": [...]}`, or `{"type": "error", "
 
 - One connection at a time: a new one ends the last.
 - The newest 50 direct messages are kept while the app is not connected, and given when it next subscribes to `messages`. Older ones are dropped and counted on the tile. They are in memory only: restarting the app's role or banshee-v loses them. Channel messages and data are not kept.
+- A first message to someone may go along a route banshee-v already knows. If it is not confirmed in about 6 to 12 seconds, banshee-v floods the same message itself; its `id` stays the same.
 - No `delivered` after a minute or so means it is not known: the message or its confirmation was lost. Sending it again may deliver it twice. The event can come before the answer to the send does. The newest 64 sends are waited for, until the app's role restarts.
 - `delivered` and `advert` are not kept while the app is not connected. A banshee-v without them answers `no such topic`.
 - An app more than 100 events behind is disconnected.

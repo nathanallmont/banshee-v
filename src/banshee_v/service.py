@@ -24,11 +24,12 @@ from banshee_v.control import Control
 from banshee_v.data_link import DataLink
 from banshee_v.echoes import EchoTracker
 from banshee_v.files import write_atomic
+from banshee_v.known_paths import KnownPaths
 from banshee_v.marker import MARKED_NODES
 from banshee_v.repeater_checks import RepeaterChecks
 from banshee_v.roles import Role, RoleManager
 from banshee_v.route_map import RouteMap
-from banshee_v.send_rules import HEARD_FLOODS, OWN_PACKETS, DirectSends
+from banshee_v.send_rules import HEARD_FLOODS, OWN_PACKETS, SKIP_WINDOW_S, DirectSends
 from banshee_v.settings import Settings, load_settings
 from banshee_v.settings_file import SettingsFile
 from banshee_v.switch import PhysicalRadio, RadioSwitch
@@ -169,6 +170,8 @@ async def run_service(
     )
     apps.data, apps.figures = console.data, console.snapshot
     apps.mesh_map = routes.report if routes is not None else None
+    if routes is not None:  # Item 31.
+        apps.paths = KnownPaths(routes, held_s=settings.listen_rules.bulk_max_queued_s)
     admin: list[Any] = []  # The admin screen's runner, once started; it outlives radio restarts.
     background = [
         asyncio.create_task(echoes.keep_flushed()),
@@ -179,7 +182,16 @@ async def run_service(
     try:
         while True:
             await _run_radio(
-                settings, stop, radio_factory, console, control, admin, notify, routes, build
+                settings,
+                stop,
+                radio_factory,
+                console,
+                control,
+                admin,
+                notify,
+                routes,
+                build,
+                apps.paths,
             )
             if stop.is_set() or control is None or not control.restart.is_set():
                 return
@@ -206,6 +218,7 @@ async def _run_radio(
     notify: Callable[[str], None],
     routes: RouteMap | None,
     build: Callable[[Settings], Mapping[str, Role]],
+    paths: KnownPaths | None = None,
 ) -> None:
     """One run of the radio and its roles, until stop or a restart."""
     roles = build(settings)
@@ -221,6 +234,11 @@ async def _run_radio(
     )
     echoes = console.echoes
     direct = DirectSends()
+
+    def floods_avoided(window_s: float = SKIP_WINDOW_S) -> int:
+        """A known path that failed was sent direct and then flooded: nothing avoided."""
+        failed = paths.failures(window_s) if paths is not None else 0
+        return max(0, direct.count(window_s) - failed)
 
     def is_repeater(name: str) -> bool:  # Asked at each send: roles change while running.
         skipped = getattr(manager.role(name), "relays_skipped", lambda: None)
@@ -244,7 +262,7 @@ async def _run_radio(
         budget.used_s,
         budget.used_by_class,
         switch.listen_stats,
-        direct.count,
+        floods_avoided,
     )
     hash_mode = path_hash_mode(settings)
     console.data.attach(

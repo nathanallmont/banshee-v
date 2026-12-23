@@ -7,6 +7,7 @@
 - The home page shows "Radio savings", for the last 24 hours and this one: bytes and airtime saved by compact data and notes (estimated, against the same thing sent as text), how many went out and were heard, floods avoided, repeater relays skipped, and waits for a busy channel. Kept in memory only.
 - The admin screen no longer asks "are you sure" for everyday actions: stopping a role, sending an advert, finding repeaters, checking a signal, saving the radio settings, restarting the radio and signing out everywhere. It still asks before removing a role or a channel, making a new app token or replacing a node's identity.
 - Apps can tell when a direct message they sent was received (`delivered`) and when a node is heard advertising (`adverts`). Both are additions to version 1 of the app interface.
+- Known path first (item 31): with `service.route_map` set, a companion's or app's first direct message to someone goes along the route the map has already heard them by, instead of to every repeater. Not confirmed in time, the same message is flooded once, and that person's messages flood for 24 hours or until a path is learnt. No extra airtime is spent learning routes, and other nodes need no change. "Floods avoided" leaves out tries that ended in a flood.
 - Apps on the same computer now hear each other's data, as they do messages, on the channels each may use.
 
 ## 0.3.0 (2026-12-22)

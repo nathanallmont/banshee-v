@@ -81,6 +81,7 @@ class RouteMap:
         self._clock, self._wall = clock, wall
         self._nodes: OrderedDict[str, _Node] = OrderedDict()
         self._links: OrderedDict[tuple[str, str], _Seen] = OrderedDict()
+        self._ours: set[str] = set()  # Our own nodes, once an advert of theirs is heard back.
 
     def heard(self, packet: bytes, rssi: int | None, snr: float | None) -> None:
         """AC1: add what one packet heard on the radio shows."""
@@ -101,8 +102,10 @@ class RouteMap:
             advert = read_advert(packet)
             if advert is None:
                 return  # Damaged or forged: its path is no better.
-            if not self._is_ours(packet):
-                key = advert.key.hex()
+            key = advert.key.hex()
+            if self._is_ours(packet):
+                self._ours.add(key)
+            else:
                 self._note_node(key, advert.name, path, snr)
                 stops.insert(0, key)
         if not stops:
@@ -118,6 +121,24 @@ class RouteMap:
         node = self._nodes.get(key)
         self._note_node(key, node.name if node is not None else None, (), snr)
         _note(self._links, (key, HERE), self._clock(), snr, MAX_LINKS)
+
+    def route_to(self, key: str, least_snr: float) -> Path_ | None:
+        """Item 31: the repeaters to a node from here, in order, or None if no route will do.
+
+        The way it was heard, turned round. A last hop that reached us under least_snr is
+        unlikely to carry our weaker side, and a route through our own node starts nowhere.
+        """
+        self._drop_old()
+        node = self._nodes.get(key)
+        if node is None:
+            return None
+        usable = [
+            (len(path), -seen.at, path)
+            for path, seen in node.paths.items()
+            if (seen.snr is None or seen.snr >= least_snr)
+            and not any(own.startswith(hop) for own in self._ours for hop in path)
+        ]
+        return tuple(reversed(min(usable)[2])) if usable else None
 
     def _note_node(self, key: str, name: str | None, path: Path_, snr: float | None) -> None:
         now = self._clock()

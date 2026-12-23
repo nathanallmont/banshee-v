@@ -15,6 +15,7 @@ A hypervisor for MeshCore: run several MeshCore nodes (a companion, a room serve
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
 | Nodes        | Companion (for the MeshCore app), room server and repeater, each with its own keys and name                      |
 | Airtime      | One legal budget (e.g. 10% of a rolling hour) shared out per node; a packet over budget waits, never goes out    |
+| Known path   | A first message to someone goes along the route banshee-v has already heard them by, instead of to every repeater; if it isn't confirmed, the same message is flooded |
 | Repeater     | Relays other nodes' packets once each, up to a hop limit set on its tile, and skips floods another repeater has already passed on; never repeats anything banshee-v's own nodes sent |
 | Admin screen | Sign in from a browser on the home network: live tiles per node, add or remove nodes, shares, presets, passwords |
 | App settings | Settings changed from the MeshCore app on a room server or repeater are kept across restarts                     |
@@ -84,6 +85,16 @@ Another program on the same host may read three files, read-only, once its user 
 Fields may be added; these ones keep their names and meaning.
 
 In the route map, a repeater's path hash is the first 1 to 3 bytes of its public key, so match it to a node by the start of its `key`; two nodes can share a short hash. Names are whatever each node calls itself: treat them as untrusted text.
+
+### Known path first
+
+MeshCore normally sends the first message to someone to every repeater (a flood), and learns a path from the answer. With `service.route_map` set, banshee-v's companions and apps skip that first flood when they can:
+
+1. The route map already holds the way the other node's advert reached us. The message goes back along it, using the fewest hops, and never a route whose last hop reached us weakly.
+2. If it is confirmed, that becomes the contact's path, as if MeshCore had learnt it.
+3. If not, after about 6 to 12 seconds, the same message is flooded as usual. Messages to that person then flood for 24 hours, or until a path is learnt.
+
+Only direct messages do this, not logins, requests or channel messages. It sends nothing extra to learn routes, and the repeaters and the other node need no change: they can be stock MeshCore. A route heard coming in does not always work going out, which is why there is always the flood to fall back on.
 
 ## Recognising banshee-v nodes
 

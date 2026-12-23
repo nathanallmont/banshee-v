@@ -21,6 +21,7 @@ from openhop_core.companion.models import Channel
 
 from banshee_v import isolation
 from banshee_v.files import write_atomic
+from banshee_v.known_paths import KnownPaths, KnownPathSends
 from banshee_v.marker import MARK
 
 log = logging.getLogger(__name__)
@@ -79,7 +80,7 @@ def set_prefs(path: Path, prefs: dict[str, Any]) -> None:
     write_state(path, state)
 
 
-class PersistentCompanion(CompanionRadio):  # type: ignore[misc]
+class PersistentCompanion(KnownPathSends, CompanionRadio):  # type: ignore[misc]
     """openHop's companion with its save hooks filled: prefs, contacts and channels in one file.
 
     AC16: it shares the host's radio, so it never repeats other nodes' packets (MeshCore's
@@ -88,8 +89,14 @@ class PersistentCompanion(CompanionRadio):  # type: ignore[misc]
     """
 
     def __init__(
-        self, *args: Any, state_file: Path, path_hash_mode: int | None = None, **kwargs: Any
+        self,
+        *args: Any,
+        state_file: Path,
+        path_hash_mode: int | None = None,
+        paths: KnownPaths | None = None,
+        **kwargs: Any,
     ) -> None:
+        self.paths = paths
         self._state_file = state_file
         self._path_hash_mode = path_hash_mode
         self._saved = read_state(state_file)
