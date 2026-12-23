@@ -270,7 +270,8 @@ async def send_message(request: web.Request) -> web.StreamResponse:
         raise AppRefusedError(400, "give to or channel, one of them")
     text = str(_text(body, "text", needed=True))
     klass = _class(body, CHAT)
-    return _answer(await request.app[APP].send_text(text, to=to, channel=channel, klass=klass))
+    result, number = await request.app[APP].send_text(text, to=to, channel=channel, klass=klass)
+    return _answer(result, **({"id": number} if number else {}))
 
 
 async def send_data(request: web.Request) -> web.StreamResponse:

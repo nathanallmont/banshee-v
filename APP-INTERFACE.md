@@ -38,12 +38,14 @@ A private data channel is one made under **Data channels** on the admin screen. 
 
 | Answer | Meaning |
 | --- | --- |
-| 200 `{"result": "sent"}` | It went out on the radio. That does not say it was received |
+| 200 `{"result": "sent"}` | It went out on the radio. That does not say it was received; for a direct message, `delivered` does (Events) |
 | 200 `{"result": "held"}` | Bulk, waiting for a quiet channel; dropped if there is none within a minute |
 | 429 `{"result": "refused", "reason": ..., "wait_s": 12.5}` | Not sent; try again after `wait_s` seconds. The reasons are `over_budget` (its airtime is used up), `queue_full`, `channel_busy` and `too_many_requests` |
 | 413 | `never_fits`: the app's share is too small for this packet, ever |
 | 503 | The radio is stopped or failed |
 | 400, 404, 409 | The request is wrong; `error` says why |
+
+An answer to a direct message that was sent or held also has an `id`, which its `delivered` event will carry.
 
 An answer to data also has `pieces` (sent or held) and `of`. If a piece is refused, the rest are not sent.
 
@@ -61,10 +63,14 @@ The answer is `{"type": "subscribed", "topics": [...]}`, or `{"type": "error", "
 | --- | --- |
 | `message` | `from` (the sender's key), `name`, `text`, `time`, `snr` |
 | `channel` | `channel`, `sender` (the name given, which proves nothing), `text`, `time`, `snr` |
+| `delivered` | `id`, `to` (the key it went to): that node has your message. It does not say it was read |
+| `advert` | `from`, `name`: a node was heard advertising, so it is likely in reach now. Subscribe to `adverts` |
 | `data` | `kind`, `via` (`public`, `channel`, `node` or `clear`), `channel`, `from` (a key, only when proven), `data` (base64; `compact` and `note` have their own fields instead) |
 
 - One connection at a time: a new one ends the last.
 - The newest 50 direct messages are kept while the app is not connected, and given when it next subscribes to `messages`. Older ones are dropped and counted on the tile. They are in memory only: restarting the app's role or banshee-v loses them. Channel messages and data are not kept.
+- No `delivered` after a minute or so means it is not known: the message or its confirmation was lost. Sending it again may deliver it twice. The event can come before the answer to the send does. The newest 64 sends are waited for, until the app's role restarts.
+- `delivered` and `advert` are not kept while the app is not connected. A banshee-v without them answers `no such topic`.
 - An app more than 100 events behind is disconnected.
 - An app hears what others on the same computer send, messages and data, but never its own.
 

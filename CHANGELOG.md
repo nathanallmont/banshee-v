@@ -6,6 +6,7 @@
 - Notes (item 20, third part): an app can send a short text that banshee-v compresses before it goes, with a model every install holds. Made-up test messages in English took about a quarter less airtime. Private data channels or one node only, and only programs on banshee-v can read them.
 - The home page shows "Radio savings", for the last 24 hours and this one: bytes and airtime saved by compact data and notes (estimated, against the same thing sent as text), how many went out and were heard, floods avoided, repeater relays skipped, and waits for a busy channel. Kept in memory only.
 - The admin screen no longer asks "are you sure" for everyday actions: stopping a role, sending an advert, finding repeaters, checking a signal, saving the radio settings, restarting the radio and signing out everywhere. It still asks before removing a role or a channel, making a new app token or replacing a node's identity.
+- Apps can tell when a direct message they sent was received (`delivered`) and when a node is heard advertising (`adverts`). Both are additions to version 1 of the app interface.
 - Apps on the same computer now hear each other's data, as they do messages, on the channels each may use.
 
 ## 0.3.0 (2026-12-22)
