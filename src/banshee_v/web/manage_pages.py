@@ -295,7 +295,6 @@ def radio_editor(snapshot: dict[str, Any], csrf: str, version: str | None) -> st
         hidden(csrf, None),
         "Restart radio",
         warn=True,
-        confirm="Restart the radio? Every role goes off the air for a few seconds.",
     )
     if version is None:
         return f'<div class="edit">{restart}</div>'
@@ -326,7 +325,6 @@ def radio_editor(snapshot: dict[str, Any], csrf: str, version: str | None) -> st
         "/radio",
         inner,
         "Save radio",
-        confirm="Save the radio settings? The radio restarts; every role is off the air briefly.",
     )
     return f'<div class="edit">{save}{restart}</div>'
 
@@ -469,7 +467,6 @@ def admin_forms(csrf: str) -> str:
         hidden(csrf, None),
         "Sign out everywhere",
         warn=True,
-        confirm="Sign out every browser, this one too?",
     )
     return (
         form("/admin/password", password, "Change password")

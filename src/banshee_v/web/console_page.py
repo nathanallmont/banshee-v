@@ -65,15 +65,14 @@ def _tile(key: str, label: str, opens: str = "") -> str:
 
 
 def _switch(name: str, running: bool, csrf: str) -> str:
-    """Start and stop as one on/off switch; stopping asks first."""
+    """Start and stop as one on/off switch."""
     token = f'<input type="hidden" name="csrf" value="{escape(csrf)}">'
     start, stop = (" hidden", "") if running else ("", " hidden")
     return (
         f'<form method="post" action="/roles/{escape(name)}/start" class="act switch-form"{start}>'
         f'{token}<button type="submit" class="switch" role="switch" aria-checked="false" '
         f'aria-label="Start {escape(name)}" data-show="stopped"><span></span></button></form>'
-        f'<form method="post" action="/roles/{escape(name)}/stop" class="act switch-form"{stop} '
-        f'data-confirm="Stop {escape(name)}? It goes off the air until started again.">'
+        f'<form method="post" action="/roles/{escape(name)}/stop" class="act switch-form"{stop}>'
         f'{token}<button type="submit" class="switch on" role="switch" aria-checked="true" '
         f'aria-label="Stop {escape(name)}" data-show="running"><span></span></button></form>'
     )
@@ -125,8 +124,7 @@ def _role_panel(
     advert = ""
     if role["adverts"]:
         advert = (
-            f'<form method="post" action="/roles/{escape(name)}/advert" class="act advert" '
-            f'data-confirm="Send an advert from {escape(name)}?">'
+            f'<form method="post" action="/roles/{escape(name)}/advert" class="act advert">'
             f'<input type="hidden" name="csrf" value="{escape(csrf)}">'
             '<select name="route" aria-label="Advert reach">'
             '<option value="zero-hop">Zero-hop (neighbours)</option>'
@@ -231,13 +229,12 @@ def _checks(csrf: str) -> str:
         '<dl class="facts"><div class="half"><dt>Last asked</dt>'
         '<dd data-f="find-state">-</dd></div>'
         '<div class="half"><dt>Last signal check</dt><dd data-f="check-state">-</dd></div></dl>'
-        '<form method="post" action="/checks/find" class="act advert" '
-        'data-confirm="Ask the repeaters in range to answer?">'
+        '<form method="post" action="/checks/find" class="act advert">'
         f'{token}<button type="submit">Find repeaters</button></form>'
         '<h3 class="facts-head">In range, last 24 hours (UTC)</h3>'
         '<dl class="facts" data-list="repeaters"></dl>'
         '<form method="post" action="/checks/signal" class="act advert" data-needs="repeaters" '
-        'data-confirm="Send a signal check to this repeater?" hidden>'
+        "hidden>"
         f'{token}<select name="repeater" aria-label="Repeater"></select>'
         '<button type="submit">Check signal</button></form>'
     )

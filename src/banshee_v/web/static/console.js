@@ -518,14 +518,7 @@ function settle(form) {
 for (const form of document.querySelectorAll("form.act")) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const route = form.elements.route
-      ? ` (${form.elements.route.selectedOptions[0].textContent})`
-      : "";
-    if (
-      form.dataset.confirm &&
-      !window.confirm(form.dataset.confirm.replace(/\?$/, route + "?"))
-    )
-      return;
+    if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) return;
     const button = event.submitter || form.querySelector("button");
     const note = noteFor(form);
     button.disabled = true;
