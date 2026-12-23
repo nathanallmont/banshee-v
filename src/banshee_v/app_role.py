@@ -22,6 +22,7 @@ from banshee_v.classes import CHAT, Class
 from banshee_v.companion_state import PersistentCompanion
 from banshee_v.data_link import DataLink, Sent
 from banshee_v.envelope import COMPACT, KINDS, NOTE, Kind, Message, Source
+from banshee_v.known_paths import KnownPaths
 from banshee_v.roles import CompanionRole
 from banshee_v.settings import LOOPBACK
 from banshee_v.switch import TxResult, VirtualRadio
@@ -57,6 +58,7 @@ class AppHost:
         self.data: DataLink | None = None
         self.figures: Callable[[], dict[str, Any]] = dict  # The console's snapshot.
         self.mesh_map: Callable[[], dict[str, Any]] | None = None
+        self.paths: KnownPaths | None = None  # Item 31.
 
 
 @dataclass
@@ -109,6 +111,11 @@ class AppCompanion(PersistentCompanion):
 
     def snapshot(self) -> dict[str, Any]:
         return {**super().snapshot(), "advert_at": self.advert_at}
+
+    def _queued_for_s(self) -> float:
+        ask = _ASK.get()
+        held = ask is not None and ask.result is not None and not ask.result.sent
+        return self.paths.held_s if held and self.paths is not None else 0.0
 
     def forget_send(self, number: int) -> None:
         """A message that never went cannot be confirmed, so it takes no place among the 64."""
@@ -226,6 +233,7 @@ class AppRole(CompanionRole):
             state_file=self._state_file,
             radio_config=self.radio_config,
             path_hash_mode=self._path_hash_mode,
+            paths=self.host.paths,
         )
         companion.on_message_event(self._on_message)
         companion.on_channel_message_event(self._on_channel_message)
