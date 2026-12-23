@@ -372,3 +372,17 @@ def test_an_app_has_a_location_like_any_other_node(tmp_path: Path) -> None:
         assert (await post(client, "/roles/name-bot/location/clear", clear))[0] == 200
 
     run(tmp_path, body)
+
+
+def test_only_removing_or_replacing_something_asks_first(tmp_path: Path) -> None:
+    """The owner wants no warning for everyday actions, such as an advert or a restart."""
+
+    async def body(client: Any, form: dict[str, str], control: Any) -> None:
+        home = await (await client.get("/")).text()
+        for everyday in ("/stop", "/advert", "/checks/find", "/radio/restart", "/sign-out-all"):
+            assert everyday in home
+        asks = set(re.findall(r'data-confirm="(\w+)', home))
+        assert "Remove" in asks
+        assert asks <= {"Remove", "Make", "Give"}
+
+    run(tmp_path, body)
