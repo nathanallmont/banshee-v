@@ -6,6 +6,7 @@ import asyncio
 import base64
 import json
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -942,5 +943,164 @@ def test_a_sender_is_named_only_when_its_two_bytes_fit_one_contact(tmp_path: Pat
         h.apps["bot"].contacts = lambda: twin  # type: ignore[method-assign]
         third = await heard(3)
         assert (third["name"], third["shared"]) == (None, True)
+
+    run(tmp_path, body)
+
+
+# Item 19, AC1: an app is told when its message was received, and when a node is heard.
+
+
+def ack(number: str) -> bytes:
+    from openhop_core.protocol.packet_builder import PacketBuilder
+
+    packet = PacketBuilder.create_ack_from_bytes(int(number, 16).to_bytes(4, "little"))
+    return bytes(packet.write_to())
+
+
+def advert_of(identity: LocalIdentity, name: str, at: int | None = None) -> bytes:
+    from openhop_core.protocol.packet_builder import PacketBuilder
+
+    with pytest.MonkeyPatch.context() as patch:
+        if at is not None:
+            patch.setattr("openhop_core.protocol.packet_builder.time.time", lambda: at)
+        packet = PacketBuilder.create_advert(
+            local_identity=identity, name=name, flags=0x81, route_type="direct"
+        )
+    return bytes(packet.write_to())
+
+
+async def silent(ws: aiohttp.ClientWebSocketResponse, seconds: float = 0.3) -> bool:
+    try:
+        event = await ws.receive_json(timeout=seconds)
+    except TimeoutError:
+        return True
+    raise AssertionError(event)
+
+
+def test_an_app_is_told_when_its_message_was_received(tmp_path: Path) -> None:
+    """Against openHop's own answer: the other app's node confirms it, as a phone's would."""
+
+    async def body(h: Host) -> None:
+        for app in SEEDS:
+            h.radio.hear(advert_of(LocalIdentity(SEEDS[app]), app))
+        await until(lambda: all(app.contacts() for app in h.apps.values()))
+        bot, two = await h.events("delivered"), await h.events("messages", app="two")
+        status, reply = await h.call("POST", "/v1/messages", {"to": "two", "text": "hello"})
+        assert (status, reply["result"]) == (200, "sent")
+        assert len(bytes.fromhex(reply["id"])) == 4
+        assert (await two.receive_json(timeout=5))["text"] == "hello"
+        event = await bot.receive_json(timeout=5)
+        assert event == {"type": "delivered", "id": reply["id"], "to": key_of("two").hex()}
+
+    run(tmp_path, body)
+
+
+def test_each_message_has_its_own_id_and_is_confirmed_once(tmp_path: Path) -> None:
+    async def body(h: Host) -> None:
+        await h.meet()
+        other = LocalIdentity(b"\x09" * 32)
+        h.radio.hear(advert_of(other, "Other"))
+        await until(lambda: len(h.apps["bot"].contacts()) == 2)
+        ws = await h.events("delivered")
+        ids = {}
+        for to in ("Friend", "Other"):  # The same text within the same second.
+            ids[to] = (await h.call("POST", "/v1/messages", {"to": to, "text": "same"}))[1]["id"]
+        assert ids["Friend"] != ids["Other"]
+        h.radio.hear(ack("01020304"))  # Someone else's.
+        h.radio.hear(ack(ids["Other"]))
+        event = await ws.receive_json(timeout=5)
+        assert (event["id"], event["to"]) == (ids["Other"], bytes(other.get_public_key()).hex())
+        h.radio.hear(ack(ids["Other"]))
+        assert await silent(ws)
+        h.radio.hear(ack(ids["Friend"]))
+        assert (await ws.receive_json(timeout=5))["to"] == FRIEND_KEY.hex()
+
+    run(tmp_path, body)
+
+
+def test_channel_messages_and_refused_ones_have_no_id(tmp_path: Path) -> None:
+    async def body(h: Host) -> None:
+        await h.meet()
+        await h.call("POST", "/v1/channels", {"name": "#t"})
+        assert "id" not in (await h.call("POST", "/v1/messages", {"channel": "#t", "text": "x"}))[1]
+        h.radio.fail_next = True
+        status, reply = await h.call("POST", "/v1/messages", {"to": "Friend", "text": "x"})
+        assert status == 503 and "id" not in reply
+
+    run(tmp_path, body)
+
+
+def test_refused_messages_do_not_push_out_one_still_waited_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def body(h: Host) -> None:
+        await h.meet()
+        ws = await h.events("delivered")
+        first = (await h.call("POST", "/v1/messages", {"to": "Friend", "text": "keep"}))[1]["id"]
+        app = h.apps["bot"]
+        assert app._radio is not None
+
+        async def refuse(*_: Any, **__: Any) -> None:
+            app._radio.last_result = TxResult("over_budget", wait_s=5)  # type: ignore[union-attr]
+
+        monkeypatch.setattr(app._radio, "send", refuse)
+        for n in range(70):  # openHop remembers 64.
+            result, number = await app.send_text(f"no {n}", to="Friend", channel=None)
+            assert not result.accepted and number is None
+        h.radio.hear(ack(first))
+        assert (await ws.receive_json(timeout=5))["id"] == first
+
+    run(tmp_path, body)
+
+
+def test_a_message_held_for_a_quiet_channel_can_still_be_confirmed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def body(h: Host) -> None:
+        await h.meet()
+        ws = await h.events("delivered")
+        app = h.apps["bot"]
+        assert app._radio is not None
+
+        async def hold(*_: Any, **__: Any) -> None:
+            app._radio.last_result = TxResult("held")  # type: ignore[union-attr]
+
+        monkeypatch.setattr(app._radio, "send", hold)
+        reply = (await h.call("POST", "/v1/messages", {"to": "Friend", "text": "x"}))[1]
+        assert reply["result"] == "held"
+        h.radio.hear(ack(reply["id"]))
+        assert (await ws.receive_json(timeout=5))["id"] == reply["id"]
+
+    run(tmp_path, body)
+
+
+def test_an_app_hears_adverts_once_subscribed(tmp_path: Path) -> None:
+    async def body(h: Host) -> None:
+        ws, quiet = await h.events("adverts"), await h.events("messages", app="two")
+        now = int(time.time())
+        h.radio.hear(advert_of(FRIEND, "Friend", now - 50))
+        assert await ws.receive_json(timeout=5) == {
+            "type": "advert",
+            "from": FRIEND_KEY.hex(),
+            "name": "Friend",
+        }
+        h.radio.hear(advert_of(FRIEND, "Old", now - 100))  # Older: a copy played back.
+        assert await silent(ws)
+        h.radio.hear(advert_of(FRIEND, "Renamed", now))  # Known already, and still told.
+        assert (await ws.receive_json(timeout=5))["name"] == "Renamed"
+        assert await silent(quiet, 0.05)
+
+    run(tmp_path, body)
+
+
+def test_delivered_and_adverts_do_not_wait_for_an_absent_app(tmp_path: Path) -> None:
+    async def body(h: Host) -> None:
+        await h.meet()
+        number = (await h.call("POST", "/v1/messages", {"to": "Friend", "text": "x"}))[1]["id"]
+        h.radio.hear(ack(number))
+        await until(lambda: not h.apps["bot"]._awaited)
+        ws = await h.events("messages", "delivered", "adverts")
+        assert await silent(ws)
+        assert h.apps["bot"].activity()["held"] == 0
 
     run(tmp_path, body)

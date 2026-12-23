@@ -10,7 +10,7 @@ import asyncio
 import contextlib
 import logging
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from collections.abc import Callable, Iterable, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
@@ -34,6 +34,7 @@ log = logging.getLogger(__name__)
 MAX_HELD = 50  # Direct messages kept, in memory, while the app is not there to take them.
 MAX_BACKLOG = 100  # Events an app may be behind by before it is cut off (AC7).
 MAX_QUEUED = 4  # An app's Chat and Bulk packets in the radio's queue at once (AC7).
+MAX_AWAITED = 64  # Messages whose confirmation is waited for; openHop remembers as many.
 MAX_TEXT_BYTES = 160  # MeshCore's own limit on a message.
 ADVERT_CHECK_S = 60.0
 ADVERT_RETRY_S = 600.0
@@ -62,10 +63,15 @@ class AppHost:
 class _Ask:
     klass: Class
     result: TxResult | None = None
+    number: int | None = None  # The confirmation a direct message will get.
 
 
 # The send in hand, so its class reaches the radio, and its answer comes back, through openHop.
 _ASK: ContextVar[_Ask | None] = ContextVar("banshee_v_app_send", default=None)
+
+
+def _hex(number: int) -> str:
+    return f"{number:08x}"
 
 
 class _AppRadio:
@@ -103,6 +109,10 @@ class AppCompanion(PersistentCompanion):
 
     def snapshot(self) -> dict[str, Any]:
         return {**super().snapshot(), "advert_at": self.advert_at}
+
+    def forget_send(self, number: int) -> None:
+        """A message that never went cannot be confirmed, so it takes no place among the 64."""
+        self._pending_ack_crcs.pop(number, None)
 
 
 class Stream:
@@ -180,6 +190,7 @@ class AppRole(CompanionRole):
         self._dropped = 0
         self._last_active: float | None = None
         self._last_sent = compact.LastSent()
+        self._awaited: OrderedDict[int, bytes] = OrderedDict()  # Confirmations, and who from.
 
     # What the admin screen shows (AC8).
 
@@ -206,6 +217,7 @@ class AppRole(CompanionRole):
 
         self.name = radio.role
         self._last_sent.clear()
+        self._awaited.clear()
         radio.max_queued = MAX_QUEUED
         companion = AppCompanion(
             _AppRadio(radio),
@@ -217,6 +229,9 @@ class AppRole(CompanionRole):
         )
         companion.on_message_event(self._on_message)
         companion.on_channel_message_event(self._on_channel_message)
+        companion.on_message_sent(self._on_message_sent)
+        companion.on_send_confirmed(self._on_confirmed)
+        companion.on_advert_received(self._on_advert)
         # A companion's MeshCore server does this; without it a restart would lose the contacts.
         for changed in (
             companion.on_advert_received,
@@ -295,7 +310,7 @@ class AppRole(CompanionRole):
         for topic in topics:
             what, _, name = topic.partition(":")
             known = (
-                topic == "messages"
+                topic in ("messages", "delivered", "adverts")
                 or (what == "channel" and name in self.channels())
                 or (what == "data" and any(kind.name == name for kind in KINDS.values()))
             )
@@ -346,6 +361,26 @@ class AppRole(CompanionRole):
                 "snr": event.snr,
             },
         )
+
+    def _on_message_sent(self, event: Any) -> None:
+        """Just before a message goes, as its confirmation can come before the send returns."""
+        ask = _ASK.get()
+        if ask is None or event.recipient_key is None:
+            return
+        ask.number = event.expected_ack
+        self._awaited[event.expected_ack] = event.recipient_key
+        while len(self._awaited) > MAX_AWAITED:
+            self._awaited.popitem(last=False)
+
+    def _on_confirmed(self, number: int, _trip_ms: int) -> None:
+        to = self._awaited.pop(number, None)
+        if to is not None:
+            self._give("delivered", {"type": "delivered", "id": _hex(number), "to": to.hex()})
+
+    def _on_advert(self, contact: Any) -> None:
+        """openHop has checked its signature, and that it is newer than the node's last."""
+        key = contact.public_key_bytes.hex()
+        self._give("adverts", {"type": "advert", "from": key, "name": contact.name})
 
     def _on_channel_message(self, event: Any) -> None:
         if self._companion is not None and event.queue_entry is not None:
@@ -452,7 +487,8 @@ class AppRole(CompanionRole):
 
     async def send_text(
         self, text: str, *, to: str | None, channel: str | None, klass: Class = CHAT
-    ) -> TxResult:
+    ) -> tuple[TxResult, str | None]:
+        """The answer, and the id a direct message's confirmation will carry."""
         companion = self._running()
         length = len(text.encode())
         if channel is not None:
@@ -473,7 +509,14 @@ class AppRole(CompanionRole):
             await send
         finally:
             _ASK.reset(token)
-        return ask.result or TxResult("failed")
+        result = ask.result or TxResult("failed")
+        if ask.number is None:
+            return result, None
+        if not result.accepted:
+            self._awaited.pop(ask.number, None)
+            companion.forget_send(ask.number)
+            return result, None
+        return result, _hex(ask.number)
 
     async def send_data(
         self,
