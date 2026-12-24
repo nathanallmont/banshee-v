@@ -100,6 +100,20 @@ def host() -> Iterator[None]:
         sudo("systemctl", "daemon-reload")
 
 
+def test_a_systemctl_under_way_at_the_stop_is_not_cut_off(host: None) -> None:
+    """The empty error of 2026-12-23: systemd ended it along with banshee-v."""
+    since = now()
+    slow = SLOW_TO_STOP.replace("3", "8")
+    sudo("systemd-run", "--unit=banshee-v-test-slow", "--collect", "/bin/sh", "-c", slow)
+    sudo("systemctl", "start", "banshee-v")
+    until(running)
+    sudo("systemctl", "kill", "-s", "USR1", "--kill-whom=main", "banshee-v")
+    time.sleep(0.5)
+    sudo("systemctl", "stop", "banshee-v")
+    logged = journal(since)
+    assert [text for priority, text in logged if priority <= 4] == []
+
+
 def test_a_restart_logs_nothing_wrong_and_a_crash_is_an_error(host: None) -> None:
     since = now()
     sudo("systemctl", "start", "banshee-v")

@@ -10,6 +10,8 @@ NotifyAccess=main
 ExecStart=/opt/banshee-v/venv/bin/banshee-v --settings /etc/banshee-v/banshee-v.toml
 Restart=always
 RestartSec=5
+# A stop is told to banshee-v alone, so a systemctl it is running for a guest is not cut off.
+KillMode=mixed
 WatchdogSec=90
 User=banshee-v
 Group=banshee-v

@@ -16,6 +16,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from banshee_v import logs
 from banshee_v.airtime import time_on_air_s
 from banshee_v.app_role import AppHost
 from banshee_v.budget import AirtimeBudget
@@ -348,9 +349,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="banshee-v", description="A hypervisor for MeshCore.")
     parser.add_argument("--settings", type=Path, required=True, help="path to the TOML settings")
     args = parser.parse_args()
-    logging.basicConfig(
-        level=logging.INFO, format="level=%(levelname)s logger=%(name)s msg=%(message)s"
-    )
+    logs.set_up()
     settings = load_settings(args.settings)
 
     async def serve() -> None:

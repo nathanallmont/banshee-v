@@ -56,6 +56,8 @@ The same two commands install banshee-v the first time and update it later. The 
 
 **Room servers and repeaters run as their own user.** They run openhop_repeater, which reads packets from anyone on the mesh, so each runs as `banshee-v-guest` in its own unit (`systemctl status banshee-v-guest@<role>`, `journalctl -u banshee-v-guest@<role>`). It sees only its own config and database in `/var/lib/banshee-v-guests`; banshee-v's keys, settings and admin password are out of its reach, and the companion and admin screen refuse its connections. banshee-v keeps its own copy of each guest's config (the role's `config_file`), hands it over before each start and takes back what the MeshCore app changed. In this mode a guest's `command` setting is not used: the unit runs `/opt/banshee-v/guest-venv`. The first install with this moves each guest's database to `/var/lib/banshee-v-guests/<role>`, stopping banshee-v while it does. Without the installer (development, other systems) guests run as banshee-v's own user, and banshee-v says so in its log.
 
+banshee-v's log is `journalctl -u banshee-v`; add `-p warning` for warnings and errors only. It never holds the text of messages.
+
 Both units are locked down with systemd's sandboxing; `systemd-analyze security banshee-v` shows the result.
 
 A host set up by hand with `/opt/banshee-v/room-venv` is moved to `guest-venv`: the settings are rewritten (the old copy kept as `banshee-v.toml.before-guest-venv`), and `room-venv` is removed by the next install once banshee-v has restarted.
