@@ -116,10 +116,18 @@ class Units:
         return 0
 
 
+async def staying() -> bool:
+    return False
+
+
+async def leaving() -> bool:
+    return True
+
+
 def test_a_guest_unit_that_stops_ends_its_role_and_is_stopped() -> None:
     units = Units()
     with pytest.raises(RuntimeError, match="stopped"):
-        asyncio.run(isolation.run_unit("room", units, poll_s=0))
+        asyncio.run(isolation.run_unit("room", units, 0, staying))
     assert units.calls[0] == ("restart", "banshee-v-guest@room.service")
     assert units.calls[-1] == ("stop", "banshee-v-guest@room.service")
 
@@ -127,8 +135,50 @@ def test_a_guest_unit_that_stops_ends_its_role_and_is_stopped() -> None:
 def test_a_guest_unit_that_will_not_start_ends_its_role() -> None:
     units = Units(restart=1)
     with pytest.raises(RuntimeError, match="did not start"):
-        asyncio.run(isolation.run_unit("room", units, poll_s=0))
+        asyncio.run(isolation.run_unit("room", units, 0, staying))
     assert units.calls[-1] == ("stop", "banshee-v-guest@room.service")
+
+
+@pytest.mark.parametrize("units", [Units(), Units(restart=1)])
+def test_item29_a_guest_stopped_with_banshee_v_has_not_crashed(units: Units) -> None:
+    async def body() -> None:
+        task = asyncio.create_task(isolation.run_unit("room", units, 0, leaving))
+        await asyncio.sleep(0.05)
+        assert not task.done()  # It waits for banshee-v's own stop.
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(body())
+    assert units.calls[-1] == ("stop", "banshee-v-guest@room.service")
+
+
+def test_item29_a_stop_that_never_comes_is_a_crash_after_all() -> None:
+    with pytest.raises(RuntimeError, match="stopped"):
+        asyncio.run(isolation.run_unit("room", Units(), 0, leaving, stop_wait_s=0.01))
+
+
+@pytest.mark.parametrize(
+    ("jobs", "ours"),
+    [
+        (b"7 banshee-v.service restart waiting\n", True),
+        (b"7 banshee-v.service stop running\n", True),
+        (b"7 banshee-v.service start running\n", False),
+        (b"", False),
+    ],
+)
+def test_item29_what_systemd_is_doing_with_banshee_v(
+    jobs: bytes, ours: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Process:
+        async def communicate(self) -> tuple[bytes, bytes]:
+            return jobs, b""
+
+    async def started(*_: object, **__: object) -> Process:
+        return Process()
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", started)
+    assert asyncio.run(isolation.own_stop()) == ours
 
 
 def test_stopping_the_role_stops_its_unit() -> None:

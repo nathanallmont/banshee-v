@@ -29,9 +29,12 @@ GUESTS_DIR = Path("/var/lib/banshee-v-guests")
 UNIT_TEMPLATE = Path("/etc/systemd/system/banshee-v-guest@.service")
 HANDED_MODE = 0o640  # The guest reads it through its group; nobody else.
 POLL_S = 2.0
+OUR_UNIT = "banshee-v.service"
+STOP_WAIT_S = 120.0  # Longer than systemd gives a unit to stop.
 TCP_TABLES = (Path("/proc/net/tcp"), Path("/proc/net/tcp6"))
 
 Systemctl = Callable[..., Awaitable[int]]
+Stopping = Callable[[], Awaitable[bool]]
 
 
 @functools.cache
@@ -135,8 +138,34 @@ async def systemctl(*args: str) -> int:
     return process.returncode or 0
 
 
-async def run_unit(name: str, run: Systemctl = systemctl, poll_s: float = POLL_S) -> None:
-    """Start the guest's unit fresh; return only by raising when it stops; stop it when done."""
+async def own_stop() -> bool:
+    """Item 29 AC3: whether systemd is stopping or restarting banshee-v itself."""
+    process = await asyncio.create_subprocess_exec(
+        "systemctl",
+        "list-jobs",
+        "--no-legend",
+        "--plain",
+        OUR_UNIT,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    out, _ = await process.communicate()
+    fields = out.decode(errors="replace").split()  # Job, unit, type, state.
+    return len(fields) > 2 and fields[2] in ("stop", "restart")
+
+
+async def run_unit(
+    name: str,
+    run: Systemctl = systemctl,
+    poll_s: float = POLL_S,
+    stopping: Stopping = own_stop,
+    stop_wait_s: float = STOP_WAIT_S,
+) -> None:
+    """Start the guest's unit fresh; return only by raising when it stops; stop it when done.
+
+    systemd stops the guests' units just before banshee-v's own, so a guest gone then has not
+    crashed: banshee-v's own stop, which ends this, is on its way.
+    """
     service = unit(name)
     try:
         if await run("restart", service):
@@ -144,6 +173,10 @@ async def run_unit(name: str, run: Systemctl = systemctl, poll_s: float = POLL_S
         while not await run("is-active", "--quiet", service):
             await asyncio.sleep(poll_s)
         raise RuntimeError(f"guest unit {service} stopped")
+    except RuntimeError:
+        if await stopping():
+            await asyncio.sleep(stop_wait_s)
+        raise
     finally:
         await run("stop", service)
 
