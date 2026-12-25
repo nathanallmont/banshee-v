@@ -8,7 +8,8 @@ from typing import Any
 
 import pytest
 
-from banshee_v.companion_state import PersistentFrameServer
+from banshee_v.companion_state import _MINE, PersistentFrameServer
+from banshee_v.connections import App, Connections
 from banshee_v.settings import load_settings
 from test_settings_keys import GOOD, write
 from test_web_console import ANY
@@ -20,7 +21,7 @@ def server(allow: tuple[str, ...]) -> PersistentFrameServer:
     made = PersistentFrameServer.__new__(PersistentFrameServer)
     made._allow = frozenset(allow)
     made.port = 5000
-    made.client = None
+    made.connections, made.current = Connections(), None
     return made
 
 
@@ -46,11 +47,11 @@ def test_only_loopback_and_allowed_addresses_may_connect() -> None:
 
 def test_a_refused_client_never_pushes_the_phone_off(caplog: Any) -> None:
     check = server(("192.168.1.50",))
-    check.client = "192.168.1.50"
+    phone = check.current = App("192.168.1.50")
     stranger = Writer("192.168.1.77")
     asyncio.run(check._handle_client(None, stranger))  # type: ignore[arg-type]
     assert stranger.closed
-    assert check.client == "192.168.1.50"
+    assert check.current is phone
     assert "refused a client from 192.168.1.77" in caplog.text
 
 
@@ -112,6 +113,8 @@ def test_app_start_records_the_apps_name_and_a_short_frame_none() -> None:
 
     check = server(())
     seen: list[bytes] = []
+    app = App("127.0.0.1")
+    _MINE.set((app, None))
 
     async def base(self: Any, data: bytes) -> None:
         seen.append(data)
@@ -120,9 +123,9 @@ def test_app_start_records_the_apps_name_and_a_short_frame_none() -> None:
     CompanionFrameServer._cmd_app_start = base
     try:
         asyncio.run(check._cmd_app_start(bytes([1]) + bytes(6) + b"MeshCore"))
-        assert check.app_name == "MeshCore" and len(seen) == 1
+        assert app.name == "MeshCore" and len(seen) == 1
         asyncio.run(check._cmd_app_start(b"\x01"))
-        assert check.app_name is None and len(seen) == 2
+        assert app.name is None and len(seen) == 2
     finally:
         CompanionFrameServer._cmd_app_start = original
 
@@ -152,5 +155,5 @@ def test_the_screen_names_the_app_and_where_it_is(
         state_file=tmp_path / "s.json",
         radio_config={},
     )
-    role._server = SimpleNamespace(client=address, app_name=name)
+    role._server = SimpleNamespace(current=App(address, name) if address else None)
     assert role.client() == shown

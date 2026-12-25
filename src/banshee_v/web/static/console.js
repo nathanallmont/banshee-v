@@ -57,6 +57,45 @@ function setTile(
   tile.classList.toggle("bright", bright && !warn);
 }
 
+// Item 14: refused addresses, each with Allow, and two apps pushing each other off.
+function showConnections(el, c) {
+  const box = el.querySelector("[data-refused]");
+  if (!c || !box) return;
+  const swapping = el.querySelector('[data-f="swapping"]');
+  swapping.hidden = !c.swapping;
+  if (c.swapping)
+    setText(
+      el,
+      "swapping",
+      `${c.swapping.join(" and ")} keep pushing each other off: a companion takes one app at a time. Close one, or add a companion for it.`,
+    );
+  const text = JSON.stringify(c.refused);
+  if (text === box.dataset.shown) return;
+  box.dataset.shown = text;
+  box.hidden = !c.refused.length;
+  box.querySelector("ul").replaceChildren(
+    ...c.refused.map((r) => {
+      const item = document.createElement("li");
+      const what = document.createElement("span");
+      const address = document.createElement("b");
+      address.textContent = r.address;
+      const tries = `${r.tries}\u00a0${r.tries === 1 ? "try" : "tries"}`;
+      what.append(address, ` · ${r.last.slice(0, 5)} · ${tries}`);
+      item.append(what);
+      if (r.home) {
+        const allow = document.createElement("button");
+        allow.type = "submit";
+        allow.name = "address";
+        allow.value = r.address;
+        allow.textContent = "Allow";
+        allow.setAttribute("aria-label", `Allow ${r.address}`);
+        item.append(allow);
+      } else what.append(" · not on your home network, so it can't be allowed");
+      return item;
+    }),
+  );
+}
+
 function showRole(el, role, limit) {
   const running = role.state === "running";
   for (const key of [
@@ -80,6 +119,7 @@ function showRole(el, role, limit) {
     setText(el, "app-active", role.app.last_active || "not yet");
     setText(el, "app-held", `${role.app.held} · ${role.app.dropped} dropped`);
   }
+  showConnections(el, role.connections);
   setText(el, "state", role.stale ? "stale" : role.state);
   const state = el.querySelector('[data-f="state"]');
   if (state) state.className = running && !role.stale ? "on" : "off";
@@ -521,9 +561,10 @@ for (const form of document.querySelectorAll("form.act")) {
     if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) return;
     const button = event.submitter || form.querySelector("button");
     const note = noteFor(form);
+    const submitter = event.submitter;
+    const body = new FormData(form, submitter); // First: a disabled button's value is left out.
     button.disabled = true;
     try {
-      const submitter = event.submitter;
       // A button's own formaction, if it has one (formAction alone falls back to the page).
       const action = submitter?.hasAttribute("formaction")
         ? submitter.formAction
@@ -531,7 +572,7 @@ for (const form of document.querySelectorAll("form.act")) {
       const response = await fetch(action, {
         method: "POST",
         headers: { "X-CSRF": form.elements.csrf.value },
-        body: new FormData(form, submitter),
+        body,
         credentials: "same-origin",
       });
       if (response.status === 401 || response.status === 403)

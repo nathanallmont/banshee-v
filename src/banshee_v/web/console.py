@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, Protocol
 
 from banshee_v.classes import NAMES, Class
+from banshee_v.connections import Connections
 from banshee_v.data_link import DataLink
 from banshee_v.repeater_checks import CheckRefusedError, RepeaterChecks, signal_levels
 from banshee_v.reports import Reports
@@ -127,6 +128,15 @@ class Console:
         client: str | None = getattr(role, "client", lambda: None)()
         return client
 
+    def _connections(self, name: str) -> dict[str, Any] | None:
+        """Item 14: a companion's refused addresses, and two apps pushing each other off."""
+        role = getattr(self._manager, "role", lambda _: None)(name)
+        held: Connections | None = getattr(role, "connections", None)
+        if held is None:
+            return None
+        refused = [{**row, "last": _clock_time(row["last"])} for row in held.refused()]
+        return {"refused": refused, "swapping": held.swapping()}
+
     def _contact_name(self, key: str) -> str | None:
         """Item 30 AC14: a node's name from the first of our roles that has it as a contact."""
         role_of = getattr(self._manager, "role", lambda _: None)
@@ -227,6 +237,7 @@ class Console:
                     "bind": role.bind,
                     "allow": list(role.allow),
                     "client": self._client(role.name),
+                    "connections": self._connections(role.name),
                     "app": self._app(role.name),
                     "data_channels": list(role.data_channels),
                     "path_hash_bytes": self._path_hash(role.name),

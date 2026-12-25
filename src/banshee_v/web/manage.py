@@ -107,6 +107,10 @@ async def phone_access(request: web.Request, control: Control, form: Form) -> st
     return await control.change(_version(form), edit)
 
 
+async def allow_address(request: web.Request, control: Control, form: Form) -> str:
+    return await control.allow_address(request.match_info["name"], form.get("address", ""))
+
+
 async def remove_role(request: web.Request, control: Control, form: Form) -> str:
     name = request.match_info["name"]
     await control.change(_version(form), edits.remove_role(name))
@@ -404,6 +408,7 @@ def routes(app: web.Application) -> None:
     app.router.add_post("/roles/{name}/remove", changing(remove_role))
     app.router.add_post("/roles/{name}/passwords", changing(room_passwords, reload=False))
     app.router.add_post("/roles/{name}/phone", changing(phone_access))
+    app.router.add_post("/roles/{name}/allow", changing(allow_address))
     app.router.add_post("/data/channels/add", changing(add_channel))
     app.router.add_post("/data/channels/remove", changing(remove_channel))
     app.router.add_post("/data/channels/key", show_channel_key)

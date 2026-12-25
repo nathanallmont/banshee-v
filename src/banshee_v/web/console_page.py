@@ -117,6 +117,20 @@ def _app_address(role: dict[str, Any], host: str | None) -> str:
     return f'<div class="wide"><dt>Connect the MeshCore app to</dt><dd>{text}</dd></div>'
 
 
+def _connections(role: dict[str, Any], csrf: str) -> str:
+    """Item 14: filled in by console.js, as text: app names and addresses are others' words."""
+    if role["kind"] != "companion":
+        return ""
+    return (
+        '<p class="note bad" data-f="swapping" hidden></p>'
+        f'<form method="post" action="/roles/{escape(str(role["name"]))}/allow" class="act">'
+        f'<input type="hidden" name="csrf" value="{escape(csrf)}">'
+        '<div data-refused hidden><h3 class="facts-head">Refused, last 24 hours (UTC)</h3>'
+        '<ul class="refused"></ul></div>'
+        '<p data-f="message" role="status" aria-live="polite"></p></form>'
+    )
+
+
 def _role_panel(
     role: dict[str, Any], csrf: str, version: str | None, host: str | None = None
 ) -> str:
@@ -160,7 +174,7 @@ def _role_panel(
         + '<div class="wide"><dt>Repeaters</dt><dd data-f="repeaters">-</dd></div>'
         + "</dl>"
     )
-    inner = facts + advert + role_editor(role, csrf, version)
+    inner = _connections(role, csrf) + facts + advert + role_editor(role, csrf, version)
     return _panel(f"role-{name}", name, inner, tag=str(role["kind"]), role=name)
 
 

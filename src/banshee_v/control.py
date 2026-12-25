@@ -15,7 +15,8 @@ from typing import Any
 from banshee_v import room_passwords
 from banshee_v.budget import AirtimeBudget
 from banshee_v.companion_state import read_state, set_prefs
-from banshee_v.edits import guest_location
+from banshee_v.connections import Connections
+from banshee_v.edits import allow_address, guest_location
 from banshee_v.files import write_atomic
 from banshee_v.roles import AdvertRefusedError, Role, RoleManager
 from banshee_v.settings import LIMIT_DEFAULTS, RoleSettings, Settings
@@ -206,6 +207,32 @@ class Control:
                 write_atomic(path, before.decode("utf-8"))
 
         return undo
+
+    async def allow_address(self, name: str, address: str) -> str:
+        """Item 14: let a refused address in at once; nothing restarts, so no app is dropped."""
+        async with self._lock:
+            old = self.settings
+            spec = next((r for r in old.roles if r.name == name), None)
+            if spec is None:
+                raise KeyError(name)
+            if address in spec.allow:
+                return f"{address} is already allowed."
+            role = self.role(name)
+            connections: Connections | None = getattr(role, "connections", None)
+            if connections is None or not connections.can_allow(address):
+                raise ValueError(
+                    "that address is not on the refused list; try again from the phone"
+                )
+            new, roles = await self._save(self.version(), allow_address(name, address))
+            wider = replace(spec, allow=(*spec.allow, address))
+            expected = replace(old, roles=tuple(wider if r is spec else r for r in old.roles))
+            if new == expected:
+                self.settings = new
+                role.allow_address(address)  # type: ignore[union-attr]
+            else:  # The file was also changed by hand: apply all of it, as any save does.
+                await self._apply(new, roles)
+            log.info("admin allowed %s to connect to %s", address, name)
+            return f"Allowed {address}. Connect again from the phone."
 
     async def new_token(self, name: str) -> str:
         """Item 27: a new token for an app; the old one stops working at once."""

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import ipaddress
 import logging
 import time
 from collections.abc import Callable, Mapping
@@ -13,6 +12,7 @@ from typing import Any, Literal, Protocol
 
 from banshee_v.advert import refusal, wait_text
 from banshee_v.classes import Class
+from banshee_v.connections import App, Connections
 from banshee_v.known_paths import KnownPaths
 from banshee_v.switch import RadioSwitch, TxResult, VirtualRadio
 
@@ -265,6 +265,7 @@ class CompanionRole:
         self._port = port
         self._state_file = state_file
         self._allow = allow
+        self.connections = Connections()  # Item 14: kept while the role is stopped and started.
         self._server: Any = None
         self.listening: tuple[str, int] | None = None
         self._companion: Any = None
@@ -275,15 +276,16 @@ class CompanionRole:
 
     def client(self) -> str | None:
         """The app connected now, by its own name, and its address if it is on another machine."""
-        address = getattr(self._server, "client", None)
-        if address is None:
-            return None
-        name = getattr(self._server, "app_name", None) or "An app"
-        try:
-            here = ipaddress.ip_address(address.split("%", 1)[0]).is_loopback
-        except ValueError:
-            here = False
-        return name if here else f"{name} · {address}"
+        app: App | None = getattr(self._server, "current", None)
+        return None if app is None else app.label()
+
+    def allow_address(self, address: str) -> None:
+        """Item 14 AC3: let one more address in now, and after a restart."""
+        if address not in self._allow:
+            self._allow = (*self._allow, address)
+        if self._server is not None:
+            self._server.allow(address)
+        self.connections.forget(address)
 
     def state(self) -> dict[str, Any] | None:
         """The running companion's contacts, channels and settings, as its state file holds them."""
@@ -357,6 +359,7 @@ class CompanionRole:
             port=self._port,
             bind_address=self._bind,
             allow=self._allow,
+            connections=self.connections,
         )
         await companion.start()
         saving = asyncio.create_task(companion.keep_saved())

@@ -116,6 +116,21 @@ def phone_access(name: str, on: bool, addresses: str) -> Edit:
     return edit
 
 
+def allow_address(name: str, address: str) -> Edit:
+    """Item 14: one more address for a companion whose phone access is on."""
+
+    def edit(raw: Raw) -> None:
+        entry = role_entry(raw, name)
+        if entry.get("kind") != "companion":
+            raise ValueError("phone access is for companions")
+        if not entry.get("allow"):
+            raise ValueError("phone access is off")
+        if address not in entry["allow"]:
+            entry["allow"] = [*entry["allow"], address]
+
+    return edit
+
+
 def remove_role(name: str) -> Edit:
     """The role leaves the settings; its key and state files stay where they are."""
 

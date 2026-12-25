@@ -12,6 +12,7 @@ import importlib.metadata
 import ipaddress
 import json
 import logging
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ from openhop_core.companion.frame_server.server import CompanionFrameServer
 from openhop_core.companion.models import Channel
 
 from banshee_v import isolation
+from banshee_v.connections import App, Connections, plain
 from banshee_v.files import write_atomic
 from banshee_v.known_paths import KnownPaths, KnownPathSends
 from banshee_v.marker import MARK
@@ -180,32 +182,41 @@ def device_version() -> str:
         return "unknown"
 
 
+# The connection this task serves, and the one it took over from (each has its own task).
+_MINE: ContextVar[tuple[App, App | None]] = ContextVar("companion_connection")
+
+
 class PersistentFrameServer(CompanionFrameServer):  # type: ignore[misc]
     """Save hooks routed to the state file, plus MeshCore's raw-packet log push.
 
     AC14: only loopback and the allowed addresses may connect, checked before openHop's
-    one-client eviction, so a refused address can never push the phone off. Every connection
-    is logged, and the address holding the companion is kept for the screen.
+    one-client eviction, so a refused address can never push the phone off. Connections are
+    logged, and the app holding the companion and those refused are kept for the screen.
     """
 
-    def __init__(self, *args: Any, allow: tuple[str, ...] = (), **kwargs: Any) -> None:
+    def __init__(
+        self,
+        *args: Any,
+        allow: tuple[str, ...] = (),
+        connections: Connections | None = None,
+        **kwargs: Any,
+    ) -> None:
         kwargs.setdefault("device_model", DEVICE_MODEL)
         kwargs.setdefault("device_version", device_version())
         super().__init__(*args, **kwargs)
         self._allow = frozenset(allow)
-        self.client: str | None = None
-        self.app_name: str | None = None
+        self.connections = connections or Connections()
+        self.current: App | None = None  # The connection in use now.
 
     def allowed(self, address: str | None) -> bool:
-        if not address:
+        known = plain(address)
+        if known is None:
             return False
-        try:
-            ip = ipaddress.ip_address(address.split("%", 1)[0])
-        except ValueError:
-            return False
-        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-            ip = ip.ipv4_mapped
-        return ip.is_loopback or str(ip) in self._allow
+        return ipaddress.ip_address(known).is_loopback or known in self._allow
+
+    def allow(self, address: str) -> None:
+        """Item 14 AC3: let one more address in, without dropping the app connected now."""
+        self._allow |= {address}
 
     async def _handle_client(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -213,8 +224,8 @@ class PersistentFrameServer(CompanionFrameServer):  # type: ignore[misc]
         peer = writer.get_extra_info("peername")
         address = str(peer[0]) if peer else None
         if not self.allowed(address):
-            log.warning("companion port %s refused a client from %s", self.port, address)
             writer.close()
+            self.connections.refuse(address, self.port)
             return
         if isolation.from_guest(peer, writer.get_extra_info("sockname")):
             # Guest isolation AC3: a room server or repeater is on 127.0.0.1 but is not the host.
@@ -222,17 +233,25 @@ class PersistentFrameServer(CompanionFrameServer):  # type: ignore[misc]
             writer.close()
             return
         log.info("companion port %s: client %s connected", self.port, address)
-        self.client, self.app_name = address, None
+        app, before = App(address or ""), self.current
+        _MINE.set((app, before))
+        self.current = app
+        if before is not None and before.address != app.address:
+            self.connections.replaced(before, app)
         try:
             await super()._handle_client(reader, writer)
         finally:
-            if self.client == address:
-                self.client, self.app_name = None, None
+            if self.current is app:  # A reconnect from the same address is another App.
+                self.current = None
             log.info("companion port %s: client %s left", self.port, address)
 
     async def _cmd_app_start(self, data: bytes) -> None:
         """MeshCore's app start: version, 6 reserved bytes, then the app's name (kept)."""
-        self.app_name = app_name(data[7:]) if len(data) >= 7 else None
+        app, before = _MINE.get()
+        first = app.name is None
+        app.name = app_name(data[7:]) if len(data) >= 7 else None
+        if first and before is not None and before.address == app.address:
+            self.connections.replaced(before, app)  # On one address, only names tell apps apart.
         await super()._cmd_app_start(data)
 
     # openHop leaves this push to the host; MeshCore sends it and the Live feed needs it.
