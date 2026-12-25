@@ -2,14 +2,24 @@
 
 ## Unreleased
 
-- Compact data (item 20, first part): an app can send a position, a status and sensor readings as names and numbers, packed small enough that a position with a status, or two readings, takes the shortest encrypted packet there is. It goes on a private data channel or to one node, never the public channel. An app can ask for readings to be left out until they have changed enough; they still go about once an hour. DATA-FORMAT.md has the bytes and APP-INTERFACE.md the fields. The console's "Data channels" panel shows the last message from each node on each channel for 24 hours, in memory only.
-- Notes (item 20, third part): an app can send a short text that banshee-v compresses before it goes, with a model every install holds. Made-up test messages in English took about a quarter less airtime. Private data channels or one node only, and only programs on banshee-v can read them.
+## 0.4.0
+
+Before updating from 0.3.0:
+
+- Update if you run 0.3.0 or earlier: they write the text of messages to banshee-v's log. This version stops that, but text already in the journal stays until the journal drops it.
+- No settings change. The first restart may still log room servers and repeaters as crashed, as it is the old version that is stopping.
+- Known path first is on wherever `service.route_map` is set.
+
+What changed:
+
+- Logs that can be trusted (item 29): the text of messages is no longer written to banshee-v's log (openHop wrote each direct and channel message a companion or app received). openHop's several lines per packet are left out, its warnings kept. Warnings and errors reach the systemd journal at their own level, so `journalctl -u banshee-v -p warning` finds them. A restart no longer logs room servers and repeaters as crashed, or a stop that failed. Text already in the journal stays until the journal drops it.
+- Known path first (item 31): with `service.route_map` set, a companion's or app's first direct message to someone goes along the route the map has already heard them by, instead of to every repeater. Not confirmed in time, the same message is flooded once, and that person's messages flood for 24 hours or until a path is learnt. No extra airtime is spent learning routes, and other nodes need no change. "Floods avoided" leaves out tries that ended in a flood.
+- Compact data (item 20): an app can send a position, a status and sensor readings as names and numbers, packed small enough that a position with a status, or two readings, takes the shortest encrypted packet there is. It goes on a private data channel or to one node, never the public channel. An app can ask for readings to be left out until they have changed enough; they still go about once an hour. DATA-FORMAT.md has the bytes and APP-INTERFACE.md the fields. The console's "Data channels" panel shows the last message from each node on each channel for 24 hours, in memory only.
+- Notes (item 20): an app can send a short text that banshee-v compresses before it goes, with a model every install holds. Made-up test messages in English took about a quarter less airtime. Private data channels or one node only, and only programs on banshee-v can read them.
+- Apps can tell when a direct message they sent was received (`delivered`) and when a node is heard advertising (`adverts`). Both are additions to version 1 of the app interface. [MeshMailBot](https://github.com/nathanallmont/MeshMailBot), which keeps messages for people whose node is off, needs them.
+- Apps on the same computer now hear each other's data, as they do messages, on the channels each may use.
 - The home page shows "Radio savings", for the last 24 hours and this one: bytes and airtime saved by compact data and notes (estimated, against the same thing sent as text), how many went out and were heard, floods avoided, repeater relays skipped, and waits for a busy channel. Kept in memory only.
 - The admin screen no longer asks "are you sure" for everyday actions: stopping a role, sending an advert, finding repeaters, checking a signal, saving the radio settings, restarting the radio and signing out everywhere. It still asks before removing a role or a channel, making a new app token or replacing a node's identity.
-- Apps can tell when a direct message they sent was received (`delivered`) and when a node is heard advertising (`adverts`). Both are additions to version 1 of the app interface.
-- Known path first (item 31): with `service.route_map` set, a companion's or app's first direct message to someone goes along the route the map has already heard them by, instead of to every repeater. Not confirmed in time, the same message is flooded once, and that person's messages flood for 24 hours or until a path is learnt. No extra airtime is spent learning routes, and other nodes need no change. "Floods avoided" leaves out tries that ended in a flood.
-- Logs that can be trusted (item 29): the text of messages is no longer written to banshee-v's log (openHop wrote each direct and channel message a companion or app received). openHop's several lines per packet are left out, its warnings kept. Warnings and errors reach the systemd journal at their own level, so `journalctl -u banshee-v -p warning` finds them. A restart no longer logs room servers and repeaters as crashed, or a stop that failed. Text already in the journal stays until the journal drops it.
-- Apps on the same computer now hear each other's data, as they do messages, on the channels each may use.
 
 ## 0.3.0 (2026-12-22)
 
