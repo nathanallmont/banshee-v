@@ -1,6 +1,6 @@
 # banshee-v
 
-A hypervisor for MeshCore: run several MeshCore nodes (a companion, a room server and a repeater) as software on one LoRa radio, each with its own identity and keys, managed like virtual machines on a host.
+A hypervisor for MeshCore: run several MeshCore nodes (companions, room servers, repeaters and bots) as software on one LoRa radio, each with its own identity and keys, managed like virtual machines on a host.
 
 | Layer        | What                                                                                                                                  |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -15,11 +15,15 @@ A hypervisor for MeshCore: run several MeshCore nodes (a companion, a room serve
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
 | Nodes        | Companion (for the MeshCore app), room server and repeater, each with its own keys and name                      |
 | Airtime      | One legal budget (e.g. 10% of a rolling hour) shared out per node; a packet over budget waits, never goes out    |
+| Busy channel | Before each send banshee-v checks the channel is quiet. Chat goes ahead of bulk data, which gives way when it's busy |
 | Known path   | A first message to someone goes along the route banshee-v has already heard them by, instead of to every repeater; if it isn't confirmed, the same message is flooded |
 | Repeater     | Relays other nodes' packets once each, up to a hop limit set on its tile, and skips floods another repeater has already passed on; never repeats anything banshee-v's own nodes sent |
 | Admin screen | Sign in from a browser on the home network: live tiles per node, add or remove nodes, shares, presets, passwords |
 | App settings | Settings changed from the MeshCore app on a room server or repeater are kept across restarts                     |
-| Apps         | A program on the same computer can be its own node, with its own token: [APP-INTERFACE.md](APP-INTERFACE.md)     |
+| Repeater checks | Find the repeaters in direct range and see how good the signal is both ways                                    |
+| Radio savings | The home page shows the bytes, airtime and floods saved in the last 24 hours                                     |
+| Apps         | A program on the same computer can be its own node, with its own token: [APP-INTERFACE.md](APP-INTERFACE.md). Two to try: [MeshNameBot](https://github.com/nathanallmont/MeshNameBot) puts names to nodes, [MeshMailBot](https://github.com/nathanallmont/MeshMailBot) keeps messages for people whose node is off |
+| Compact data | Apps send positions, statuses, readings and short notes in far fewer bytes than text: [DATA-FORMAT.md](DATA-FORMAT.md) |
 | Phone access | A companion can accept the MeshCore app from listed phone addresses on the home network                          |
 
 Status: live on one home radio, a Heltec V4 on a Raspberry Pi. To run it yourself, see [Install and update](#install-and-update). The format for data between banshee-v nodes: [DATA-FORMAT.md](DATA-FORMAT.md).
