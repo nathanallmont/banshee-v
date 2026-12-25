@@ -248,13 +248,13 @@ def test_the_companion_refuses_a_guest(monkeypatch: pytest.MonkeyPatch) -> None:
     from banshee_v.companion_state import PersistentFrameServer
 
     server: Any = PersistentFrameServer.__new__(PersistentFrameServer)
-    server._allow, server.port, server.client = frozenset(), 5000, None
+    server._allow, server.port, server.current = frozenset(), 5000, None
     writer = Mock()
     writer.get_extra_info.return_value = ("127.0.0.1", 50000)
     monkeypatch.setattr(isolation, "from_guest", lambda peer, ours: True)
     asyncio.run(server._handle_client(Mock(), writer))
     writer.close.assert_called_once()
-    assert server.client is None
+    assert server.current is None
 
 
 # AC4: the installer moves each guest's database, once, to the guests' folder.

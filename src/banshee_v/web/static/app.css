@@ -821,6 +821,35 @@ button.tile:hover {
 .facts.named dd {
   font-size: 15px;
 }
+/* Item 14: refused addresses, one a row, each with its Allow button. */
+.refused {
+  margin: 8px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.refused li {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 44px;
+  margin-bottom: 6px;
+  font:
+    500 14px/1.4 "JetBrains Mono",
+    monospace;
+  overflow-wrap: anywhere;
+}
+.refused span {
+  flex: 0 1 auto;
+}
+[data-refused] + p:empty {
+  display: none;
+}
+.refused button {
+  flex: none;
+  width: auto;
+  height: 44px;
+  margin: 0;
+}
 .live {
   margin: 0;
   font:
