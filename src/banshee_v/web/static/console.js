@@ -556,8 +556,8 @@ function showSavings(savings) {
   const count = (n) => n.toLocaleString("en-GB");
   const seconds = (s) => `${s.toFixed(s && s < 100 ? 1 : 0)} s`;
   const size = (n) => (n < 1000 ? `${n} bytes` : `${(n / 1000).toFixed(1)} KB`);
-  const sent = (s) => s.compact_sent + s.notes_sent;
-  const heard = (s) => s.compact_heard + s.notes_heard;
+  const sent = (s) => s.compact_sent + s.notes_sent + s.chat_sent;
+  const heard = (s) => s.compact_heard + s.notes_heard + s.chat_heard;
   const put = (key, value, inHour, more) => {
     setText(document, `saved-${key}`, value);
     setText(document, `saved-${key}-hour`, `${inHour} this hour`);

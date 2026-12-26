@@ -149,6 +149,21 @@ The id is the first 8 bytes of the SHA-256 of the file. It comes after the first
 - Still short after 3 minutes with nothing heard, ask again, 3 times at most. After a Later, wait that long as well; that ask does not count.
 - Treat the name as text from a stranger: no folders, no control characters. Never open the file by itself.
 
+## Compressed chat
+
+Not an envelope: an ordinary MeshCore direct message (`TXT_MSG`, 0x02) between two chat nodes, whose text is compressed inside MeshCore's own encryption.
+
+| Part | Bytes | Holds |
+| --- | --- | --- |
+| Time | 4 | As in any direct message |
+| Type and attempt | 1 | The text type, 62, in the top 6 bits; the attempt in the low 2 |
+| Text | the rest | Compressed with text model 1; at most 160 bytes once unpacked. The cipher's zeros after it change nothing |
+
+- To read one, unpack it and treat the message as if it had come as plain text: type 0, with the same time and attempt. The confirmation is worked out from that, so it is the same as for plain text.
+- Drop one that does not unpack, and do not confirm it. MeshCore nodes that do not know the type do the same.
+- Send one only to a chat node whose advert says it is banshee-v, and only when the message then takes fewer of the cipher's 16-byte blocks.
+- Not confirmed, send the message once more as plain text, with the same time and attempt. Older banshee-v versions carry the marker but cannot read type 62.
+
 ## Text model
 
 The model guesses each byte from the three before it. Its guesses come from a fixed list of made-up messages, `src/banshee_v/notes-1.txt`, one a line. Both ends must hold the same list, byte for byte: it is never changed, and a better one gets a new number.

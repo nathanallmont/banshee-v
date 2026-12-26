@@ -14,6 +14,7 @@ from banshee_v.advert import refusal, wait_text
 from banshee_v.classes import Class
 from banshee_v.connections import App, Connections
 from banshee_v.known_paths import KnownPaths
+from banshee_v.packed_chat import PackedPeers
 from banshee_v.switch import RadioSwitch, TxResult, VirtualRadio
 
 log = logging.getLogger(__name__)
@@ -254,9 +255,10 @@ class CompanionRole:
         allow: tuple[str, ...] = (),
         path_hash_mode: int | None = None,
         paths: KnownPaths | None = None,
+        packed: PackedPeers | None = None,
     ) -> None:
         self._seed = seed
-        self._paths = paths
+        self._paths, self._packed = paths, packed
         self._path_hash_mode = path_hash_mode
         # What the companion reports to apps; the shared radio itself cannot be retuned through it.
         self.radio_config = dict(radio_config)
@@ -352,6 +354,7 @@ class CompanionRole:
             radio_config=self.radio_config,
             path_hash_mode=self._path_hash_mode,
             paths=self._paths,
+            packed=self._packed,
         )
         server = PersistentFrameServer(
             companion,

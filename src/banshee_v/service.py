@@ -27,6 +27,7 @@ from banshee_v.echoes import EchoTracker
 from banshee_v.files import write_atomic
 from banshee_v.known_paths import KnownPaths
 from banshee_v.marker import MARKED_NODES
+from banshee_v.packed_chat import PackedPeers
 from banshee_v.repeater_checks import RepeaterChecks
 from banshee_v.roles import Role, RoleManager
 from banshee_v.route_map import RouteMap
@@ -173,6 +174,12 @@ async def run_service(
     apps.mesh_map = routes.report if routes is not None else None
     if routes is not None:  # Item 31.
         apps.paths = KnownPaths(routes, held_s=settings.listen_rules.bulk_max_queued_s)
+    data = console.data
+    apps.packed = PackedPeers(  # Item 28.
+        lambda key: key in MARKED_NODES or data.is_ours(key),
+        saved=data.chat_saved,
+        read=data.chat_read,
+    )
     admin: list[Any] = []  # The admin screen's runner, once started; it outlives radio restarts.
     background = [
         asyncio.create_task(echoes.keep_flushed()),

@@ -29,7 +29,7 @@ from banshee_v.envelope import (
 )
 from banshee_v.keys import load_or_create_seed
 from banshee_v.marker import MARKED_NODES
-from banshee_v.savings import Savings
+from banshee_v.savings import CHAT, Savings
 from banshee_v.settings import Settings
 from banshee_v.switch import TxResult
 
@@ -165,6 +165,18 @@ class DataLink:
             return self._wait_for_part(role, self.airtime_for(size), FILE_PART)
         except KeyError:  # Not on the air now: the send itself says so.
             return 0.0
+
+    def is_ours(self, key: bytes) -> bool:
+        return any(bytes(node.get_public_key()) == key for node in self._nodes)
+
+    def chat_saved(self, before: int, after: int) -> None:
+        """Item 28: a direct message confirmed, and its packet's bytes as text and compressed."""
+        self.savings.sent(CHAT, before - after, self._airtime_s(before) - self._airtime_s(after))
+
+    def chat_read(self, sender: bytes) -> None:
+        """One came compressed; from a node of ours it was counted as it went."""
+        if not self.is_ours(sender):
+            self.savings.heard(CHAT)
 
     def on_message(self, listener: Listener, role: str | None = None) -> Callable[[], None]:
         """Give each message to a listener, until the function returned is called; not those the

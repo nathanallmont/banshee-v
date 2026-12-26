@@ -1,4 +1,4 @@
-"""What compact data and notes saved on the air, for the console's Radio savings panel.
+"""What compact data, notes and compressed chat saved on the air: the console's Radio savings.
 
 Kept in memory for a day. A saving is against the same thing as text in the same packets, sent
 once; airtime is worked out by formula. Each repeater that passes one on saves as much again.
@@ -17,7 +17,8 @@ from banshee_v.envelope import COMPACT, NOTE, Kind
 HOUR_S = 3600.0
 DAY_S = 24 * HOUR_S
 WAYS = ("sent", "heard")
-NAMES = {COMPACT: "compact", NOTE: "notes"}
+CHAT = "chat"  # Item 28: a direct message, which has no kind of its own.
+NAMES: dict[Kind | str, str] = {COMPACT: "compact", NOTE: "notes", CHAT: "chat"}
 
 
 @dataclass(frozen=True)
@@ -33,13 +34,13 @@ class Savings:
         self._clock = clock
         self._events: deque[_Event] = deque()
 
-    def sent(self, kind: Kind, size: int, airtime_s: float) -> None:
+    def sent(self, kind: Kind | str, size: int, airtime_s: float) -> None:
         self._note(kind, "sent", size, airtime_s)
 
-    def heard(self, kind: Kind) -> None:
+    def heard(self, kind: Kind | str) -> None:
         self._note(kind, "heard")
 
-    def _note(self, kind: Kind, way: str, size: int = 0, airtime_s: float = 0.0) -> None:
+    def _note(self, kind: Kind | str, way: str, size: int = 0, airtime_s: float = 0.0) -> None:
         if kind in NAMES:
             self._expire()
             self._events.append(_Event(self._clock(), f"{NAMES[kind]}_{way}", size, airtime_s))

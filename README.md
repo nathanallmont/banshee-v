@@ -17,6 +17,7 @@ A hypervisor for MeshCore: run several MeshCore nodes (companions, room servers,
 | Airtime      | One legal budget (e.g. 10% of a rolling hour) shared out per node; a packet over budget waits, never goes out    |
 | Busy channel | Before each send banshee-v checks the channel is quiet. Chat goes ahead of bulk data, which gives way when it's busy |
 | Known path   | A first message to someone goes along the route banshee-v has already heard them by, instead of to every repeater; if it isn't confirmed, the same message is flooded |
+| Compressed chat | Direct messages between two banshee-v companions or apps are sent compressed when that saves airtime; everyone else gets ordinary MeshCore messages |
 | Repeater     | Relays other nodes' packets once each, up to a hop limit set on its tile, and skips floods another repeater has already passed on; never repeats anything banshee-v's own nodes sent |
 | Admin screen | Sign in from a browser on the home network: live tiles per node, add or remove nodes, shares, presets, passwords |
 | App settings | Settings changed from the MeshCore app on a room server or repeater are kept across restarts                     |
