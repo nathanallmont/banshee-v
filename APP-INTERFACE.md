@@ -26,6 +26,11 @@ Bodies and answers are JSON.
 | `DELETE /v1/channels/<name>` | Leave one (write `#` as `%23`) |
 | `POST /v1/messages` | Send text: `{"to": "<key or name>", "text": "..."}` or `{"channel": "Club", "text": "..."}` |
 | `POST /v1/data` | Send banshee-v data (DATA-FORMAT.md): `{"kind": "test", "data": "<base64>"}`, with `"to": "<key>"` for one node or `"channel": "<name>"` for a private data channel; with neither it goes on the public one, which anyone can read. Readings, positions and statuses go as `compact`, short texts as `note` (both below) |
+| `GET /v1/files` | Files offered on its private data channels, and its own (below) |
+| `POST /v1/files` | Offer one: `{"channel": "Family", "name": "map.webp", "data": "<base64>"}`. The answer has its `id` |
+| `POST /v1/files/<id>/get` | Ask for one that was offered |
+| `GET /v1/files/<id>` | A file that is here whole: `name`, and `data` in base64 |
+| `DELETE /v1/files/<id>` | Stop fetching or offering it, and forget it |
 | `GET /v1/events` | A WebSocket for what comes in |
 
 Names on the mesh are not unique and anyone can use any name, so use keys to tell nodes apart. Text is at most 160 bytes; on a channel the app's own name and two more characters count towards it.
@@ -65,6 +70,7 @@ The answer is `{"type": "subscribed", "topics": [...]}`, or `{"type": "error", "
 | `channel` | `channel`, `sender` (the name given, which proves nothing), `text`, `time`, `snr` |
 | `delivered` | `id`, `to` (the key it went to): that node has your message. It does not say it was read |
 | `advert` | `from`, `name`: a node was heard advertising, so it is likely in reach now. Subscribe to `adverts` |
+| `file` | The fields under Files: one is new, or its `state` or `note` changed. Subscribe to `files` |
 | `data` | `kind`, `via` (`public`, `channel`, `node` or `clear`), `channel`, `from` (a key, only when proven), `data` (base64; `compact` and `note` have their own fields instead) |
 
 - One connection at a time: a new one ends the last.
@@ -115,6 +121,22 @@ Send a short text as the kind `note`, and banshee-v compresses it: `{"kind": "no
 - One that would not get smaller goes as it is; other languages gain less.
 - It goes as Bulk; add `"class": "chat"` if it cannot wait.
 - An app subscribed to `data:note` gets `text`, with `sender`, `name` and `shared` as above.
+
+## Files
+
+A file is at most 5,000 bytes, on a private data channel only. One small packet offers it, and its pieces go only when someone asks. They are always Bulk and use at most half the app's airtime share, so a big file on a small share can take hours. It pauses and carries on by itself.
+
+| Field | |
+| --- | --- |
+| `id`, `channel`, `name`, `size` | The name is another person's word for it: never open a file, or use its name as a path, without checking it |
+| `state` | `offered`, `getting`, `ready` (here whole) or `failed` |
+| `mine` | True if this app offered it |
+| `pieces`, `needed` | How many have come, of how many |
+| `to_send`, `paused_min` | Pieces still to send, and minutes until it carries on if paused for airtime |
+| `note` | Why it is paused or failed, or empty |
+| `at` | When it was offered |
+
+Files are kept in memory for 24 hours, 20 at most, and are gone when the app's role restarts. An app that has fetched one passes it on to others who ask.
 
 ## Limits
 

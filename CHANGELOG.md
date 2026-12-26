@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- File transfer (item 21): send a small file or photo to another banshee-v system over the radio, on a private data channel, from the new Files panel on the home page. Files are at most 5,000 bytes; a photo is shrunk to fit in your browser, which also leaves its location out. One small packet offers the file, and its pieces are sent only when someone presses Get, always behind chat and using at most half the node's airtime share. Any set of pieces as large as the file rebuilds it, so lost ones are made up for by spares, and any system that has fetched it can pass it on. Files are kept in memory for 24 hours, 20 at most, and are only ever offered to save. Stock MeshCore phones can't open them. DATA-FORMAT.md has the bytes.
+- File transfer (item 21): send a small file or photo to another banshee-v system over the radio, on a private data channel, from the new Files panel on the home page. Files are at most 5,000 bytes; a photo is shrunk to fit in your browser, which also leaves its location out. One small packet offers the file, and its pieces are sent only when someone presses Get, always behind chat and using at most half the node's airtime share. Any set of pieces as large as the file rebuilds it, so lost ones are made up for by spares, and any system that has fetched it can pass it on. Files are kept in memory for 24 hours, 20 at most, and are only ever offered to save. Stock MeshCore phones can't open them. Apps can offer and fetch files too. DATA-FORMAT.md has the bytes and APP-INTERFACE.md the requests.
 
 ## 0.4.0
 
