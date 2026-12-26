@@ -17,7 +17,7 @@ from banshee_v.network import home_network
 from banshee_v.repeater_checks import CheckRefusedError
 from banshee_v.roles import AdvertRefusedError
 from banshee_v.settings_file import SettingsDamagedError
-from banshee_v.web import events, manage, pages
+from banshee_v.web import events, file_routes, manage, pages
 from banshee_v.web.auth import (
     AdminStore,
     AuthError,
@@ -334,6 +334,7 @@ def build_app(
     app.router.add_get("/events", live)
     app.router.add_post("/admin/sign-out-all", sign_out_all)
     manage.routes(app)
+    file_routes.routes(app)
     app.router.add_post("/checks/find", find_repeaters)
     app.router.add_post("/checks/signal", check_signal)
     app.router.add_post("/roles/{name}/advert", send_advert)

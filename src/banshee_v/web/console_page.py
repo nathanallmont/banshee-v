@@ -29,6 +29,7 @@ ICONS = {
     "app": '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/>'
     '<path d="m8 9.5 3 2.5-3 2.5M13 15h3.5"/>',
     "data": '<path d="M4 8h13M13.5 4.5 17 8l-3.5 3.5M20 16H7M10.5 12.5 7 16l3.5 3.5"/>',
+    "files": '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M12 17v-6M9.5 13.5 12 11l2.5 2.5"/>',
     "add": '<path d="M12 6v12M6 12h12"/>',
     "admin": '<rect x="5" y="10" width="14" height="10" rx="2"/>'
     '<path d="M8.5 10V7a3.5 3.5 0 0 1 7 0v3"/>',
@@ -335,6 +336,45 @@ def _data(snapshot: dict[str, Any], csrf: str) -> str:
     )
 
 
+def _files(snapshot: dict[str, Any], csrf: str) -> str:
+    """Item 21 AC8: send a small file, and those offered. Rows are filled in by console.js."""
+    plain = hidden(csrf, None)
+    channels = [(str(name), str(name)) for name in snapshot["data"]["channels"]]
+    nodes = [
+        (str(role["name"]), str(role["node_name"] or role["name"]))
+        for role in snapshot["roles"]
+        if role["kind"] == "companion"
+    ]
+    if channels and nodes:
+        send = form(
+            "/files/offer",
+            plain
+            + field("file", "File or photo", kind="file", scope="files", required="")
+            + choice("channel", "Channel", channels, channels[0][0], "files")
+            + choice("node", "From", nodes, nodes[0][0], "files")
+            + '<div class="file-note"><canvas data-preview hidden></canvas>'
+            '<p data-f="file-cost" role="status">Up to 5,000 bytes. Photos are shrunk to fit.</p>'
+            "</div>",
+            "Offer file",
+        )
+    else:
+        missing = "a private channel under Data channels" if nodes else "a companion"
+        send = f'<p class="hint">To send files, add {missing} first.</p>'
+    inner = (
+        '<form method="post" action="/files/get" class="act files">'
+        f'{plain}<ul class="refused" data-list="files"></ul>'
+        '<p data-f="message" role="status" aria-live="polite"></p></form>'
+        f'<div class="edit">{send}</div>'
+    )
+    return (
+        '<button type="button" class="fold" data-opens="files" aria-expanded="false">'
+        f'<span class="fold-icon">{icon("files")}</span>'
+        '<span class="fold-title">Files</span>'
+        '<span class="fold-note" data-f="files-note">between banshee-v systems</span></button>'
+        + _panel("files", "Files", inner)
+    )
+
+
 def _panel(key: str, title: str, inner: str, *, tag: str = "", role: str = "") -> str:
     owner = f' data-role="{escape(role)}"' if role else ""
     return (
@@ -394,6 +434,7 @@ def console_body(
         + f'<section class="section">{_savings()}</section>'
         + f'<section class="section">{_checks(csrf)}</section>'
         + (f'<section class="section">{_data(snapshot, csrf)}</section>' if editable else "")
+        + (f'<section class="section">{_files(snapshot, csrf)}</section>' if editable else "")
         + (f'<section class="section">{admin}</section>' if admin else "")
         + '<p class="live" data-f="live">Live</p>'
     )

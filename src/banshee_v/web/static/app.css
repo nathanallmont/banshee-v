@@ -841,6 +841,29 @@ button.tile:hover {
 .refused span {
   flex: 0 1 auto;
 }
+/* Item 21: files offered, one a row, each with its buttons; and the photo as it will be sent. */
+.files li {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+}
+.files li > span {
+  flex: 1 1 260px;
+}
+.file-note {
+  grid-column: 1 / -1;
+}
+.file-note canvas {
+  display: block;
+  max-width: 100%;
+  margin-bottom: 8px;
+}
+.file-note canvas[hidden] {
+  display: none;
+}
+.file-note p {
+  margin: 0;
+}
 [data-refused] + p:empty {
   display: none;
 }
