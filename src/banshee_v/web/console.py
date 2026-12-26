@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from banshee_v.classes import NAMES, Class
 from banshee_v.connections import Connections
-from banshee_v.data_link import DataLink
+from banshee_v.data_link import FILE_PART, DataLink
+from banshee_v.file_codec import MAX_FILE_BYTES, PIECE_ROOM, FileError
 from banshee_v.file_share import FileShare
 from banshee_v.repeater_checks import CheckRefusedError, RepeaterChecks, signal_levels
 from banshee_v.reports import Reports
@@ -276,8 +277,43 @@ class Console:
             "checks": self.checks.snapshot(),
             "signal_levels": signal_levels(settings.lora.spreading_factor),
             "data": {**self.data.snapshot(), "reports": self.reports()},
+            "files": self._files(),
             "roles": roles,
         }
+
+    def file_nodes(self) -> list[str]:
+        """Item 21: the companions on the air now; files go in one's share, never an app's."""
+        health = self._manager.health() if self._manager is not None else {}
+        running = {name for name, role in health.items() if role.get("state") == "running"}
+        roles = self.settings.roles
+        return [role.name for role in roles if role.kind == "companion" and role.name in running]
+
+    def _files(self) -> dict[str, Any]:
+        """The files, and what the screen needs to say how long one would take."""
+        window_s, shares = self.settings.window_s, self.settings.shares
+        return {
+            "list": self.files.snapshot(),
+            "max_bytes": MAX_FILE_BYTES,
+            "piece_bytes": PIECE_ROOM,
+            "piece_s": round(self.data.airtime_for(PIECE_ROOM + 10), 3),
+            "window_s": window_s,
+            "allowance_s": {
+                name: round(shares[name] * window_s * FILE_PART, 2)
+                for name in self.file_nodes()
+                if name in shares
+            },
+        }
+
+    def offer_file(self, node: str, channel: str, name: str, data: bytes) -> None:
+        if node not in self.file_nodes():
+            raise FileError("that companion is not running")
+        self.files.offer(node, channel, name, data)
+
+    def get_file(self, ref: str) -> None:
+        nodes = self.file_nodes()
+        if not nodes:
+            raise FileError("it needs a companion that is running")
+        self.files.get(ref, nodes[0])
 
     async def act(self, name: str, action: str) -> None:
         """Start, stop or restart one role; KeyError for an unknown role or action."""

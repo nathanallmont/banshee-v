@@ -413,6 +413,142 @@ function showReports(reports) {
   );
 }
 
+// Item 21: files offered on private channels. Names are other people's words, only ever set as text.
+let filesNow = null;
+let filesShown = "";
+const bytes = (n) => `${n.toLocaleString("en-GB")} byte${n === 1 ? "" : "s"}`;
+function fileCost(size, f, node) {
+  const pieces = Math.ceil(size / f.piece_bytes);
+  const air = (pieces + Math.ceil(pieces / 4)) * f.piece_s;
+  const allowed = f.allowance_s[node];
+  const hours = allowed ? Math.floor(air / allowed) * (f.window_s / 3600) : 0;
+  const over = hours >= 1 ? `, over about ${Math.round(hours)} hour${hours < 1.5 ? "" : "s"}` : "";
+  return `up to ${Math.ceil(air)} s on the air${over}`;
+}
+function fileState(r) {
+  if (r.state === "getting")
+    return `${r.pieces} of ${r.needed} pieces${r.note ? ` · ${r.note}` : ""}`;
+  if (r.note) return r.note;
+  if (r.paused_min) return `Paused; carries on in about ${r.paused_min} min`;
+  if (r.to_send) return `Sending; ${r.to_send} pieces to go`;
+  if (r.mine) return "Offered by you";
+  return r.state === "ready" ? "Here, ready to save" : "Not fetched";
+}
+function fileRow(r) {
+  const item = document.createElement("li");
+  const what = document.createElement("span");
+  const name = document.createElement("b");
+  name.textContent = r.name;
+  what.append(
+    name,
+    ` · ${bytes(r.size)} · ${r.channel} · ${hhmm(r.at)} UTC · ${fileState(r)}`,
+  );
+  item.append(what);
+  const press = {
+    offered: [["get", "Get"], ["remove", "Remove"]],
+    failed: [["get", "Get"], ["remove", "Remove"]],
+    getting: [["cancel", "Cancel"]],
+    ready: [...(r.mine ? [] : [["save", "Save"]]), ["remove", "Remove"]],
+  }[r.state];
+  for (const [action, label] of press) {
+    const button = document.createElement("button");
+    button.type = "submit";
+    button.name = "id";
+    button.value = r.id;
+    button.formAction = `/files/${action}`;
+    button.textContent = label;
+    button.setAttribute("aria-label", `${label} ${r.name}`);
+    if (action === "remove" || action === "cancel") button.className = "quiet";
+    item.append(button);
+  }
+  return item;
+}
+function showFiles(f) {
+  if (!f) return;
+  filesNow = f;
+  const list = document.querySelector('[data-list="files"]');
+  const text = JSON.stringify(f.list);
+  if (!list || text === filesShown) return;
+  filesShown = text;
+  const waiting = f.list.filter((r) => r.state === "offered").length;
+  setText(
+    document,
+    "files-note",
+    waiting ? `${waiting} offered to you` : "between banshee-v systems",
+  );
+  const none = document.createElement("li");
+  none.textContent = "None yet. Files show here for 24 hours.";
+  list.replaceChildren(...(f.list.length ? f.list.map(fileRow) : [none]));
+}
+
+// A photo is drawn again, small enough to send; that also leaves its location out.
+const canvasBlob = (canvas, type, quality) =>
+  new Promise((done) => canvas.toBlob(done, type, quality));
+async function shrink(photo, canvas, most) {
+  const picture = await createImageBitmap(photo);
+  for (const side of [480, 400, 320, 256, 200, 160, 120, 80]) {
+    const scale = Math.min(1, side / Math.max(picture.width, picture.height));
+    canvas.width = Math.max(1, Math.round(picture.width * scale));
+    canvas.height = Math.max(1, Math.round(picture.height * scale));
+    const pen = canvas.getContext("2d");
+    pen.fillStyle = "#fff";
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    pen.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.6, 0.4, 0.25]) {
+      let blob = await canvasBlob(canvas, "image/webp", quality);
+      if (blob?.type !== "image/webp")
+        blob = await canvasBlob(canvas, "image/jpeg", quality);
+      if (blob && blob.size <= most) return blob;
+    }
+  }
+  throw new Error("too big");
+}
+for (const input of document.querySelectorAll('input[type="file"][name="file"]')) {
+  const form = input.form;
+  const button = form.querySelector('button[type="submit"]');
+  const preview = form.querySelector("[data-preview]");
+  const hint = form.querySelector('[data-f="file-cost"]').textContent;
+  const say = (text) => setText(form, "file-cost", text);
+  const cost = () => {
+    const file = input.files[0];
+    if (!file || !filesNow) return say(hint);
+    const fits = file.size && file.size <= filesNow.max_bytes;
+    button.disabled = !fits;
+    return say(
+      fits
+        ? `${file.name}: ${bytes(file.size)}, ${fileCost(file.size, filesNow, form.elements.node.value)}`
+        : `${bytes(file.size)} is ${file.size ? "too big" : "empty"}; at most ${bytes(filesNow.max_bytes)}.`,
+    );
+  };
+  input.addEventListener("change", async () => {
+    preview.hidden = true;
+    button.disabled = false;
+    const file = input.files[0];
+    if (file && filesNow && /^image\/(?!svg)/.test(file.type)) {
+      button.disabled = true;
+      say("Shrinking the photo");
+      try {
+        const small = await shrink(file, preview, filesNow.max_bytes);
+        if (input.files[0] !== file) return; // Another was chosen meanwhile.
+        const ending = small.type === "image/webp" ? ".webp" : ".jpg";
+        const swap = new DataTransfer();
+        const name = file.name.replace(/\.[^.]*$/, "") + ending;
+        swap.items.add(new File([small], name, { type: small.type }));
+        input.files = swap.files;
+        preview.hidden = false;
+      } catch {
+        if (input.files[0] !== file) return;
+        input.value = ""; // Never send the original: it may say where it was taken.
+        button.disabled = false;
+        say("That photo can't be read or shrunk here. Try a JPEG or PNG.");
+        return;
+      }
+    }
+    cost();
+  });
+  form.elements.node.addEventListener("change", cost);
+}
+
 // What the layer's features saved: the day's figure, this hour's, and what it is made of.
 function showSavings(savings) {
   if (!savings) return;
@@ -461,6 +597,7 @@ function show(snapshot) {
   showChecks(snapshot.checks, snapshot.signal_levels);
   showData(snapshot.data);
   showSavings(snapshot.savings);
+  showFiles(snapshot.files);
   for (const role of snapshot.roles) {
     for (const el of document.querySelectorAll(
       `[data-role="${CSS.escape(role.name)}"]`,
@@ -547,9 +684,10 @@ function noteFor(form) {
 // After a save the form keeps what was saved; only passwords, keys and files are cleared.
 function settle(form) {
   for (const el of form.elements) {
-    if (el.type === "password" || el.type === "file" || "clear" in el.dataset)
+    if (el.type === "password" || el.type === "file" || "clear" in el.dataset) {
       el.value = "";
-    else if (el.tagName === "SELECT")
+      if (el.type === "file") el.dispatchEvent(new Event("change"));
+    } else if (el.tagName === "SELECT")
       for (const option of el.options) option.defaultSelected = option.selected;
     else if ("defaultValue" in el) el.defaultValue = el.value;
   }

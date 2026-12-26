@@ -22,6 +22,7 @@ A hypervisor for MeshCore: run several MeshCore nodes (companions, room servers,
 | App settings | Settings changed from the MeshCore app on a room server or repeater are kept across restarts                     |
 | Repeater checks | Find the repeaters in direct range and see how good the signal is both ways                                    |
 | Radio savings | The home page shows the bytes, airtime and floods saved in the last 24 hours                                     |
+| Files         | Small files and shrunken photos between banshee-v systems, sent only when someone asks for them                  |
 | Apps         | A program on the same computer can be its own node, with its own token: [APP-INTERFACE.md](APP-INTERFACE.md). Two to try: [MeshNameBot](https://github.com/nathanallmont/MeshNameBot) puts names to nodes, [MeshMailBot](https://github.com/nathanallmont/MeshMailBot) keeps messages for people whose node is off |
 | Compact data | Apps send positions, statuses, readings and short notes in far fewer bytes than text: [DATA-FORMAT.md](DATA-FORMAT.md) |
 | Phone access | A companion can accept the MeshCore app from listed phone addresses on the home network, and shows the ones it refused, with an Allow button |
