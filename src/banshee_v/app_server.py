@@ -23,7 +23,7 @@ from banshee_v.advert import refusal
 from banshee_v.app_role import AppRefusedError, Stream
 from banshee_v.classes import BULK, CHAT, NAMES, Class
 from banshee_v.compact import CompactError
-from banshee_v.envelope import COMPACT, KINDS, NOTE, EnvelopeError
+from banshee_v.envelope import COMPACT, FILE, KINDS, NOTE, EnvelopeError
 from banshee_v.notes import NoteError
 from banshee_v.settings import LOOPBACK
 from banshee_v.switch import TxResult
@@ -279,7 +279,7 @@ async def send_data(request: web.Request) -> web.StreamResponse:
     to, channel = _text(body, "to"), _text(body, "channel")
     if to is not None and channel is not None:
         raise AppRefusedError(400, "give to or channel, or neither for the public channel")
-    kind = next((k for k in KINDS.values() if k.name == body.get("kind")), None)
+    kind = next((k for k in KINDS.values() if k is not FILE and k.name == body.get("kind")), None)
     if kind is None:
         raise AppRefusedError(400, "no such kind of data")
     klass = _class(body, kind.klass)

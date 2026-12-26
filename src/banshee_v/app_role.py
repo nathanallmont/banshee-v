@@ -21,7 +21,7 @@ from banshee_v import carriers, compact, notes
 from banshee_v.classes import CHAT, Class
 from banshee_v.companion_state import PersistentCompanion
 from banshee_v.data_link import DataLink, Sent
-from banshee_v.envelope import COMPACT, KINDS, NOTE, Kind, Message, Source
+from banshee_v.envelope import COMPACT, FILE, KINDS, NOTE, Kind, Message, Source
 from banshee_v.known_paths import KnownPaths
 from banshee_v.roles import CompanionRole
 from banshee_v.settings import LOOPBACK
@@ -320,7 +320,10 @@ class AppRole(CompanionRole):
             known = (
                 topic in ("messages", "delivered", "adverts")
                 or (what == "channel" and name in self.channels())
-                or (what == "data" and any(kind.name == name for kind in KINDS.values()))
+                or (
+                    what == "data"
+                    and any(kind.name == name for kind in KINDS.values() if kind is not FILE)
+                )
             )
             if not known:
                 raise AppRefusedError(400, f"no such topic: {topic[:60]}")
@@ -409,6 +412,8 @@ class AppRole(CompanionRole):
         import base64
 
         if to is not None and to != self.public_key():
+            return
+        if message.kind is FILE:
             return
         where, key = source
         channel = None

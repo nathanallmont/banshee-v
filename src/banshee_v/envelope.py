@@ -14,7 +14,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
-from banshee_v import compact, notes
+from banshee_v import compact, file_codec, notes
 from banshee_v.classes import BULK, Class
 
 log = logging.getLogger(__name__)
@@ -83,8 +83,9 @@ TEST = Kind(0, "test", public=True, clear=True)
 COMPACT = Kind(3, "compact", chat=True, readable=compact.readable)
 # Item 20: short notes. Never public either: people expect their words to be private.
 NOTE = Kind(2, "note", chat=True, readable=notes.readable)
-# Items 19 to 21 add theirs here as they are built, at the numbers DATA-FORMAT.md sets aside.
-KINDS: dict[int, Kind] = {kind.number: kind for kind in (TEST, NOTE, COMPACT)}
+# Item 21: files, in pieces of their own so that a lost one does not lose the rest.
+FILE = Kind(4, "file", readable=file_codec.readable)
+KINDS: dict[int, Kind] = {kind.number: kind for kind in (TEST, NOTE, COMPACT, FILE)}
 
 
 @dataclass(frozen=True)

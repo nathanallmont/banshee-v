@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
-from banshee_v.envelope import EnvelopeError, Kind, Signer, Source, pack
+from banshee_v.envelope import HEADER_BYTES, EnvelopeError, Kind, Signer, Source, pack
 
 if TYPE_CHECKING:
     from openhop_core.protocol.identity import LocalIdentity
@@ -124,6 +124,14 @@ def to_channel(
         )
         for envelope in pack(kind, data, message_id, CHANNEL_ROOM, signer=signer, **flags)
     ]
+
+
+def channel_packet_bytes(size: int) -> int:
+    """How long a one-piece channel packet is when sent, with this much of a kind's own data."""
+    from openhop_core.protocol.constants import CIPHER_BLOCK_SIZE, CIPHER_MAC_SIZE
+
+    blocks = -(-(_FRAME.size + HEADER_BYTES + size) // CIPHER_BLOCK_SIZE)
+    return 3 + int(CIPHER_MAC_SIZE + blocks * CIPHER_BLOCK_SIZE)  # Header, path length, channel.
 
 
 def to_node(
