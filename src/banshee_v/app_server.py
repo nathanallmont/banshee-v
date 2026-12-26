@@ -24,6 +24,7 @@ from banshee_v.app_role import AppRefusedError, Stream
 from banshee_v.classes import BULK, CHAT, NAMES, Class
 from banshee_v.compact import CompactError
 from banshee_v.envelope import COMPACT, FILE, KINDS, NOTE, EnvelopeError
+from banshee_v.file_codec import FileError
 from banshee_v.notes import NoteError
 from banshee_v.settings import LOOPBACK
 from banshee_v.switch import TxResult
@@ -168,6 +169,13 @@ def _text(body: dict[str, Any], key: str, *, needed: bool = False) -> str | None
     return value
 
 
+def _base64(body: dict[str, Any]) -> bytes:
+    try:
+        return base64.b64decode(_text(body, "data", needed=True) or "", validate=True)
+    except (binascii.Error, ValueError):
+        raise AppRefusedError(400, "data must be base64") from None
+
+
 def _class(body: dict[str, Any], default: Class) -> Class:
     name = body.get("class", NAMES[default])
     if not isinstance(name, str) or name not in CLASSES:
@@ -294,10 +302,7 @@ async def send_data(request: web.Request) -> web.StreamResponse:
         return await _send_compact(request.app[APP], body, receiver, channel, klass)
     if kind is NOTE:
         return await _send_note(request.app[APP], body, receiver, channel, klass)
-    try:
-        data = base64.b64decode(_text(body, "data", needed=True) or "", validate=True)
-    except (binascii.Error, ValueError):
-        raise AppRefusedError(400, "data must be base64") from None
+    data = _base64(body)
     try:
         sent = await request.app[APP].send_data(
             kind, data, to=receiver, channel=channel, klass=klass
@@ -333,6 +338,42 @@ async def _send_note(
     except (NoteError, EnvelopeError) as err:
         raise AppRefusedError(400, str(err)) from None
     return _answer(sent.last, pieces=sent.pieces, of=sent.of)
+
+
+async def files(request: web.Request) -> web.StreamResponse:
+    """Item 21 AC12: the files offered and held, without their contents."""
+    return web.json_response({"files": request.app[APP].files().snapshot()})
+
+
+async def offer_file(request: web.Request) -> web.StreamResponse:
+    body, role = await _body(request), request.app[APP]
+    channel, name = _text(body, "channel", needed=True), _text(body, "name", needed=True)
+    data = _base64(body)
+    try:
+        ref = role.files().offer(role.name, str(channel), str(name), data)
+    except FileError as err:
+        raise AppRefusedError(400, str(err)) from None
+    return web.json_response({"id": ref})
+
+
+async def one_file(request: web.Request) -> web.StreamResponse:
+    """A file held whole; or ask for one; or stop a fetch or drop a file."""
+    role, ref = request.app[APP], request.match_info["id"]
+    share = role.files()
+    file = next((f for f in share.snapshot() if f["id"] == ref), None)
+    if file is None:
+        raise AppRefusedError(404, "no such file; it may have expired")
+    if request.method == "GET":
+        try:
+            name, data = share.saved(ref)
+        except FileError as err:
+            raise AppRefusedError(409, str(err)) from None
+        return web.json_response({"name": name, "data": base64.b64encode(data).decode()})
+    if request.method == "POST":
+        share.get(ref, role.name)
+    else:
+        share.remove(ref)
+    return web.json_response({"result": "ok"})
 
 
 async def events(request: web.Request) -> web.StreamResponse:
@@ -401,6 +442,11 @@ async def serve(role: AppRole, port: int) -> AsyncIterator[tuple[str, int]]:
     app.router.add_delete("/v1/channels/{name}", leave)
     app.router.add_post("/v1/messages", sends.limited(send_message))
     app.router.add_post("/v1/data", sends.limited(send_data))
+    app.router.add_get("/v1/files", files)
+    app.router.add_post("/v1/files", offer_file)
+    app.router.add_get("/v1/files/{id}", one_file)
+    app.router.add_post("/v1/files/{id}/get", one_file)
+    app.router.add_delete("/v1/files/{id}", one_file)
     app.router.add_get("/v1/events", events)
     runner = web.AppRunner(app, access_log=None, shutdown_timeout=1.0)
     try:

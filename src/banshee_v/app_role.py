@@ -22,6 +22,7 @@ from banshee_v.classes import CHAT, Class
 from banshee_v.companion_state import PersistentCompanion
 from banshee_v.data_link import DataLink, Sent
 from banshee_v.envelope import COMPACT, FILE, KINDS, NOTE, Kind, Message, Source
+from banshee_v.file_share import FileShare
 from banshee_v.known_paths import KnownPaths
 from banshee_v.roles import CompanionRole
 from banshee_v.settings import LOOPBACK
@@ -198,6 +199,8 @@ class AppRole(CompanionRole):
         self._last_active: float | None = None
         self._last_sent = compact.LastSent()
         self._awaited: OrderedDict[int, bytes] = OrderedDict()  # Confirmations, and who from.
+        self._files: FileShare | None = None  # Item 21: gone when the role stops.
+        self._file_said: dict[str, tuple[str, str]] = {}
 
     # What the admin screen shows (AC8).
 
@@ -249,9 +252,14 @@ class AppRole(CompanionRole):
             changed(lambda *_: companion.mark_changed())
         await companion.start()
         tasks = [asyncio.create_task(companion.keep_saved())]
-        leave = (
-            self.host.data.on_message(self._on_data, self.name) if self.host.data else lambda: None
-        )
+        leaves: list[Callable[[], None]] = []
+        if self.host.data is not None:
+            self._files = FileShare(
+                self.host.data, allowed=lambda: self._data_channels, on_change=self._on_file
+            )
+            tasks.append(asyncio.create_task(self._files.run()))
+            for listener in (self._on_data, self._files.heard):
+                leaves.append(self.host.data.on_message(listener, self.name))
         try:
             async with serve(self, self._port) as address:
                 self._companion, self._radio, self.listening = companion, radio, address
@@ -264,8 +272,10 @@ class AppRole(CompanionRole):
                     if self._stream is not None:
                         self._stream.close()
         finally:
-            self._companion = self._radio = None
-            leave()
+            self._companion = self._radio = self._files = None
+            self._file_said.clear()
+            for leave in leaves:
+                leave()
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
@@ -318,7 +328,7 @@ class AppRole(CompanionRole):
         for topic in topics:
             what, _, name = topic.partition(":")
             known = (
-                topic in ("messages", "delivered", "adverts")
+                topic in ("messages", "delivered", "adverts", "files")
                 or (what == "channel" and name in self.channels())
                 or (
                     what == "data"
@@ -440,6 +450,15 @@ class AppRole(CompanionRole):
             event["data"] = base64.b64encode(message.data).decode()
         self._give(f"data:{message.kind.name}", event)
 
+    def _on_file(self, file: dict[str, Any]) -> None:
+        """Item 21 AC12: a new file, or a change of state or note, but not each piece."""
+        said = (file["state"], file["note"])
+        if len(self._file_said) > MAX_BACKLOG:  # Mostly files long gone; at worst told twice.
+            self._file_said.clear()
+        if self._file_said.get(file["id"]) != said:
+            self._file_said[file["id"]] = said
+            self._give("files", {"type": "file", **file})
+
     def _channel_named(self, key: bytes) -> str | None:
         """The private data channel with this key, if this app may use it."""
         held = self.host.data.channels if self.host.data else None
@@ -497,6 +516,11 @@ class AppRole(CompanionRole):
             raise AppRefusedError(404, "no such channel")
         companion.remove_channel(index)
         companion.mark_changed()
+
+    def files(self) -> FileShare:
+        if self._files is None:
+            raise AppRefusedError(503, "the app's node is not on the air")
+        return self._files
 
     async def send_text(
         self, text: str, *, to: str | None, channel: str | None, klass: Class = CHAT
