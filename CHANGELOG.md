@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- File transfer, first part (item 21): files up to 5,000 bytes can go over a private data channel. One small packet offers the file; its pieces are sent only when someone asks, always behind chat and using at most half the node's airtime share. Any set of pieces as large as the file rebuilds it, so lost ones need not be named, and any system that has fetched it can pass it on. Nothing on the screen or for apps uses it yet. DATA-FORMAT.md has the bytes.
+
 ## 0.4.0
 
 Before updating from 0.3.0:

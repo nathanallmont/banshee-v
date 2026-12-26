@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from banshee_v.classes import NAMES, Class
 from banshee_v.connections import Connections
 from banshee_v.data_link import DataLink
+from banshee_v.file_share import FileShare
 from banshee_v.repeater_checks import CheckRefusedError, RepeaterChecks, signal_levels
 from banshee_v.reports import Reports
 from banshee_v.savings import DAY_S, HOUR_S
@@ -87,6 +88,8 @@ class Console:
         self.data = data or DataLink.for_settings(lambda: self.settings)
         self._reports = Reports()
         self.data.on_message(self._reports.heard)
+        self.files = FileShare(self.data)  # Item 21.
+        self.data.on_message(self.files.heard)
         self.modem = "starting"  # Set by the service's health loop.
 
     def attach(

@@ -177,6 +177,7 @@ async def run_service(
     background = [
         asyncio.create_task(echoes.keep_flushed()),
         asyncio.create_task(checks.keep_names_saved()),
+        asyncio.create_task(console.files.run()),
     ]
     if routes is not None:
         background.append(asyncio.create_task(routes.keep_written()))
@@ -270,6 +271,7 @@ async def _run_radio(
         manager.send_as,
         1 if hash_mode is None else hash_mode + 1,
         lambda size: time_on_air_s(settings.lora, size),
+        budget.wait_for_part,
     )
     if control is not None:
         control.attach(manager, budget, settings)

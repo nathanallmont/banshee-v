@@ -61,7 +61,7 @@ In a `REQ` the frame follows MeshCore's 4-byte time and 1-byte request code. A d
 | 1 | Mailbox | Set aside |
 | 2 | Note: a short text (below) | In use |
 | 3 | Compact: readings, a position and a status (below) | In use |
-| 4 | File piece | Set aside |
+| 4 | File: offers, requests and pieces of small files (below) | In use |
 
 Drop a version, kind or flag you do not know, quietly.
 
@@ -126,6 +126,28 @@ A short text from one node. It goes on a private channel or to one node, never o
 
 - Compress a note only if that makes it shorter, counting the model's byte; the envelope's flag 0x04 says which it is.
 - Drop a note with no text, with text that is not UTF-8, has a zero byte or is too long, or with a model you do not have.
+
+## File
+
+A file of at most 5,000 bytes. It goes on a private channel only. Each message below is an envelope of its own, never split and never compressed: a lost piece does not lose the rest.
+
+| Message | First byte | After the file's id |
+| --- | --- | --- |
+| Offer | 0 | Size (2, little-endian), then the name in UTF-8, at most 60 bytes |
+| Want | 1 | How many pieces are still needed (1), and the first piece number to send (1) |
+| Piece | 2 | Piece number (1, from 0 to 254), then the piece |
+| Later | 3 | Minutes until the sender has airtime again (1) |
+
+The id is the first 8 bytes of the SHA-256 of the file. It comes after the first byte in all four.
+
+- A file of `size` bytes has `k = ceil(size / 151)` pieces, each `ceil(size / k)` bytes; the last is padded with zeros. These are numbers 0 to `k - 1`.
+- Numbers `k` to 254 are spares. In GF(256) with polynomial 0x11D, spare `n` is the sum over each piece `j` below `k` of `piece[j] / (n xor j)`, byte by byte. Any `k` different numbers rebuild the file.
+- Check the rebuilt file against its id, and give up on it if they differ. A channel does not prove who sent a piece.
+- Send pieces only when asked: as many as needed and a quarter more, counting up from the number asked for (after 254 comes 0), with a gap after each for repeaters to pass it on.
+- Whoever offered the file answers first. Anyone else who has it waits 30 to 60 seconds, and stays quiet if they hear a piece of it.
+- Asked again while still sending, send what is left and only as many more as are missing.
+- Still short after 3 minutes with nothing heard, ask again, 3 times at most. After a Later, wait that long as well; that ask does not count.
+- Treat the name as text from a stranger: no folders, no control characters. Never open the file by itself.
 
 ## Text model
 

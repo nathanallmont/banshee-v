@@ -169,6 +169,13 @@ class AirtimeBudget:
             return Decision(False, "over_total", total_wait)
         return Decision(False, "over_role_share", max(min(own_wait, pool_wait), total_wait))
 
+    def wait_for_part(self, role: str, airtime_s: float, part: float) -> float:
+        """Seconds until this fits in a part of the role's own share (item 21: a file leaves the
+        rest for the node's chat); infinite if it never will."""
+        now = self._tick()
+        own = [u for u in self._uses if u.role == role and not u.borrowed]
+        return self._fit_wait(own, part * self._share_s[role], airtime_s, now)
+
     def pool_s(self) -> float:
         """Airtime per window that no role is given: what a busy role may borrow."""
         return max(0.0, self._total_s - sum(self._share_s.values()))

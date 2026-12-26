@@ -17,6 +17,7 @@ from banshee_v import carriers, notes, text_model
 from banshee_v.channel_keys import ChannelKeys, file_for
 from banshee_v.classes import Class
 from banshee_v.envelope import (
+    FILE,
     KINDS,
     EnvelopeError,
     Kind,
@@ -39,6 +40,7 @@ log = logging.getLogger(__name__)
 
 # Where a message came from, the message, and which of our nodes it was for if it named one.
 Listener = Callable[[Source, Message, bytes | None], None]
+FILE_PART = 0.5  # Item 21: a file's pieces leave half of the node's share for its chat.
 SEEN_KEPT = 500  # Packets remembered, ours and others', so a repeat is not read again.
 
 
@@ -100,6 +102,10 @@ def _unknown(_size: int) -> float:
     return 0.0
 
 
+def _no_wait(_role: str, _airtime_s: float, _part: float) -> float:
+    return 0.0
+
+
 class DataLink:
     """The service's end of the banshee-v data format; kept across radio restarts."""
 
@@ -125,6 +131,7 @@ class DataLink:
         self._send: Send | None = None
         self._flood_hash_size = 1
         self._airtime_s: Callable[[int], float] = _unknown
+        self._wait_for_part: Callable[[str, float, float], float] = _no_wait
         self.savings = Savings()
 
     @classmethod
@@ -140,11 +147,24 @@ class DataLink:
         send: Send,
         flood_hash_size: int = 1,
         airtime_s: Callable[[int], float] | None = None,
+        wait_for_part: Callable[[str, float, float], float] | None = None,
     ) -> None:
         """Called by the service each time the radio (re)starts; airtime_s is a packet's time on
-        the air, from its size."""
+        the air, from its size; wait_for_part is the budget's."""
         self._send, self._flood_hash_size = send, flood_hash_size
         self._airtime_s = airtime_s or _unknown
+        self._wait_for_part = wait_for_part or _no_wait
+
+    def airtime_for(self, size: int) -> float:
+        """The time on the air of one channel packet with this much of a kind's own data."""
+        return self._airtime_s(carriers.channel_packet_bytes(size))
+
+    def bulk_wait_s(self, role: str, size: int) -> float:
+        """How long until a role may send a file's piece; infinite if never, 0 if now."""
+        try:
+            return self._wait_for_part(role, self.airtime_for(size), FILE_PART)
+        except KeyError:  # Not on the air now: the send itself says so.
+            return 0.0
 
     def on_message(self, listener: Listener, role: str | None = None) -> Callable[[], None]:
         """Give each message to a listener, until the function returned is called; not those the
@@ -176,7 +196,8 @@ class DataLink:
         message = self._rebuilder.accept(found.source, found.envelope)
         if message is None:
             return
-        log.info("banshee-v %s data received (%s)", message.kind.name, found.source[0])
+        level = logging.DEBUG if message.kind is FILE else logging.INFO  # One a piece is too many.
+        log.log(level, "banshee-v %s data received (%s)", message.kind.name, found.source[0])
         self.savings.heard(message.kind)
         self._give(found, message, sender=None)
 
