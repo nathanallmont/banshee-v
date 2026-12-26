@@ -24,6 +24,7 @@ from banshee_v.data_link import DataLink, Sent
 from banshee_v.envelope import COMPACT, FILE, KINDS, NOTE, Kind, Message, Source
 from banshee_v.file_share import FileShare
 from banshee_v.known_paths import KnownPaths
+from banshee_v.packed_chat import PackedPeers
 from banshee_v.roles import CompanionRole
 from banshee_v.settings import LOOPBACK
 from banshee_v.switch import TxResult, VirtualRadio
@@ -60,6 +61,7 @@ class AppHost:
         self.figures: Callable[[], dict[str, Any]] = dict  # The console's snapshot.
         self.mesh_map: Callable[[], dict[str, Any]] | None = None
         self.paths: KnownPaths | None = None  # Item 31.
+        self.packed: PackedPeers | None = None  # Item 28.
 
 
 @dataclass
@@ -237,6 +239,7 @@ class AppRole(CompanionRole):
             radio_config=self.radio_config,
             path_hash_mode=self._path_hash_mode,
             paths=self.host.paths,
+            packed=self.host.packed,
         )
         companion.on_message_event(self._on_message)
         companion.on_channel_message_event(self._on_channel_message)

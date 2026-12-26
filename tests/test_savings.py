@@ -34,6 +34,8 @@ NOTHING = {
     "compact_heard": 0,
     "notes_sent": 0,
     "notes_heard": 0,
+    "chat_sent": 0,
+    "chat_heard": 0,
 }
 
 
@@ -55,6 +57,8 @@ def test_each_window_counts_its_own_and_forgets() -> None:
         "compact_heard": 1,
         "notes_sent": 1,
         "notes_heard": 1,
+        "chat_sent": 0,
+        "chat_heard": 0,
     }
     clock.now += DAY
     assert savings.snapshot(DAY) == NOTHING

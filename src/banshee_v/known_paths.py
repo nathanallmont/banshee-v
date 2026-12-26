@@ -215,8 +215,11 @@ class KnownPathSends(_Base):  # type: ignore[misc]
         self._give_up(key, this)
         log.info("a message along a known path was not confirmed; flooding it")
         await super().send_text_message(
-            key, text, PLAIN, SECOND_TRY | (attempt & 0x7F), False, this.timestamp
+            key, text, PLAIN, self._second_try(key, this, attempt), False, this.timestamp
         )
+
+    def _second_try(self, _key: bytes, _this: _Try, attempt: int) -> int:
+        return SECOND_TRY | (attempt & 0x7F)
 
     async def _try_confirm_send(self, crc: int) -> bool:
         confirmed = bool(await super()._try_confirm_send(crc))

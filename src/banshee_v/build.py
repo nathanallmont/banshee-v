@@ -35,7 +35,7 @@ SYNC_WORD = 0x12
 
 
 def build_roles(settings: Settings, host: AppHost | None = None) -> dict[str, Role]:
-    """host: what apps (item 27) and companions (item 31) may use of the service."""
+    """host: what apps (item 27) and companions (items 28 and 31) may use of the service."""
     roles: dict[str, Role] = {}
     keys: dict[str, bytes] = {}
     taken = _first_bytes_in_use(settings)
@@ -51,6 +51,7 @@ def build_roles(settings: Settings, host: AppHost | None = None) -> dict[str, Ro
                 radio_config=radio_config(settings),
                 path_hash_mode=path_hash_mode(settings),
                 paths=host.paths if host is not None else None,
+                packed=host.packed if host is not None else None,
             )
             roles[spec.name] = companion
             keys[spec.name] = companion.public_key()

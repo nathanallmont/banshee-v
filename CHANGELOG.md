@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Compressed chat (item 28): a direct message from a companion or an app to another banshee-v companion or app is compressed when that makes it shorter on the air, with the same text model as notes. It stays inside MeshCore's own encryption, and the phone app at either end sees an ordinary message. If it is not confirmed (the other end may run an older banshee-v), the same message goes once more as plain text, and that person gets plain text for 24 hours. Messages to anyone else, to room servers and on channels are unchanged. "Radio savings" counts it.
 - File transfer (item 21): send a small file or photo to another banshee-v system over the radio, on a private data channel, from the new Files panel on the home page. Files are at most 5,000 bytes; a photo is shrunk to fit in your browser, which also leaves its location out. One small packet offers the file, and its pieces are sent only when someone presses Get, always behind chat and using at most half the node's airtime share. Any set of pieces as large as the file rebuilds it, so lost ones are made up for by spares, and any system that has fetched it can pass it on. Files are kept in memory for 24 hours, 20 at most, and are only ever offered to save. Stock MeshCore phones can't open them. Apps can offer and fetch files too. DATA-FORMAT.md has the bytes and APP-INTERFACE.md the requests.
 
 ## 0.4.0
