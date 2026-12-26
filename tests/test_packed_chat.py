@@ -347,6 +347,24 @@ def test_ac6_the_phones_own_second_try_is_plain_and_takes_the_place_of_ours(
     run(tmp_path, monkeypatch, body)
 
 
+def test_ac6_another_message_in_the_same_second_is_not_a_second_try(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def body(h: Host) -> None:
+        await h.meet()
+        companion = h.apps["bot"]._companion
+        assert companion is not None
+        for text in (TEXT, f"{TEXT}, sorry"):
+            await companion.send_text_message(
+                FRIEND_KEY, text, attempt=0, wait_for_ack=False, timestamp=1_900_000_000
+            )
+        assert types(h) == [PACKED, 0] and peers(h).may(FRIEND_KEY)
+        await until(lambda: len(types(h)) == 3)  # The first, as plain text.
+        assert texts(h)[2][1].rstrip(b"\0") == TEXT.encode()
+
+    run(tmp_path, monkeypatch, body)
+
+
 def test_ac4_a_send_refused_or_withdrawn_is_not_followed_by_another(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

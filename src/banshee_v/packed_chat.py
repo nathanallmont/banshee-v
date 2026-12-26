@@ -108,6 +108,7 @@ class _Packed:
 
     key: bytes
     timestamp: int
+    text: str
     body: bytes  # What is encrypted in place of openHop's.
     proxy: Any
     before: int = 0  # The packet's bytes as text, and as sent.
@@ -149,9 +150,11 @@ class PackedSends(KnownPathSends):
         key = bytes(pub_key)
         again = None if timestamp is None else self._gone.get((key, timestamp))
         body = None
-        if again is not None:  # AC6: the phone is trying again itself.
+        if again is not None:  # AC6: most likely the phone trying again itself.
             under_way = self._tries.get(key)
-            if under_way is not None and under_way.timestamp == timestamp:
+            if again.text != text:
+                pass  # Another message in the same second: that one goes on, this one is plain.
+            elif under_way is not None and under_way.timestamp == timestamp:
                 self._stop(again)  # Known path first counts it against the path.
             else:
                 self._miss(again)
@@ -167,6 +170,7 @@ class PackedSends(KnownPathSends):
         this = _Packed(
             key,
             timestamp,
+            text,
             PacketBuilder._pack_timestamp_data(timestamp, flags, body),
             self.contacts.get_proxy_by_key(key),
         )
