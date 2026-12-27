@@ -31,7 +31,7 @@ def reply(message: str, status: int = 200, *, reload: bool = False) -> web.Respo
     )
 
 
-async def _form(request: web.Request) -> Form:
+async def posted_form(request: web.Request) -> Form:
     posted = await request.post()
     return {key: value for key, value in posted.items() if isinstance(value, str)}
 
@@ -44,7 +44,7 @@ def changing(action: Action, *, reload: bool = True) -> Callable[[web.Request], 
         if control is None:
             raise web.HTTPNotFound()
         try:
-            message = await action(request, control, await _form(request))
+            message = await action(request, control, await posted_form(request))
         except KeyError:
             raise web.HTTPNotFound() from None
         except SettingsConflictError as err:
@@ -192,7 +192,7 @@ async def restart_radio(request: web.Request, control: Control, form: Form) -> s
 async def change_password(request: web.Request) -> web.StreamResponse:
     """AC15: needs the current password; wrong ones count toward the sign-in lock."""
     try:
-        return reply(await _new_password(request, await _form(request)))
+        return reply(await _new_password(request, await posted_form(request)))
     except AuthError as err:
         return reply(f"Not changed: {err}", 400)
 
@@ -254,7 +254,7 @@ def disposition(filename: str, ascii_name: str) -> str:
     return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename, safe='')}"
 
 
-async def _password_again(request: web.Request) -> web.Response | None:
+async def password_again(request: web.Request) -> web.Response | None:
     """Console security AC6: the admin password once more before a key leaves; a refusal or None.
 
     A wrong one counts towards the sign-in lock of the address that sent it (AC5).
@@ -277,7 +277,7 @@ async def show_key(request: web.Request) -> web.StreamResponse:
     # An unknown role is a 404 before any password is asked.
     if not any(r.name == name for r in _control(request).settings.roles):
         raise web.HTTPNotFound()
-    if (refused := await _password_again(request)) is not None:
+    if (refused := await password_again(request)) is not None:
         return refused
     try:
         key = identity.export_key(_control(request), name, str(request.remote))
@@ -296,7 +296,7 @@ async def show_token(request: web.Request) -> web.StreamResponse:
     spec = next((r for r in _control(request).settings.roles if r.name == name), None)
     if spec is None or spec.kind != "app" or spec.token_file is None:
         raise web.HTTPNotFound()
-    if (refused := await _password_again(request)) is not None:
+    if (refused := await password_again(request)) is not None:
         return refused
     try:
         token = await asyncio.to_thread(load_or_create_token, spec.token_file)
@@ -314,7 +314,7 @@ async def download_backup(request: web.Request) -> web.StreamResponse:
     name = request.match_info["name"]
     if not any(r.name == name for r in _control(request).settings.roles):
         raise web.HTTPNotFound()
-    if (refused := await _password_again(request)) is not None:
+    if (refused := await password_again(request)) is not None:
         return refused
     try:
         backup = identity.export_role_backup(_control(request), name, str(request.remote))
@@ -349,10 +349,10 @@ async def show_channel_key(request: web.Request) -> web.StreamResponse:
     """The channel's key, to share with another operator; needs the password again."""
     _control(request)
     try:
-        name = _held_channel(request, await _form(request))
+        name = _held_channel(request, await posted_form(request))
     except KeyError:
         raise web.HTTPNotFound() from None
-    if (refused := await _password_again(request)) is not None:
+    if (refused := await password_again(request)) is not None:
         return refused
     log.info("admin showed a data channel's key to %s", request.remote)
     key = request.app[CONSOLE].data.channels.key(name).hex()

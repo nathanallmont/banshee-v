@@ -7,6 +7,7 @@ from html import escape
 from typing import Any
 
 from banshee_v.channel_keys import MAX_NAME
+from banshee_v.channels import MAX_NAME_BYTES
 from banshee_v.web.forms import choice, field, form, hidden
 from banshee_v.web.manage_pages import (
     add_role_form,
@@ -156,6 +157,37 @@ def _say_form(role: dict[str, Any], csrf: str) -> str:
     )
 
 
+CHANNEL_KINDS = [
+    ("public", "Public"),
+    ("hashtag", "Hashtag channel"),
+    ("join", "Join a private channel"),
+    ("create", "Create a private channel"),
+]
+
+
+def _channel_forms(role: dict[str, Any], csrf: str) -> str:
+    """Item 33: console.js lists the channels as text, and shows the boxes each kind needs."""
+    if role["kind"] != "companion":
+        return ""
+    name = str(role["name"])
+    scope = f"channel-{name}"
+    box = {"scope": scope, "autocomplete": "off", "spellcheck": "false", "data_clear": ""}
+    return (
+        f'<div class="edit-form channels" data-channels="/roles/{escape(name)}/channels" hidden>'
+        '<h3 class="facts-head">Channels joined</h3><ul data-f="channel-list"></ul>'
+        '<p class="note" data-f="channel-note" role="status" aria-live="polite"></p></div>'
+        f'<form method="post" action="/roles/{escape(name)}/channels/add" '
+        'class="act edit-form add-channel" hidden>'
+        + hidden(csrf, None)
+        + '<h3 class="facts-head">Add a channel</h3>'
+        + choice("kind", "Kind", CHANNEL_KINDS, "hashtag", scope)
+        + field("name", "Name", maxlength=MAX_NAME_BYTES, required="", **box)
+        + field("key", "Key", placeholder="32 hex characters", required="", **box)
+        + '<p class="hint" data-f="channel-hint"></p>'
+        '<button type="submit">Add channel</button></form>'
+    )
+
+
 def _role_panel(
     role: dict[str, Any], csrf: str, version: str | None, host: str | None = None
 ) -> str:
@@ -200,7 +232,7 @@ def _role_panel(
         + "</dl>"
     )
     inner = _connections(role, csrf) + facts + advert
-    inner += _say_form(role, csrf) + role_editor(role, csrf, version)
+    inner += _say_form(role, csrf) + _channel_forms(role, csrf) + role_editor(role, csrf, version)
     return _panel(f"role-{name}", name, inner, tag=str(role["kind"]), role=name)
 
 
