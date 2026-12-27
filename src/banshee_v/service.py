@@ -28,7 +28,8 @@ from banshee_v.files import write_atomic
 from banshee_v.known_paths import KnownPaths
 from banshee_v.marker import MARKED_NODES
 from banshee_v.packed_chat import PackedPeers
-from banshee_v.repeater_checks import RepeaterChecks
+from banshee_v.relay_watch import RelayWatch
+from banshee_v.repeater_checks import RepeaterChecks, signal_levels
 from banshee_v.roles import Role, RoleManager
 from banshee_v.route_map import RouteMap
 from banshee_v.send_rules import HEARD_FLOODS, OWN_PACKETS, SKIP_WINDOW_S, DirectSends
@@ -46,10 +47,12 @@ def on_heard(
     routes: RouteMap | None = None,
     checks: RepeaterChecks | None = None,
     data: DataLink | None = None,
+    watch: RelayWatch | None = None,
 ) -> Callable[[bytes, int | None, float | None], None]:
     """Every packet heard goes to the records of floods heard (item 18) and marked nodes (item 12),
-    the echo tracker (item 6), the route map (item 18), the repeater checks (item 30) and banshee-v
-    data (item 26), in that order so a failure in a later one costs the others nothing."""
+    the echo tracker (item 6), the route map (item 18), the repeater checks (item 30), banshee-v
+    data (item 26) and the relay watch, in that order so a failure in a later one costs the
+    others nothing."""
 
     def heard(packet: bytes, rssi: int | None, snr: float | None) -> None:
         HEARD_FLOODS.heard(packet)
@@ -62,6 +65,8 @@ def on_heard(
             checks.heard(packet, rssi, snr)
         if data is not None:
             data.heard(packet, rssi, snr)
+        if watch is not None:
+            watch.heard(packet, rssi, snr)
 
     return heard
 
@@ -180,6 +185,14 @@ async def run_service(
         saved=data.chat_saved,
         read=data.chat_read,
     )
+    watch = None  # The safety net's listening test, off unless the settings name its file.
+    if settings.relay_watch is not None:
+        watch = RelayWatch(
+            settings.relay_watch,
+            least_snr=signal_levels(settings.lora.spreading_factor)["ok"],
+            own_keys=data.own_keys,
+            we_sent=OWN_PACKETS.is_ours,
+        )
     admin: list[Any] = []  # The admin screen's runner, once started; it outlives radio restarts.
     background = [
         asyncio.create_task(echoes.keep_flushed()),
@@ -188,6 +201,8 @@ async def run_service(
     ]
     if routes is not None:
         background.append(asyncio.create_task(routes.keep_written()))
+    if watch is not None:
+        background.append(asyncio.create_task(watch.keep_written()))
     try:
         while True:
             await _run_radio(
@@ -201,6 +216,7 @@ async def run_service(
                 routes,
                 build,
                 apps.paths,
+                watch,
             )
             if stop.is_set() or control is None or not control.restart.is_set():
                 return
@@ -228,6 +244,7 @@ async def _run_radio(
     routes: RouteMap | None,
     build: Callable[[Settings], Mapping[str, Role]],
     paths: KnownPaths | None = None,
+    watch: RelayWatch | None = None,
 ) -> None:
     """One run of the radio and its roles, until stop or a restart."""
     roles = build(settings)
@@ -261,7 +278,7 @@ async def _run_radio(
         on_sent_by=on_sent_by(
             echoes.sent if echoes else None, direct, is_repeater, console.data.sent
         ),
-        on_heard=on_heard(echoes, routes, console.checks, console.data),
+        on_heard=on_heard(echoes, routes, console.checks, console.data, watch),
         listen=settings.listen_rules,
     )
     manager = RoleManager(switch, roles, stale_after_s=settings.stale_after_s)

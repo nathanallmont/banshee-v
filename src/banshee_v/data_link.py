@@ -166,8 +166,11 @@ class DataLink:
         except KeyError:  # Not on the air now: the send itself says so.
             return 0.0
 
+    def own_keys(self) -> list[bytes]:
+        return [bytes(node.get_public_key()) for node in self._nodes]
+
     def is_ours(self, key: bytes) -> bool:
-        return any(bytes(node.get_public_key()) == key for node in self._nodes)
+        return key in self.own_keys()
 
     def chat_saved(self, before: int, after: int) -> None:
         """Item 28: a direct message confirmed, and its packet's bytes as text and compressed."""
