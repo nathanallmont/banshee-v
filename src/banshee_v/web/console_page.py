@@ -387,7 +387,9 @@ def _link(csrf: str, host: str | None) -> str:
         '<div class="half"><dt>Since</dt><dd data-f="link-since">-</dd></div>'
         '<div><dt>Sent, 24 hours</dt><dd data-f="link-sent">-</dd></div>'
         '<div><dt>Received</dt><dd data-f="link-received">-</dd></div>'
-        '<div class="half"><dt>Airtime saved</dt><dd data-f="link-airtime">-</dd></div></dl>'
+        '<div class="half"><dt>Airtime saved</dt><dd data-f="link-airtime">-</dd></div>'
+        '<div class="half"><dt>Nodes its radio hears</dt><dd data-f="link-heard">-</dd></div>'
+        '<div class="half"><dt>Nodes ours hears</dt><dd data-f="link-shares">-</dd></div></dl>'
         '<div data-link="nodes" hidden><h3 class="facts-head">Nodes at the other site</h3>'
         '<dl class="facts named" data-list="link-nodes"></dl></div>'
     )
@@ -430,6 +432,15 @@ def _link(csrf: str, host: str | None) -> str:
         )
         + '<button type="submit">Link</button></form>'
     )
+    share = "".join(
+        f'<form method="post" action="/link/share" class="act edit-form" data-link="{when}" '
+        f'hidden>{plain}<input type="hidden" name="share" value="{value}">'
+        f'<button type="submit" class="quiet">{label}</button></form>'
+        for when, value, label in (
+            ("share", "on", "Share the nodes our radio hears"),
+            ("unshare", "off", "Stop sharing the nodes our radio hears"),
+        )
+    )
     end = (
         '<form method="post" action="/link/end" class="act edit-form" '
         f'data-link="waiting up down" hidden>{plain}'
@@ -441,7 +452,7 @@ def _link(csrf: str, host: str | None) -> str:
         '<span class="fold-title">Site link</span>'
         '<span class="fold-note" data-f="link-note">messages to another site by internet</span>'
         "</button>"
-        + _panel("link", "Site link", f'{inner}<div class="edit">{make}{take}{end}</div>')
+        + _panel("link", "Site link", f'{inner}<div class="edit">{make}{take}{share}{end}</div>')
     )
 
 

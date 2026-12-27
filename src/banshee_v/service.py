@@ -51,11 +51,12 @@ def on_heard(
     checks: RepeaterChecks | None = None,
     data: DataLink | None = None,
     watch: RelayWatch | None = None,
+    link: SiteLink | None = None,
 ) -> Callable[[bytes, int | None, float | None], None]:
     """Every packet heard goes to the records of floods heard (item 18) and marked nodes (item 12),
     the echo tracker (item 6), the route map (item 18), the repeater checks (item 30), banshee-v
-    data (item 26) and the relay watch, in that order so a failure in a later one costs the
-    others nothing."""
+    data (item 26), the relay watch and the site link (item 34), in that order so a failure in a
+    later one costs the others nothing."""
 
     def heard(packet: bytes, rssi: int | None, snr: float | None) -> None:
         HEARD_FLOODS.heard(packet)
@@ -70,6 +71,8 @@ def on_heard(
             data.heard(packet, rssi, snr)
         if watch is not None:
             watch.heard(packet, rssi, snr)
+        if link is not None:
+            link.heard(packet, rssi, snr)
 
     return heard
 
@@ -276,15 +279,20 @@ async def _run_radio(
         skipped = getattr(manager.role(name), "relays_skipped", lambda: None)
         return skipped() is not None
 
+    def sent(packet: bytes) -> None:
+        OWN_PACKETS.note(packet)
+        if console.link is not None:
+            console.link.heard(packet)
+
     switch = RadioSwitch(
         radio,
         budget,
         settings.lora,
-        on_sent=OWN_PACKETS.note,
+        on_sent=sent,
         on_sent_by=on_sent_by(
             echoes.sent if echoes else None, direct, is_repeater, console.data.sent
         ),
-        on_heard=on_heard(echoes, routes, console.checks, console.data, watch),
+        on_heard=on_heard(echoes, routes, console.checks, console.data, watch, console.link),
         listen=settings.listen_rules,
     )
     manager = RoleManager(switch, roles, stale_after_s=settings.stale_after_s)

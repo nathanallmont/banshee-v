@@ -118,6 +118,8 @@ It is off until the two owners set it up, on "Site link" on the home page:
 
 Either owner can end the link at any time.
 
+"Share the nodes our radio hears" tells the other site which nodes are in range of yours, each from its own signed advert; a node drops off after 4 days unheard. It is groundwork for carrying messages between ordinary radios at the two sites. That isn't built yet, so for now it only shows the count. It is off until you press it, and the other owner decides for theirs.
+
 | | |
 | --- | --- |
 | What crosses | Direct messages between nodes the two sites host, their confirmations, and those nodes' names. No channels, no adverts heard on the air, nobody else's packets, no room servers or repeaters |
