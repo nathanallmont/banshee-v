@@ -443,8 +443,8 @@ def test_ac4_no_answer_in_time_sends_it_by_radio_and_it_is_shown_once(
         sent = await two.a.send(two.b.key())
         assert two.a.on_air() == []
         await until(lambda: two.a.confirmed == [sent.expected_ack])
-        assert two.a.on_air() == [TXT]
         await asyncio.sleep(0.5)
+        assert two.a.on_air().count(TXT) == 1  # MeshCore may tell the other end a path as well.
         assert two.b.shown == [("phone", "hello")]
         assert two.a.link.snapshot()["sent"] == 0
 
