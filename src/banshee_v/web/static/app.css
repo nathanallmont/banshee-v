@@ -200,8 +200,7 @@ label {
   margin-top: 10px;
 }
 input,
-select,
-textarea {
+select {
   font:
     400 15px "Manrope",
     sans-serif;
@@ -247,7 +246,6 @@ input::placeholder {
 }
 input:focus,
 select:focus,
-textarea:focus,
 button:focus-visible {
   outline: 2px solid var(--hi-accent-bright);
   outline-offset: 1px;
@@ -956,111 +954,6 @@ button.tile:hover {
 }
 .field label {
   margin-top: 0;
-}
-/* Item 32: the message takes the whole width; the question takes the place of Send. */
-.say {
-  grid-template-columns: minmax(0, 1fr);
-}
-.say[hidden],
-.say-sure[hidden] {
-  display: none;
-}
-.say .facts-head {
-  margin: 0;
-}
-.say select {
-  width: 100%;
-  max-width: 420px;
-}
-.say textarea {
-  resize: vertical;
-}
-.say .hint.over {
-  color: var(--hi-ember);
-}
-.say-sure p {
-  margin: 0 0 8px;
-  overflow-wrap: anywhere;
-}
-/* Item 33: the channels joined, each with its buttons; a question opens under its own row. */
-.channels {
-  grid-template-columns: minmax(0, 1fr);
-}
-.channels[hidden],
-.add-channel[hidden],
-.add-channel .field[hidden] {
-  display: none;
-}
-.channels .facts-head,
-.add-channel .facts-head {
-  grid-column: 1 / -1;
-  margin: 0;
-}
-.channels ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.channels li,
-.channels .ask {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-.channels li {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--hi-rule);
-}
-.channels .what {
-  flex: 1 1 200px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  overflow-wrap: anywhere;
-}
-.channels b {
-  font:
-    600 15px "JetBrains Mono",
-    monospace;
-  color: var(--hi-text);
-}
-.channels small {
-  font:
-    400 12px/1.5 "JetBrains Mono",
-    monospace;
-  color: var(--hi-text-dim);
-}
-.channels button {
-  width: auto;
-  margin: 0;
-}
-.channels .ask {
-  flex-basis: 100%;
-  flex-direction: row;
-  align-items: end;
-  padding: 4px 0 6px;
-}
-.channels .ask p {
-  flex-basis: 100%;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.channels .ask .field {
-  flex: 0 1 320px;
-}
-.channels .key {
-  overflow-wrap: anywhere;
-}
-.channels .note:empty,
-.say .note:empty {
-  margin: 0;
-  min-height: 0;
-}
-.add-channel .hint {
-  grid-column: 1 / -1;
-  margin: 0;
 }
 .panel details.edit {
   margin-top: 18px;

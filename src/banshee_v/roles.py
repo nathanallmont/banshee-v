@@ -15,7 +15,6 @@ from banshee_v.classes import Class
 from banshee_v.connections import App, Connections
 from banshee_v.known_paths import KnownPaths
 from banshee_v.packed_chat import PackedPeers
-from banshee_v.sending import AskingRadio
 from banshee_v.switch import RadioSwitch, TxResult, VirtualRadio
 
 log = logging.getLogger(__name__)
@@ -275,12 +274,7 @@ class CompanionRole:
         self._radio: VirtualRadio | None = None
 
     adverts = True
-    says = True  # Item 32: its tile can send a channel message.
     check_rank = 1
-
-    def companion(self) -> Any:
-        """openHop's companion while it runs, else None."""
-        return self._companion
 
     def client(self) -> str | None:
         """The app connected now, by its own name, and its address if it is on another machine."""
@@ -353,7 +347,7 @@ class CompanionRole:
 
         identity = LocalIdentity(self._seed)
         companion = PersistentCompanion(
-            AskingRadio(radio),
+            radio,
             identity,
             node_name=self._node_name,
             state_file=self._state_file,

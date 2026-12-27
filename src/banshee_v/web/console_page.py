@@ -7,7 +7,6 @@ from html import escape
 from typing import Any
 
 from banshee_v.channel_keys import MAX_NAME
-from banshee_v.channels import MAX_NAME_BYTES
 from banshee_v.web.forms import choice, field, form, hidden
 from banshee_v.web.manage_pages import (
     add_role_form,
@@ -133,61 +132,6 @@ def _connections(role: dict[str, Any], csrf: str) -> str:
     )
 
 
-def _say_form(role: dict[str, Any], csrf: str) -> str:
-    """Item 32: console.js fills in the channels as text, asks first, and shows the answer."""
-    if role["kind"] != "companion":
-        return ""
-    name = escape(str(role["name"]))
-    return (
-        f'<form method="post" action="/roles/{name}/say" class="edit-form say" hidden>'
-        f'<input type="hidden" name="csrf" value="{escape(csrf)}">'
-        '<h3 class="facts-head">Send a message</h3>'
-        f'<div class="field"><label for="f-say-channel-{name}">Channel</label>'
-        f'<select id="f-say-channel-{name}" name="channel" required>'
-        '<option value="">Choose a channel</option></select></div>'
-        f'<div class="field say-text"><label for="f-say-text-{name}">Message</label>'
-        f'<textarea id="f-say-text-{name}" name="text" rows="2" required '
-        f'aria-describedby="f-say-left-{name}"></textarea>'
-        f'<p class="hint" id="f-say-left-{name}" data-f="say-left"></p></div>'
-        '<button type="submit" data-say="ask">Send</button>'
-        '<div class="say-sure" hidden><p data-f="say-sure"></p><div class="act-row">'
-        '<button type="button" class="quiet" data-say="cancel">Cancel</button>'
-        '<button type="button" data-say="now">Send now</button></div></div>'
-        '<p class="note" data-f="say-note" role="status" aria-live="polite"></p></form>'
-    )
-
-
-CHANNEL_KINDS = [
-    ("public", "Public"),
-    ("hashtag", "Hashtag channel"),
-    ("join", "Join a private channel"),
-    ("create", "Create a private channel"),
-]
-
-
-def _channel_forms(role: dict[str, Any], csrf: str) -> str:
-    """Item 33: console.js lists the channels as text, and shows the boxes each kind needs."""
-    if role["kind"] != "companion":
-        return ""
-    name = str(role["name"])
-    scope = f"channel-{name}"
-    box = {"scope": scope, "autocomplete": "off", "spellcheck": "false", "data_clear": ""}
-    return (
-        f'<div class="edit-form channels" data-channels="/roles/{escape(name)}/channels" hidden>'
-        '<h3 class="facts-head">Channels joined</h3><ul data-f="channel-list"></ul>'
-        '<p class="note" data-f="channel-note" role="status" aria-live="polite"></p></div>'
-        f'<form method="post" action="/roles/{escape(name)}/channels/add" '
-        'class="act edit-form add-channel" hidden>'
-        + hidden(csrf, None)
-        + '<h3 class="facts-head">Add a channel</h3>'
-        + choice("kind", "Kind", CHANNEL_KINDS, "hashtag", scope)
-        + field("name", "Name", maxlength=MAX_NAME_BYTES, required="", **box)
-        + field("key", "Key", placeholder="32 hex characters", required="", **box)
-        + '<p class="hint" data-f="channel-hint"></p>'
-        '<button type="submit">Add channel</button></form>'
-    )
-
-
 def _role_panel(
     role: dict[str, Any], csrf: str, version: str | None, host: str | None = None
 ) -> str:
@@ -231,8 +175,7 @@ def _role_panel(
         + '<div class="wide"><dt>Repeaters</dt><dd data-f="repeaters">-</dd></div>'
         + "</dl>"
     )
-    inner = _connections(role, csrf) + facts + advert
-    inner += _say_form(role, csrf) + _channel_forms(role, csrf) + role_editor(role, csrf, version)
+    inner = _connections(role, csrf) + facts + advert + role_editor(role, csrf, version)
     return _panel(f"role-{name}", name, inner, tag=str(role["kind"]), role=name)
 
 
