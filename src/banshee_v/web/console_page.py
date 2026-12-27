@@ -132,6 +132,30 @@ def _connections(role: dict[str, Any], csrf: str) -> str:
     )
 
 
+def _say_form(role: dict[str, Any], csrf: str) -> str:
+    """Item 32: console.js fills in the channels as text, asks first, and shows the answer."""
+    if role["kind"] != "companion":
+        return ""
+    name = escape(str(role["name"]))
+    return (
+        f'<form method="post" action="/roles/{name}/say" class="edit-form say" hidden>'
+        f'<input type="hidden" name="csrf" value="{escape(csrf)}">'
+        '<h3 class="facts-head">Send a message</h3>'
+        f'<div class="field"><label for="f-say-channel-{name}">Channel</label>'
+        f'<select id="f-say-channel-{name}" name="channel" required>'
+        '<option value="">Choose a channel</option></select></div>'
+        f'<div class="field say-text"><label for="f-say-text-{name}">Message</label>'
+        f'<textarea id="f-say-text-{name}" name="text" rows="2" required '
+        f'aria-describedby="f-say-left-{name}"></textarea>'
+        f'<p class="hint" id="f-say-left-{name}" data-f="say-left"></p></div>'
+        '<button type="submit" data-say="ask">Send</button>'
+        '<div class="say-sure" hidden><p data-f="say-sure"></p><div class="act-row">'
+        '<button type="button" class="quiet" data-say="cancel">Cancel</button>'
+        '<button type="button" data-say="now">Send now</button></div></div>'
+        '<p class="note" data-f="say-note" role="status" aria-live="polite"></p></form>'
+    )
+
+
 def _role_panel(
     role: dict[str, Any], csrf: str, version: str | None, host: str | None = None
 ) -> str:
@@ -175,7 +199,8 @@ def _role_panel(
         + '<div class="wide"><dt>Repeaters</dt><dd data-f="repeaters">-</dd></div>'
         + "</dl>"
     )
-    inner = _connections(role, csrf) + facts + advert + role_editor(role, csrf, version)
+    inner = _connections(role, csrf) + facts + advert
+    inner += _say_form(role, csrf) + role_editor(role, csrf, version)
     return _panel(f"role-{name}", name, inner, tag=str(role["kind"]), role=name)
 
 
