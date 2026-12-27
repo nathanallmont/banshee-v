@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
+import random
 import shutil
+import socket
 import ssl
 import struct
 from collections.abc import Awaitable, Callable
@@ -28,7 +31,6 @@ from banshee_v.switch import RadioSwitch, TxResult
 from fake_radio import FakeRadio
 from test_app_role import RADIO, until
 from test_roles import LORA
-from test_virtual_modem import free_port
 
 pytestmark = pytest.mark.skipif(shutil.which("openssl") is None, reason="needs openssl")
 
@@ -41,6 +43,15 @@ def quick(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(site_link, "RETRY_S", (0.05, 0.1))
     monkeypatch.setattr(link_sends, "WAIT_S", 1.0)
     monkeypatch.setattr(known_paths, "wait_s", lambda *_: 0.3)
+
+
+def link_port() -> int:
+    """One the system never hands out by itself, so nothing else in the test can take it first."""
+    while True:
+        port = random.randint(20_000, 32_000)  # noqa: S311 - only spreads them.
+        with socket.socket() as probe, contextlib.suppress(OSError):
+            probe.bind(("0.0.0.0", port))  # noqa: S104 - as the link does.
+            return port
 
 
 class Site:
@@ -125,7 +136,7 @@ class Site:
 class Two:
     def __init__(self, tmp_path: Path, versions: tuple[str, str] = ("1.0", "1.0")) -> None:
         self.a, self.b = Site(tmp_path / "a", 1, versions[0]), Site(tmp_path / "b", 11, versions[1])
-        self.port = free_port()
+        self.port = link_port()
 
     async def join(self) -> str:
         code = await self.a.link.offer("127.0.0.1", self.port)

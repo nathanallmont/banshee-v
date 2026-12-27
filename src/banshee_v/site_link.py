@@ -592,8 +592,9 @@ class SiteLink:
         if kind == PACKET:
             self._packet_heard(body)
         elif kind in (NODES, HEARD):
-            if self._peer is None or not self._peer.lists.take():
-                return
+            # Not left unread: a list is told once, so one missed would stay missing.
+            if self._peer is not None and not self._peer.lists.take():
+                raise ValueError("far too many lists")
             if kind == NODES:
                 self._nodes_heard(body)
             else:

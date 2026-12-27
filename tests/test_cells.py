@@ -193,6 +193,25 @@ def test_ac2_many_nodes_go_in_parts_and_a_forged_or_broken_list_does_no_harm(
     run(tmp_path, body)
 
 
+@needs_openssl
+def test_ac2_far_too_many_lists_end_the_connection_and_the_list_is_told_again(
+    tmp_path: Path,
+) -> None:
+    async def body(two: Two) -> None:
+        two.a.link.share(True)
+        hear(two.a, "person", 100)
+        await until(lambda: there(two.b))
+        first = two.a.link._peer
+        assert first is not None
+        flood = site_link.frame(site_link.HEARD, site_link.packed_heard([], afresh=True))
+        for _ in range(site_link.LIST_BURST + 5):
+            first.write(flood)
+        await until(lambda: two.a.link._peer not in (None, first))
+        await until(lambda: there(two.b) == {key(PERSON)})
+
+    run(tmp_path, body)
+
+
 # AC3: what could cross.
 
 

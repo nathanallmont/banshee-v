@@ -14,7 +14,7 @@ from banshee_v import site_link
 from banshee_v.site_link import SiteLink, read_code
 from banshee_v.web.keys import CONSOLE
 from test_app_role import until
-from test_virtual_modem import free_port
+from test_site_link import link_port
 from test_web_console import PASSWORD
 from test_web_manage import post, run
 
@@ -34,7 +34,7 @@ def test_a_code_needs_the_password_and_is_shown_once(tmp_path: Path) -> None:
         link = linked(client, tmp_path / "x")
         page = await (await client.get("/")).text()
         assert 'action="/link/code"' in page and 'action="/link/join"' in page
-        port = free_port()
+        port = link_port()
         ask = {**form, "address": " my.site.example ", "port": str(port), "password": "wrong"}
         status, reply = await post(client, "/link/code", ask)
         assert status == 400 and "password" in reply["message"]
@@ -71,7 +71,7 @@ def test_joining_with_a_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         (tmp_path / "y").mkdir()
         other = SiteLink(tmp_path / "y", software="1.0")
         running = [asyncio.create_task(one.run()) for one in (link, other)]
-        code = await other.offer("127.0.0.1", free_port())
+        code = await other.offer("127.0.0.1", link_port())
         assert (await post(client, "/link/join", {**form, "code": code}))[0] == 200
         await until(lambda: link.snapshot()["state"] == other.snapshot()["state"] == "up")
         status, reply = await post(client, "/link/join", {**form, "code": code})
