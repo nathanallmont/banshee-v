@@ -300,7 +300,8 @@ class SiteLink:
                     await asyncio.wait({work, changed}, return_when=asyncio.FIRST_COMPLETED)
                     if not changed.done():  # It failed: say so, and try again shortly.
                         with contextlib.suppress(TimeoutError):
-                            await asyncio.wait_for(asyncio.shield(changed), RETRY_S[1] / 2)
+                            async with asyncio.timeout(RETRY_S[1] / 2):
+                                await asyncio.shield(changed)
                 finally:
                     for task in (work, changed):
                         task.cancel()
@@ -520,7 +521,9 @@ class SiteLink:
         ticking = asyncio.create_task(self._tick(peer))
         try:
             while self._peer is peer:
-                kind, body = await asyncio.wait_for(read_frame(reader), DEAD_S)
+                # Not wait_for: Python 3.11's can miss being cancelled as a frame arrives.
+                async with asyncio.timeout(DEAD_S):
+                    kind, body = await read_frame(reader)
                 if not peer.frames.take():
                     raise ValueError("far too much")
                 if self._peer is peer:
