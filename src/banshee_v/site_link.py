@@ -1,0 +1,670 @@
+"""Item 22 part 1 (docs/requirements/backbone.md): one other banshee-v site, over the internet.
+
+One site makes a code and listens; the other takes the code and connects. The connection is TLS
+1.3. The code holds the listener's certificate fingerprint, so the one who connects knows who
+answered, and a secret, sent first inside TLS, so the listener knows who connected before it reads
+anything more. The first connection swaps the code's secret for a new one: a code works once.
+
+Then frames: two bytes of length, one of type, the body. They carry the nodes each site hosts, as
+their own signed adverts, and encrypted messages and confirmations between those nodes.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import binascii
+import contextlib
+import hashlib
+import hmac
+import json
+import logging
+import random
+import re
+import secrets
+import ssl
+import struct
+import time
+from collections import deque
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from banshee_v import tls
+from banshee_v.files import write_atomic
+from banshee_v.link_sends import ACK, ADVERT, TXT, packet_of
+from banshee_v.marker import read_advert
+
+log = logging.getLogger(__name__)
+PORT = 8444  # Suggested; the owner may choose another.
+SPEAKS = (1, 1)  # This protocol's version, and the oldest it can still talk to.
+HELLO, KEPT, NODES, PACKET, PING, END = 1, 2, 3, 4, 5, 6
+MAX_FRAME = 16_384
+MAX_NODES = 64
+MAX_PAYLOAD = 184  # MeshCore's.
+SECRET_BYTES = 32
+KEY_BYTES = 32
+CODE = "BV1-"
+CODE_S = 24 * 3600.0
+MAX_UNPROVEN = 8
+MAX_UNPROVEN_EACH = 4
+PROVE_S = 10.0
+TICK_S = 10.0
+DEAD_S = 45.0  # The other end sends something each tick.
+RETRY_S = (2.0, 60.0)
+RATE, BURST = 5.0, 20  # Messages and confirmations a second taken, and at once.
+FRAME_RATE, FRAME_BURST = 20.0, 200  # Anything at all: more than this is not banshee-v.
+MAX_UNSENT = 65_536
+REFUSED_EVERY_S = 600.0
+DAY_S = 24 * 3600.0
+_ADDRESS = re.compile(r"[A-Za-z0-9:](?:[A-Za-z0-9.:-]{0,251}[A-Za-z0-9])?")
+
+
+class LinkError(ValueError):
+    """Why the link could not be set up, in words for the screen."""
+
+
+def make_code(address: str, port: int, fingerprint: bytes, secret: bytes) -> str:
+    if not _ADDRESS.fullmatch(address):
+        raise LinkError("the address must be a name or an IP address, with nothing else in it")
+    body = fingerprint + secret + struct.pack(">H", port) + address.encode()
+    return CODE + base64.urlsafe_b64encode(body).decode().rstrip("=")
+
+
+def read_code(code: str) -> tuple[str, int, bytes, bytes]:
+    """Address, port, certificate fingerprint and secret."""
+    text = "".join(code.split())
+    try:
+        if not text.startswith(CODE):
+            raise ValueError
+        inner = text[len(CODE) :].encode("ascii")
+        body = base64.b64decode(inner + b"=" * (-len(inner) % 4), altchars=b"-_", validate=True)
+        fingerprint, secret, rest = body[:32], body[32:64], body[64:]
+        (port,), address = struct.unpack(">H", rest[:2]), rest[2:].decode("ascii")
+        if not port or not _ADDRESS.fullmatch(address):
+            raise ValueError
+    except (ValueError, struct.error, binascii.Error):
+        raise LinkError("that is not a link code; copy all of it from the other site") from None
+    return address, port, fingerprint, secret
+
+
+def frame(kind: int, body: bytes = b"") -> bytes:
+    return struct.pack(">HB", len(body), kind) + body
+
+
+async def read_frame(reader: asyncio.StreamReader) -> tuple[int, bytes]:
+    size, kind = struct.unpack(">HB", await reader.readexactly(3))
+    if size > MAX_FRAME:
+        raise ValueError("a frame too long")
+    return kind, await reader.readexactly(size)
+
+
+def packed_packet(to: bytes, frm: bytes, kind: int, payload: bytes) -> bytes:
+    return to + frm + bytes([kind]) + payload
+
+
+def packed_nodes(adverts: list[bytes]) -> bytes:
+    return b"".join(bytes([len(advert)]) + advert for advert in adverts)
+
+
+def _unpacked_nodes(body: bytes) -> list[bytes]:
+    found, at = [], 0
+    while at < len(body):
+        end = at + 1 + body[at]
+        if end > len(body):
+            raise ValueError("a node list cut short")
+        found.append(body[at + 1 : end])
+        at = end
+    return found
+
+
+class _Allowance:
+    """So many a second, with a burst."""
+
+    def __init__(self, rate: float, burst: int) -> None:
+        self._rate, self._burst = rate, float(burst)
+        self._left, self._at = float(burst), time.monotonic()
+
+    def take(self) -> bool:
+        now = time.monotonic()
+        self._left = min(self._burst, self._left + (now - self._at) * self._rate)
+        self._at = now
+        if self._left < 1:
+            return False
+        self._left -= 1
+        return True
+
+
+@dataclass(eq=False)
+class _Peer:
+    """The other site, proven and connected."""
+
+    writer: asyncio.StreamWriter
+    software: str
+    packets: _Allowance = field(default_factory=lambda: _Allowance(RATE, BURST))
+    frames: _Allowance = field(default_factory=lambda: _Allowance(FRAME_RATE, FRAME_BURST))
+    told: list[bytes] | None = None  # Our nodes, as last sent.
+
+    def write(self, data: bytes) -> bool:
+        transport = self.writer.transport
+        if transport.is_closing() or transport.get_write_buffer_size() > MAX_UNSENT:
+            return False
+        self.writer.write(data)
+        return True
+
+
+@dataclass(frozen=True)
+class _Node:
+    name: str
+    advert: bytes
+
+
+class SiteLink:
+    """This site's end; it outlives restarts of the radio. A failure in it stays in it (AC9)."""
+
+    speaks = SPEAKS
+
+    def __init__(self, folder: Path, *, software: str) -> None:
+        self._file = folder / "site-link.json"
+        self._cert, self._key = folder / "site-link-cert.pem", folder / "site-link-key.pem"
+        self._software = software
+        self._clock, self._wall = time.monotonic, time.time
+        self._nodes: Callable[[], Mapping[bytes, Any]] = dict
+        self._airtime_s: Callable[[int], float] = lambda _size: 0.0
+        self._changed = asyncio.Event()
+        self._peer: _Peer | None = None
+        self._unproven: dict[asyncio.StreamWriter, str] = {}
+        self._far: dict[bytes, _Node] = {}
+        self._since: float | None = None
+        self._note = ""
+        self._refused_at = -REFUSED_EVERY_S
+        self._events: deque[tuple[float, str, float]] = deque()
+        self._tasks: set[asyncio.Task[None]] = set()
+        self._damaged = False
+        self._saved: dict[str, Any] | None = None
+        if self._file.exists():
+            self._saved = self._read()
+
+    def _read(self) -> dict[str, Any] | None:
+        try:
+            saved = json.loads(self._file.read_text("utf-8"))
+            for name in ("secret", "code", "fingerprint"):
+                if name in saved and len(bytes.fromhex(saved[name])) != SECRET_BYTES:
+                    raise ValueError
+            if saved["way"] not in ("listen", "connect") or not saved["secret"]:
+                raise ValueError
+            int(saved["port"]), str(saved["address"])
+            if saved["way"] == "connect":
+                bytes.fromhex(saved["fingerprint"])
+            return dict(saved)
+        except (OSError, ValueError, KeyError, TypeError):
+            self._damaged = True  # Left as it is, to be looked at by hand.
+            self._note = f"the link's file {self._file.name} cannot be read; the link is off"
+            log.error("site link file %s cannot be read; the link is off", self._file)
+            return None
+
+    def _save(self, saved: dict[str, Any] | None) -> None:
+        if saved is None:
+            self._file.unlink(missing_ok=True)
+        else:
+            write_atomic(self._file, json.dumps(saved) + "\n")
+        self._saved = saved
+
+    def attach(
+        self, nodes: Callable[[], Mapping[bytes, Any]], airtime_s: Callable[[int], float]
+    ) -> None:
+        """nodes: the companions and apps on the air now, by key."""
+        self._nodes, self._airtime_s = nodes, airtime_s
+
+    # Setting up (AC1).
+
+    def _may_set_up(self) -> None:
+        if self._damaged:
+            raise LinkError(f"{self._file.name} cannot be read; remove it by hand first")
+        if self._saved is not None and "code" not in self._saved:
+            raise LinkError("this site is linked already; end that link first")
+
+    async def offer(self, address: str, port: int) -> str:
+        """Listen, and make the code that lets one other site connect."""
+        self._may_set_up()
+        code, secret = secrets.token_bytes(SECRET_BYTES), secrets.token_bytes(SECRET_BYTES)
+        make_code(address, port, code, code)  # Refuses a wrong address before anything is made.
+        try:
+            shown = await asyncio.to_thread(
+                tls.ensure_certificate, self._cert, self._key, subject="banshee-v", names=None
+            )
+        except tls.CertificateError as err:
+            raise LinkError(str(err)) from None
+        self._save(
+            {
+                "way": "listen",
+                "address": address,
+                "port": port,
+                "secret": secret.hex(),
+                "code": code.hex(),
+                "made": self._wall(),
+            }
+        )
+        self._restart("")
+        log.info("site link: a code was made; listening on port %d", port)
+        return make_code(address, port, bytes.fromhex(shown.replace(":", "")), code)
+
+    def join(self, code: str) -> None:
+        address, port, fingerprint, secret = read_code(code)
+        self._may_set_up()
+        self._save(
+            {
+                "way": "connect",
+                "address": address,
+                "port": port,
+                "secret": secret.hex(),
+                "fingerprint": fingerprint.hex(),
+            }
+        )
+        self._restart("connecting")
+        log.info("site link: connecting to the site that made the code")
+
+    def end(self, note: str = "") -> None:
+        """Either owner, at any time; the other site is told if it is there."""
+        if self._damaged:
+            raise LinkError(f"{self._file.name} cannot be read; remove it by hand first")
+        if self._peer is not None and not note:
+            self._peer.write(frame(END))
+        self._save(None)
+        self._restart(note)
+        log.info("site link ended%s", f": {note}" if note else "")
+
+    def _restart(self, note: str) -> None:
+        self._drop_peer()
+        self._far, self._since, self._note = {}, None, note
+        self._changed.set()
+
+    def _drop_peer(self) -> None:
+        peer, self._peer = self._peer, None
+        if peer is not None:
+            peer.writer.close()
+            self._since = self._wall()
+
+    # Running.
+
+    async def run(self) -> None:
+        """Serve or connect as saved, until cancelled; start again at each change."""
+        try:
+            while True:
+                self._changed.clear()
+                saved = self._saved
+                work = asyncio.create_task(self._work(saved))
+                changed = asyncio.create_task(self._changed.wait())
+                try:
+                    await asyncio.wait({work, changed}, return_when=asyncio.FIRST_COMPLETED)
+                    if not changed.done():  # It failed: say so, and try again shortly.
+                        with contextlib.suppress(TimeoutError):
+                            await asyncio.wait_for(asyncio.shield(changed), RETRY_S[1] / 2)
+                finally:
+                    for task in (work, changed):
+                        task.cancel()
+                    await asyncio.gather(work, changed, return_exceptions=True)
+        finally:
+            self._drop_peer()
+            for task in list(self._tasks):
+                task.cancel()
+
+    async def _work(self, saved: dict[str, Any] | None) -> None:
+        try:
+            if saved is None:
+                await asyncio.Event().wait()
+            elif saved["way"] == "listen":
+                await self._listen(saved)
+            else:
+                await self._connect(saved)
+        except OSError as err:
+            reason = err.strerror or type(err).__name__
+            self._note = f"port {saved['port'] if saved else ''} cannot be used: {reason}"
+            log.warning("site link: %s", self._note)
+        except Exception:
+            self._note = "it stopped with an error; see the log"
+            log.exception("site link stopped; it is tried again shortly")
+
+    async def _listen(self, saved: dict[str, Any]) -> None:
+        try:
+            await asyncio.to_thread(
+                tls.ensure_certificate, self._cert, self._key, subject="banshee-v", names=None
+            )
+            context = tls.server_context(self._cert, self._key)
+        except tls.CertificateError as err:
+            self._note = str(err)
+            log.error("site link: %s", err)
+            return
+        context.minimum_version = ssl.TLSVersion.TLSv1_3
+        serving: set[asyncio.Task[Any]] = set()
+
+        async def incoming(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            task = asyncio.current_task()
+            if task is not None:
+                serving.add(task)
+                task.add_done_callback(serving.discard)
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._incoming(reader, writer, context)
+
+        # Every address: which of them the other site can reach is the owner's router's business.
+        server = await asyncio.start_server(incoming, port=int(saved["port"]))
+        self._note = ""
+        try:
+            while True:
+                await asyncio.sleep(TICK_S)
+                if self._code_ran_out():
+                    self.end("the code was not used within 24 hours; make a new one")
+        finally:
+            server.close()
+            for task in list(serving):
+                task.cancel()
+            await asyncio.gather(*serving, return_exceptions=True)
+
+    def _code_ran_out(self) -> bool:
+        saved = self._saved or {}
+        return "code" in saved and self._wall() > float(saved.get("made", 0)) + CODE_S
+
+    async def _incoming(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, context: ssl.SSLContext
+    ) -> None:
+        """AC2: nothing past the proof is read until the proof is right."""
+        address = str((writer.get_extra_info("peername") or ("?",))[0])
+        waiting = list(self._unproven.values())
+        if len(waiting) >= MAX_UNPROVEN or waiting.count(address) >= MAX_UNPROVEN_EACH:
+            writer.close()
+            return
+        self._unproven[writer] = address
+        try:
+            async with asyncio.timeout(PROVE_S):
+                # Nothing before this may wait, or the first bytes would miss the TLS reader.
+                await writer.start_tls(context, ssl_handshake_timeout=PROVE_S)
+                proof = await reader.readexactly(SECRET_BYTES)
+                by_code = self._proves(proof)
+                if by_code is None:
+                    self._refuse(address)
+                    writer.close()
+                    return
+                theirs = await self._hello(reader)
+                ours = self._our_hello()
+                fits = self._fits(theirs)
+                if fits and by_code and self._saved is not None:
+                    ours["secret"] = self._saved["secret"]
+                writer.write(frame(HELLO, json.dumps(ours).encode()))
+                await writer.drain()
+        except (OSError, EOFError, ValueError, TimeoutError):
+            writer.close()
+            return
+        finally:
+            self._unproven.pop(writer, None)
+        if not fits:
+            writer.close()
+            return
+        if not by_code:
+            self._code_used()  # It holds the new secret, even if it could not say so last time.
+        await self._talk(reader, writer, theirs)
+
+    def _proves(self, proof: bytes) -> bool | None:
+        """Whether by the code (True) or the secret that replaced it (False); None for neither."""
+        saved = self._saved
+        if saved is None:
+            return None
+        if hmac.compare_digest(proof, bytes.fromhex(saved["secret"])):
+            return False
+        if "code" in saved and not self._code_ran_out():
+            return True if hmac.compare_digest(proof, bytes.fromhex(saved["code"])) else None
+        return None
+
+    def _refuse(self, address: str) -> None:
+        if self._clock() - self._refused_at >= REFUSED_EVERY_S:
+            self._refused_at = self._clock()
+            log.warning("site link refused %s; more like it are not logged for a while", address)
+
+    def _code_used(self) -> None:
+        if self._saved is not None and "code" in self._saved:
+            self._save({k: v for k, v in self._saved.items() if k not in ("code", "made")})
+
+    async def _connect(self, saved: dict[str, Any]) -> None:
+        context = ssl.create_default_context()
+        context.minimum_version = ssl.TLSVersion.TLSv1_3
+        # Not vouched for by anyone: the code's fingerprint is what it is checked against.
+        context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+        wait = RETRY_S[0]
+        while True:
+            started = self._clock()
+            writer = None
+            try:
+                async with asyncio.timeout(PROVE_S * 1.5):
+                    reader, writer = await asyncio.open_connection(
+                        saved["address"], int(saved["port"]), ssl=context
+                    )
+                    theirs = await self._prove(reader, writer, saved)
+                if theirs is not None:
+                    await self._talk(reader, writer, theirs)
+            except asyncio.IncompleteReadError:
+                self._note = (
+                    "the other site refused: the code was used already or ran out, "
+                    "or the link was ended there"
+                )
+            except (OSError, ValueError, TimeoutError):
+                self._note = "the other site cannot be reached"
+            finally:
+                if writer is not None:
+                    writer.close()
+            if self._clock() - started > RETRY_S[1]:
+                wait = RETRY_S[0]
+            await asyncio.sleep(wait * random.uniform(0.7, 1.0))  # noqa: S311 - only spreads tries.
+            wait = min(RETRY_S[1], wait * 2)
+
+    async def _prove(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, saved: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """Check who answered, then say who we are; None if we cannot talk."""
+        cert = writer.get_extra_info("ssl_object").getpeercert(binary_form=True) or b""
+        if not hmac.compare_digest(
+            hashlib.sha256(cert).digest(), bytes.fromhex(saved["fingerprint"])
+        ):
+            self._note = "what answered there is not the site that made the code"
+            return None
+        hello = json.dumps(self._our_hello()).encode()
+        writer.write(bytes.fromhex(saved["secret"]) + frame(HELLO, hello))
+        theirs = await self._hello(reader)
+        if not self._fits(theirs):
+            return None
+        new = theirs.get("secret")
+        if new is not None:
+            if not isinstance(new, str) or len(bytes.fromhex(new)) != SECRET_BYTES:
+                raise ValueError("not a secret")
+            saved["secret"] = new
+            self._save(saved)
+        writer.write(frame(KEPT))
+        return theirs
+
+    def _our_hello(self) -> dict[str, Any]:
+        return {"v": self.speaks[0], "min": self.speaks[1], "software": self._software}
+
+    @staticmethod
+    async def _hello(reader: asyncio.StreamReader) -> dict[str, Any]:
+        kind, body = await read_frame(reader)
+        hello = json.loads(body)
+        if (
+            kind != HELLO
+            or not isinstance(hello, dict)
+            or not isinstance(hello.get("v"), int)
+            or not isinstance(hello.get("min"), int)
+        ):
+            raise ValueError("not a greeting")
+        software = "".join(ch for ch in str(hello.get("software", "?")) if ch.isprintable())
+        return {**hello, "software": software[:32]}
+
+    def _fits(self, theirs: dict[str, Any]) -> bool:
+        """AC11: some version both can speak."""
+        newest, oldest = self.speaks
+        if min(newest, theirs["v"]) >= max(oldest, theirs["min"]):
+            return True
+        self._note = (
+            f"the other site runs banshee-v {theirs['software']}, a version this one "
+            f"({self._software}) cannot link with; update the older one"
+        )
+        return False
+
+    # Talking.
+
+    async def _talk(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, theirs: dict[str, Any]
+    ) -> None:
+        self._drop_peer()  # The newest wins: the old one may be dead and not know it.
+        peer = self._peer = _Peer(writer, theirs["software"])
+        self._since, self._note = self._wall(), ""
+        log.info("site link up; the other site runs banshee-v %s", peer.software)
+        ticking = asyncio.create_task(self._tick(peer))
+        try:
+            while self._peer is peer:
+                kind, body = await asyncio.wait_for(read_frame(reader), DEAD_S)
+                if not peer.frames.take():
+                    raise ValueError("far too much")
+                if self._peer is peer:
+                    self._take(kind, body)
+        except (OSError, EOFError, TimeoutError):
+            pass
+        except ValueError as err:
+            log.warning("site link closed: the other site sent %s", err)
+        finally:
+            ticking.cancel()
+            if self._peer is peer:
+                self._drop_peer()
+                self._note = "the connection was lost"
+                log.info("site link down")
+            writer.close()
+
+    async def _tick(self, peer: _Peer) -> None:
+        while True:
+            try:
+                mine = list(self._nodes().values())[:MAX_NODES]
+                adverts = [found for node in mine if (found := await node.advert_for_link())]
+                if adverts != peer.told and peer.write(frame(NODES, packed_nodes(adverts))):
+                    peer.told = adverts
+                self._introduce()
+            except Exception:
+                log.exception("site link: this site's nodes could not be told")
+            peer.write(frame(PING))
+            await asyncio.sleep(TICK_S)
+
+    def _take(self, kind: int, body: bytes) -> None:
+        """One frame from the other site. A type not known is a newer version's: left alone."""
+        if kind == PACKET:
+            self._packet_heard(body)
+        elif kind == NODES:
+            self._nodes_heard(body)
+        elif kind == KEPT:
+            self._code_used()
+        elif kind == END:
+            self.end("the other site ended the link")
+
+    def _nodes_heard(self, body: bytes) -> None:
+        """AC7: the nodes the other site hosts, each by its own signature."""
+        far: dict[bytes, _Node] = {}
+        ours = self._nodes()
+        for payload in _unpacked_nodes(body)[:MAX_NODES]:
+            before = next((k for k, n in self._far.items() if n.advert == payload), None)
+            if before is not None:
+                far[before] = self._far[before]
+                continue
+            found = read_advert(bytes(packet_of(ADVERT, payload).write_to()))
+            if found is None or found.kind != 1 or not found.name or found.key in ours:
+                continue
+            far[found.key] = _Node(found.name, payload)
+        self._far = far
+        self._introduce()
+
+    def _introduce(self) -> None:
+        """Give our companions and apps the other site's adverts, as if they had heard them."""
+        for node in self._nodes().values():
+            for key, far in self._far.items():
+                if node.link_adverts.get(key) != far.advert:
+                    node.link_adverts[key] = far.advert
+                    self._deliver(node, ADVERT, far.advert, key, lambda _ack: None)
+
+    def _packet_heard(self, body: bytes) -> None:
+        """AC6, AC8: only a message or confirmation between two hosted nodes, and not too many."""
+        to, frm = body[:KEY_BYTES], body[KEY_BYTES : 2 * KEY_BYTES]
+        kind, payload = body[2 * KEY_BYTES : 2 * KEY_BYTES + 1], body[2 * KEY_BYTES + 1 :]
+        node = self._nodes().get(to)
+        if node is None or frm not in self._far or not kind:
+            return
+        if kind[0] == TXT:
+            if not 4 <= len(payload) <= MAX_PAYLOAD or payload[:2] != to[:1] + frm[:1]:
+                return
+        elif kind[0] != ACK or not 4 <= len(payload) <= 6:
+            return
+        if self._peer is not None and not self._peer.packets.take():
+            return
+
+        def confirm(ack: bytes) -> None:
+            if self.send(frm, to, ACK, ack):
+                self._count("received", 0.0)
+
+        self._deliver(node, kind[0], payload, frm, confirm)
+
+    def _deliver(
+        self, node: Any, kind: int, payload: bytes, frm: bytes, confirm: Callable[[bytes], None]
+    ) -> None:
+        async def deliver() -> None:
+            try:
+                await node.heard_by_link(kind, payload, frm, confirm)
+            except Exception:
+                log.exception("site link: a packet could not be delivered")
+
+        task = asyncio.create_task(deliver())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    # For the companions and apps (link_sends.Link).
+
+    def hosts(self, key: bytes) -> bool:
+        return self._peer is not None and key in self._far
+
+    def send(self, to: bytes, frm: bytes, kind: int, payload: bytes) -> bool:
+        peer = self._peer
+        return peer is not None and peer.write(frame(PACKET, packed_packet(to, frm, kind, payload)))
+
+    def crossed(self, size: int) -> None:
+        """AC10: a message of ours was confirmed over the link; its airtime was saved."""
+        self._count("sent", self._airtime_s(size))
+
+    def _count(self, way: str, airtime_s: float) -> None:
+        self._events.append((self._clock(), way, airtime_s))
+        self._recent()
+
+    def _recent(self) -> list[tuple[float, str, float]]:
+        while self._events and self._events[0][0] <= self._clock() - DAY_S:
+            self._events.popleft()
+        return list(self._events)
+
+    # For the console (AC10).
+
+    def snapshot(self) -> dict[str, Any]:
+        saved, peer = self._saved, self._peer
+        if saved is None:
+            state = "off"
+        elif peer is not None:
+            state = "up"
+        else:
+            state = "waiting" if "code" in saved else "down"
+        since, recent = self._since, self._recent()
+        ways = [way for _, way, _ in recent]
+        return {
+            "state": state,
+            "since": None
+            if since is None
+            else time.strftime("%d %b %H:%M UTC", time.gmtime(since)),
+            "note": "" if peer is not None else self._note,
+            "software": peer.software if peer is not None else None,
+            "nodes": [
+                {"name": node.name, "key": key.hex()[:8]}
+                for key, node in sorted(self._far.items(), key=lambda item: item[1].name)
+            ],
+            "sent": ways.count("sent"),
+            "received": ways.count("received"),
+            "airtime_s": round(sum(airtime for *_, airtime in recent), 2),
+        }

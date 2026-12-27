@@ -15,6 +15,7 @@ from banshee_v.repeater_checks import CheckRefusedError, RepeaterChecks, signal_
 from banshee_v.reports import Reports
 from banshee_v.savings import DAY_S, HOUR_S
 from banshee_v.settings import Settings
+from banshee_v.site_link import SiteLink
 from banshee_v.switch import TxResult
 
 if TYPE_CHECKING:
@@ -74,6 +75,7 @@ class Console:
         echoes: EchoTracker | None = None,
         checks: RepeaterChecks | None = None,
         data: DataLink | None = None,
+        link: SiteLink | None = None,
     ) -> None:
         self._manager = manager
         self.echoes = echoes
@@ -89,6 +91,7 @@ class Console:
         self.data = data or DataLink.for_settings(lambda: self.settings)
         self._reports = Reports()
         self.data.on_message(self._reports.heard)
+        self.link = link  # Item 22: another banshee-v site.
         self.files = FileShare(self.data)  # Item 21.
         self.data.on_message(self.files.heard)
         self.modem = "starting"  # Set by the service's health loop.
@@ -278,6 +281,7 @@ class Console:
             "signal_levels": signal_levels(settings.lora.spreading_factor),
             "data": {**self.data.snapshot(), "reports": self.reports()},
             "files": self._files(),
+            "link": self.link.snapshot() if self.link is not None else None,
             "roles": roles,
         }
 

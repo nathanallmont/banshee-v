@@ -11,6 +11,7 @@ import math
 import random
 import time
 from collections.abc import Callable, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
@@ -48,6 +49,10 @@ TxReason = Literal[
     "skipped",
 ]
 RxCallback = Callable[..., Any]
+
+# Item 22: where packets sent from the present task go instead of the radio; True if they went.
+# While it is set nothing that task, or one it starts, sends can be transmitted.
+ELSEWHERE: ContextVar[Callable[[bytes], bool] | None] = ContextVar("elsewhere", default=None)
 
 
 class PhysicalRadio(Protocol):
@@ -206,6 +211,10 @@ class VirtualRadio:
         klass: Class | None = None,
     ) -> Mapping[str, Any] | None:
         """openHop's contract: transmission metadata on success, None on any failure."""
+        elsewhere = ELSEWHERE.get()
+        if elsewhere is not None:
+            self.last_result = TxResult("sent" if elsewhere(data) else "failed")
+            return {} if self.last_result.sent else None
         result = await self._switch.transmit(self.role, data, wanted, klass)
         self.last_result = result
         if not result.accepted:
@@ -336,6 +345,8 @@ class RadioSwitch:
         longer wanted once the channel is quiet is not sent (item 18 AC7); it keeps its charge.
         banshee-v data is sent at its own kind's class (item 26 AC5), not its header's.
         """
+        if ELSEWHERE.get() is not None:
+            return TxResult("failed")
         if role not in self._ports:
             return TxResult("not_attached")
         if not self._running or self._queue is None:

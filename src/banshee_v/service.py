@@ -21,6 +21,8 @@ from banshee_v.airtime import time_on_air_s
 from banshee_v.app_role import AppHost
 from banshee_v.budget import AirtimeBudget
 from banshee_v.build import SYNC_WORD, build_roles, path_hash_mode
+from banshee_v.channel_keys import file_for
+from banshee_v.companion_state import device_version
 from banshee_v.control import Control
 from banshee_v.data_link import DataLink
 from banshee_v.echoes import EchoTracker
@@ -35,6 +37,7 @@ from banshee_v.route_map import RouteMap
 from banshee_v.send_rules import HEARD_FLOODS, OWN_PACKETS, SKIP_WINDOW_S, DirectSends
 from banshee_v.settings import Settings, load_settings
 from banshee_v.settings_file import SettingsFile
+from banshee_v.site_link import SiteLink
 from banshee_v.switch import PhysicalRadio, RadioSwitch
 from banshee_v.web.console import Console
 from banshee_v.web.server import start_admin
@@ -174,7 +177,9 @@ async def run_service(
         control=control,
         echoes=echoes,
         checks=checks,
+        link=SiteLink(file_for(settings).parent, software=device_version()),
     )
+    apps.link = console.link
     apps.data, apps.figures = console.data, console.snapshot
     apps.mesh_map = routes.report if routes is not None else None
     if routes is not None:  # Item 31.
@@ -198,6 +203,7 @@ async def run_service(
         asyncio.create_task(echoes.keep_flushed()),
         asyncio.create_task(checks.keep_names_saved()),
         asyncio.create_task(console.files.run()),
+        *([asyncio.create_task(console.link.run())] if console.link is not None else []),
     ]
     if routes is not None:
         background.append(asyncio.create_task(routes.keep_written()))
@@ -297,6 +303,8 @@ async def _run_radio(
         lambda size: time_on_air_s(settings.lora, size),
         budget.wait_for_part,
     )
+    if console.link is not None:
+        console.link.attach(manager.chat_nodes, lambda size: time_on_air_s(settings.lora, size))
     if control is not None:
         control.attach(manager, budget, settings)
     restart = control.restart if control is not None else asyncio.Event()

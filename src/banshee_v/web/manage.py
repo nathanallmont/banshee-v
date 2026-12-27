@@ -17,6 +17,7 @@ from banshee_v.control import Control
 from banshee_v.keys import load_or_create_token
 from banshee_v.presets import CUSTOM, PRESETS
 from banshee_v.settings_file import SettingsConflictError, SettingsDamagedError
+from banshee_v.site_link import SiteLink
 from banshee_v.web.auth import AuthError, WrongCodeError
 from banshee_v.web.keys import CONSOLE, COOKIE, LOCKOUT, SESSIONS, STORE
 
@@ -359,6 +360,42 @@ async def show_channel_key(request: web.Request) -> web.StreamResponse:
     return web.json_response({"ok": True, "key": key, "message": ""})
 
 
+def _site_link(request: web.Request) -> SiteLink:
+    link = request.app[CONSOLE].link
+    if link is None:
+        raise web.HTTPNotFound()
+    return link
+
+
+async def make_link_code(request: web.Request) -> web.StreamResponse:
+    """Item 22 AC1: a code for one other site; it opens a port, so it needs the password again."""
+    control, link, form = _control(request), _site_link(request), await _form(request)
+    if (refused := await _password_again(request)) is not None:
+        return refused
+    try:
+        port = edits.whole(form.get("port", ""), "port")
+        if not 1024 <= port <= 65535:
+            raise ValueError("the port must be from 1024 to 65535")
+        if link.snapshot()["state"] == "off":  # Else it is most likely our own.
+            await asyncio.to_thread(ports.check, control.settings, port)
+        code = await link.offer(form.get("address", "").strip(), port)
+    except (OSError, ValueError) as err:
+        return reply(f"No code made: {err}.", 400)
+    log.info("admin made a site link code from %s", request.remote)
+    message = "Give this to the other site's owner privately. It works once, within 24 hours."
+    return web.json_response({"ok": True, "key": code, "message": message})
+
+
+async def join_link(request: web.Request, control: Control, form: Form) -> str:
+    _site_link(request).join(form.get("code", ""))
+    return "Linking."
+
+
+async def end_link(request: web.Request, control: Control, form: Form) -> str:
+    _site_link(request).end()
+    return "Link ended."
+
+
 async def import_key(request: web.Request, control: Control, form: Form) -> str:
     return await identity.import_key(control, request.match_info["name"], form.get("key", ""))
 
@@ -412,6 +449,9 @@ def routes(app: web.Application) -> None:
     app.router.add_post("/data/channels/add", changing(add_channel))
     app.router.add_post("/data/channels/remove", changing(remove_channel))
     app.router.add_post("/data/channels/key", show_channel_key)
+    app.router.add_post("/link/code", make_link_code)
+    app.router.add_post("/link/join", changing(join_link, reload=False))
+    app.router.add_post("/link/end", changing(end_link, reload=False))
     app.router.add_post("/radio", changing(edit_radio))
     app.router.add_post("/radio/restart", changing(restart_radio))
     app.router.add_post("/airtime", changing(edit_airtime))
