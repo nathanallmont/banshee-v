@@ -7,6 +7,7 @@ from html import escape
 from typing import Any
 
 from banshee_v.channel_keys import MAX_NAME
+from banshee_v.site_link import PORT
 from banshee_v.web.forms import choice, field, form, hidden
 from banshee_v.web.manage_pages import (
     add_role_form,
@@ -29,6 +30,8 @@ ICONS = {
     "app": '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/>'
     '<path d="m8 9.5 3 2.5-3 2.5M13 15h3.5"/>',
     "data": '<path d="M4 8h13M13.5 4.5 17 8l-3.5 3.5M20 16H7M10.5 12.5 7 16l3.5 3.5"/>',
+    "link": '<path d="M9.5 14.5l5-5M8 11l-2.5 2.5a3.5 3.5 0 0 0 5 5L13 16"/>'
+    '<path d="M16 13l2.5-2.5a3.5 3.5 0 0 0-5-5L11 8"/>',
     "files": '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M12 17v-6M9.5 13.5 12 11l2.5 2.5"/>',
     "add": '<path d="M12 6v12M6 12h12"/>',
     "admin": '<rect x="5" y="10" width="14" height="10" rx="2"/>'
@@ -375,6 +378,73 @@ def _files(snapshot: dict[str, Any], csrf: str) -> str:
     )
 
 
+def _link(csrf: str, host: str | None) -> str:
+    """Item 22: link one other banshee-v site. State and names are filled in by console.js."""
+    plain = hidden(csrf, None)
+    inner = (
+        '<p class="note" data-f="link-says" role="status" aria-live="polite"></p>'
+        '<dl class="facts"><div class="half"><dt>State</dt><dd data-f="link-state">-</dd></div>'
+        '<div class="half"><dt>Since</dt><dd data-f="link-since">-</dd></div>'
+        '<div><dt>Sent, 24 hours</dt><dd data-f="link-sent">-</dd></div>'
+        '<div><dt>Received</dt><dd data-f="link-received">-</dd></div>'
+        '<div class="half"><dt>Airtime saved</dt><dd data-f="link-airtime">-</dd></div></dl>'
+        '<div data-link="nodes" hidden><h3 class="facts-head">Nodes at the other site</h3>'
+        '<dl class="facts named" data-list="link-nodes"></dl></div>'
+    )
+    make = (
+        '<form method="post" action="/link/code" class="act edit-form show-key" '
+        'data-link="off waiting" hidden>'
+        + plain
+        + field(
+            "address",
+            "This site's address, as the other site reaches it",
+            host or "",
+            scope="link",
+            required="",
+            autocomplete="off",
+            spellcheck="false",
+        )
+        + field("port", "Port", PORT, kind="number", scope="link", required="", min=1024, max=65535)
+        + field(
+            "password",
+            "Admin password, to show the code",
+            kind="password",
+            scope="link",
+            required="",
+            autocomplete="current-password",
+        )
+        + '<button type="submit">Make a link code</button>'
+        '<output class="key" data-f="key"></output></form>'
+    )
+    take = (
+        '<form method="post" action="/link/join" class="act edit-form" data-link="off" hidden>'
+        + plain
+        + field(
+            "code",
+            "Or a link code from the other site",
+            scope="link",
+            required="",
+            autocomplete="off",
+            spellcheck="false",
+            data_clear="",
+        )
+        + '<button type="submit">Link</button></form>'
+    )
+    end = (
+        '<form method="post" action="/link/end" class="act edit-form" '
+        f'data-link="waiting up down" hidden>{plain}'
+        '<button type="submit" class="warn">End link</button></form>'
+    )
+    return (
+        '<button type="button" class="fold" data-opens="link" aria-expanded="false">'
+        f'<span class="fold-icon">{icon("link")}</span>'
+        '<span class="fold-title">Site link</span>'
+        '<span class="fold-note" data-f="link-note">messages to another site by internet</span>'
+        "</button>"
+        + _panel("link", "Site link", f'{inner}<div class="edit">{make}{take}{end}</div>')
+    )
+
+
 def _panel(key: str, title: str, inner: str, *, tag: str = "", role: str = "") -> str:
     owner = f' data-role="{escape(role)}"' if role else ""
     return (
@@ -435,6 +505,11 @@ def console_body(
         + f'<section class="section">{_checks(csrf)}</section>'
         + (f'<section class="section">{_data(snapshot, csrf)}</section>' if editable else "")
         + (f'<section class="section">{_files(snapshot, csrf)}</section>' if editable else "")
+        + (
+            f'<section class="section">{_link(csrf, host)}</section>'
+            if editable and snapshot.get("link")
+            else ""
+        )
         + (f'<section class="section">{admin}</section>' if admin else "")
         + '<p class="live" data-f="live">Live</p>'
     )

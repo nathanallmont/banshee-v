@@ -481,6 +481,44 @@ function showFiles(f) {
   list.replaceChildren(...(f.list.length ? f.list.map(fileRow) : [none]));
 }
 
+// Item 22: the link to another site. Its nodes' names are other people's words, set as text.
+const linkStates = {
+  off: "Off",
+  waiting: "Waiting for the other site",
+  up: "Up",
+  down: "Down",
+};
+let linkShown = "";
+function showLink(l) {
+  if (!l || !document.querySelector('[data-panel="link"]')) return;
+  const text = JSON.stringify(l);
+  if (text === linkShown) return;
+  linkShown = text;
+  setText(document, "link-state", linkStates[l.state]);
+  setText(document, "link-since", l.since || "-");
+  setText(document, "link-sent", String(l.sent));
+  setText(document, "link-received", String(l.received));
+  setText(document, "link-airtime", `${l.airtime_s.toFixed(1)} s`);
+  const says = l.note && `${l.note[0].toUpperCase()}${l.note.slice(1)}.`;
+  setText(document, "link-says", says);
+  const off = "messages to another site by internet";
+  setText(document, "link-note", l.state === "off" ? off : linkStates[l.state]);
+  for (const part of document.querySelectorAll("[data-link]")) {
+    const show =
+      part.dataset.link === "nodes"
+        ? l.nodes.length > 0
+        : part.dataset.link.split(" ").includes(l.state);
+    if (show && part.hidden) {
+      setText(part, "message", "");
+      setText(part, "key", ""); // A code from the last link is no use now.
+    }
+    part.hidden = !show;
+  }
+  document
+    .querySelector('[data-list="link-nodes"]')
+    .replaceChildren(...l.nodes.map((n) => row(n.name, n.key)));
+}
+
 // A photo is drawn again, small enough to send; that also leaves its location out.
 const canvasBlob = (canvas, type, quality) =>
   new Promise((done) => canvas.toBlob(done, type, quality));
@@ -598,6 +636,7 @@ function show(snapshot) {
   showData(snapshot.data);
   showSavings(snapshot.savings);
   showFiles(snapshot.files);
+  showLink(snapshot.link);
   for (const role of snapshot.roles) {
     for (const el of document.querySelectorAll(
       `[data-role="${CSS.escape(role.name)}"]`,

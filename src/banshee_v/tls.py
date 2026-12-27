@@ -28,7 +28,7 @@ def _names() -> str:
     return ",".join(sorted(names))
 
 
-def _make(cert: Path, key: Path) -> None:
+def _make(cert: Path, key: Path, subject: str, names: str | None) -> None:
     openssl = shutil.which("openssl")
     if openssl is None:
         raise CertificateError("openssl is needed to make the admin screen's certificate")
@@ -47,9 +47,8 @@ def _make(cert: Path, key: Path) -> None:
         "-days",
         str(DAYS),
         "-subj",
-        "/CN=banshee-v admin screen",
-        "-addext",
-        f"subjectAltName={_names()}",
+        f"/CN={subject}",
+        *([] if names is None else ["-addext", f"subjectAltName={names}"]),
         "-keyout",
         str(temporary_key),
         "-out",
@@ -79,11 +78,18 @@ def fingerprint(cert: Path) -> str:
     return ":".join(digest[i : i + 2] for i in range(0, len(digest), 2))
 
 
-def ensure_certificate(cert: Path, key: Path) -> str:
+def ensure_certificate(
+    cert: Path,
+    key: Path,
+    *,
+    subject: str = "banshee-v admin screen",
+    names: str | None = "",
+) -> str:
     """Make the certificate if neither file exists; its fingerprint. A damaged one is refused,
-    never replaced, so a browser that accepted it is not met by a new one unasked."""
+    never replaced, so a browser that accepted it is not met by a new one unasked. names: this
+    computer's unless given; None leaves them out, for a certificate strangers can see."""
     if not cert.exists() and not key.exists():
-        _make(cert, key)
+        _make(cert, key, subject, _names() if names == "" else names)
     elif not (cert.exists() and key.exists()):
         raise CertificateError(f"{cert.name} and {key.name} must both be there, or neither")
     server_context(cert, key)  # Refuses a damaged pair now, not on the first visit.
@@ -96,5 +102,5 @@ def server_context(cert: Path, key: Path) -> ssl.SSLContext:
     try:
         context.load_cert_chain(cert, key)
     except (OSError, ssl.SSLError) as err:
-        raise CertificateError(f"the admin screen's certificate cannot be used: {err}") from None
+        raise CertificateError(f"the certificate {cert.name} cannot be used: {err}") from None
     return context

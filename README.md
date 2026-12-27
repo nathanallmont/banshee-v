@@ -24,6 +24,7 @@ A hypervisor for MeshCore: run several MeshCore nodes (companions, room servers,
 | Repeater checks | Find the repeaters in direct range and see how good the signal is both ways                                    |
 | Radio savings | The home page shows the bytes, airtime and floods saved in the last 24 hours                                     |
 | Files         | Small files and shrunken photos between banshee-v systems, sent only when someone asks for them                  |
+| Site link    | Two banshee-v sites joined over the internet: direct messages between their nodes use no airtime, and go by radio when the link is down: [Site link](#site-link) |
 | Apps         | A program on the same computer can be its own node, with its own token: [APP-INTERFACE.md](APP-INTERFACE.md). Two to try: [MeshNameBot](https://github.com/nathanallmont/MeshNameBot) puts names to nodes, [MeshMailBot](https://github.com/nathanallmont/MeshMailBot) keeps messages for people whose node is off |
 | Compact data | Apps send positions, statuses, readings and short notes in far fewer bytes than text: [DATA-FORMAT.md](DATA-FORMAT.md) |
 | Phone access | A companion can accept the MeshCore app from listed phone addresses on the home network, and shows the ones it refused, with an Allow button |
@@ -104,6 +105,24 @@ MeshCore normally sends the first message to someone to every repeater (a flood)
 3. If not, after about 6 to 12 seconds, the same message is flooded as usual. Messages to that person then flood for 24 hours, or until a path is learnt.
 
 Only direct messages do this, not logins, requests or channel messages. It sends nothing extra to learn routes, and the repeaters and the other node need no change: they can be stock MeshCore. A route heard coming in does not always work going out, which is why there is always the flood to fall back on.
+
+## Site link
+
+Two banshee-v sites can be linked over the internet. A direct message from a companion or app at one to a companion or app at the other then goes over the link, and so does its confirmation, so neither radio sends anything. If the link is down, or the message isn't confirmed within 5 seconds, it goes by radio as usual. The MeshCore app sees ordinary messages.
+
+It is off until the two owners set it up, on "Site link" on the home page:
+
+1. One site must be reachable from the other. A private network between the two, such as WireGuard or Tailscale, is the safest way; use the address it gives. Opening the port (8444 unless you change it) on a router also works, but then anyone can knock on it. Never open the admin screen's port.
+2. At that site, enter its address and press "Make a link code". Give the code to the other owner privately. It works once, within 24 hours.
+3. At the other site, paste the code and press "Link". Each site's nodes then appear in the other's contacts.
+
+Either owner can end the link at any time.
+
+| | |
+| --- | --- |
+| What crosses | Direct messages between nodes the two sites host, their confirmations, and those nodes' names. No channels, no adverts heard on the air, nobody else's packets, no room servers or repeaters |
+| Security | TLS 1.3. Each site proves itself to the other; anyone else is refused before any of their data is read. Messages stay encrypted by MeshCore inside it. Each owner can see the other's internet address and when messages pass |
+| Your radio | Nothing that arrives over the link can make it transmit. An app's answer to such a message goes back over the link or not at all; what an app does later, or for other people, is its own business |
 
 ## Recognising banshee-v nodes
 

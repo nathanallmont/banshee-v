@@ -24,6 +24,7 @@ from banshee_v.data_link import DataLink, Sent
 from banshee_v.envelope import COMPACT, FILE, KINDS, NOTE, Kind, Message, Source
 from banshee_v.file_share import FileShare
 from banshee_v.known_paths import KnownPaths
+from banshee_v.link_sends import Link
 from banshee_v.packed_chat import PackedPeers
 from banshee_v.roles import CompanionRole
 from banshee_v.settings import LOOPBACK
@@ -62,6 +63,7 @@ class AppHost:
         self.mesh_map: Callable[[], dict[str, Any]] | None = None
         self.paths: KnownPaths | None = None  # Item 31.
         self.packed: PackedPeers | None = None  # Item 28.
+        self.link: Link | None = None  # Item 22.
 
 
 @dataclass
@@ -99,6 +101,8 @@ class _AppRadio:
 
 class AppCompanion(PersistentCompanion):
     """A companion that also keeps when it last adverted; a full contact list drops its oldest."""
+
+    automatic = True
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         self.advert_at = 0.0
@@ -240,6 +244,7 @@ class AppRole(CompanionRole):
             path_hash_mode=self._path_hash_mode,
             paths=self.host.paths,
             packed=self.host.packed,
+            link=self.host.link,
         )
         companion.on_message_event(self._on_message)
         companion.on_channel_message_event(self._on_channel_message)

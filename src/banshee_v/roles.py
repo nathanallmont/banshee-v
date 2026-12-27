@@ -14,6 +14,7 @@ from banshee_v.advert import refusal, wait_text
 from banshee_v.classes import Class
 from banshee_v.connections import App, Connections
 from banshee_v.known_paths import KnownPaths
+from banshee_v.link_sends import Link
 from banshee_v.packed_chat import PackedPeers
 from banshee_v.switch import RadioSwitch, TxResult, VirtualRadio
 
@@ -72,6 +73,11 @@ class RoleManager:
 
     def running(self, name: str) -> bool:
         return name in self._tasks
+
+    def chat_nodes(self) -> dict[bytes, Any]:
+        """Item 22: the running companions and apps, by public key."""
+        nodes = (getattr(self._roles[name], "_companion", None) for name in self._tasks)
+        return {bytes(node.get_public_key()): node for node in nodes if node is not None}
 
     def adverts(self, name: str) -> bool:
         return bool(getattr(self._roles[name], "adverts", False))
@@ -256,9 +262,10 @@ class CompanionRole:
         path_hash_mode: int | None = None,
         paths: KnownPaths | None = None,
         packed: PackedPeers | None = None,
+        link: Link | None = None,
     ) -> None:
         self._seed = seed
-        self._paths, self._packed = paths, packed
+        self._paths, self._packed, self._link = paths, packed, link
         self._path_hash_mode = path_hash_mode
         # What the companion reports to apps; the shared radio itself cannot be retuned through it.
         self.radio_config = dict(radio_config)
@@ -355,6 +362,7 @@ class CompanionRole:
             path_hash_mode=self._path_hash_mode,
             paths=self._paths,
             packed=self._packed,
+            link=self._link,
         )
         server = PersistentFrameServer(
             companion,
