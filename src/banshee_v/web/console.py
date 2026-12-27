@@ -14,12 +14,14 @@ from banshee_v.file_share import FileShare
 from banshee_v.repeater_checks import CheckRefusedError, RepeaterChecks, signal_levels
 from banshee_v.reports import Reports
 from banshee_v.savings import DAY_S, HOUR_S
+from banshee_v.say import Says, options
 from banshee_v.settings import Settings
 from banshee_v.switch import TxResult
 
 if TYPE_CHECKING:
     from banshee_v.control import Control
     from banshee_v.echoes import EchoTracker
+    from banshee_v.roles import CompanionRole
 
 
 Split = Callable[..., dict[Class, float]]
@@ -88,6 +90,7 @@ class Console:
         # Item 26: kept, like the checks, across radio restarts.
         self.data = data or DataLink.for_settings(lambda: self.settings)
         self._reports = Reports()
+        self._says = Says()  # Item 32: kept too, so its limit holds.
         self.data.on_message(self._reports.heard)
         self.files = FileShare(self.data)  # Item 21.
         self.data.on_message(self.files.heard)
@@ -243,6 +246,7 @@ class Console:
                     "client": self._client(role.name),
                     "connections": self._connections(role.name),
                     "app": self._app(role.name),
+                    "say": self._say_options(role.name),
                     "data_channels": list(role.data_channels),
                     "path_hash_bytes": self._path_hash(role.name),
                     "echoes": self.echoes.snapshot(role.name) if self.echoes else None,
@@ -326,6 +330,23 @@ class Console:
         if route not in ROUTES or name not in self.role_names():
             raise KeyError(name)
         await self._manager_now().advert(name, route == "flood")
+
+    def _say_role(self, name: str) -> CompanionRole | None:
+        role = getattr(self._manager, "role", lambda _: None)(name)
+        return role if getattr(role, "says", False) else None
+
+    def _say_options(self, name: str) -> dict[str, Any] | None:
+        """Item 32 AC1: the running companion's name, joined channels and room for text."""
+        role = self._say_role(name)
+        companion = role.companion() if role is not None else None
+        return None if companion is None else options(companion)
+
+    async def say(self, name: str, ref: str, text: str, once: str, address: str | None) -> str:
+        """Item 32: KeyError for a role that has no form; SayRefusedError or SayUnknownError."""
+        role = self._say_role(name)
+        if role is None or name not in self.role_names():
+            raise KeyError(name)
+        return await self._says.say(name, role, ref, text, once, address)
 
     async def find_repeaters(self) -> None:
         """Item 30 AC1: CheckRefusedError with the reason if the request did not go."""

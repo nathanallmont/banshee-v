@@ -96,6 +96,56 @@ function showConnections(el, c) {
   );
 }
 
+// Item 32: a companion's joined channels, by name, and the bytes left for text.
+function showSay(el, say) {
+  const form = el.querySelector("form.say");
+  if (!form) return;
+  form.hidden = !say;
+  if (!say) return closeSay(form);
+  const text = JSON.stringify(say);
+  if (text === form.dataset.shown) return;
+  form.dataset.shown = text;
+  form.dataset.node = say.name;
+  form.dataset.room = say.room;
+  const picker = form.elements.channel;
+  const chosen = picker.value;
+  picker.replaceChildren(
+    picker.options[0],
+    ...say.channels.map((c) => new Option(c.name || "(no name)", c.ref)),
+  );
+  picker.value = say.channels.some((c) => c.ref === chosen) ? chosen : "";
+  closeSay(form);
+  countSay(form);
+}
+
+function sayText(form) {
+  return form.elements.text.value.trim();
+}
+
+function countSay(form) {
+  const left =
+    Number(form.dataset.room) - new TextEncoder().encode(sayText(form)).length;
+  const bytes = Math.abs(left) === 1 ? "byte" : "bytes";
+  setText(
+    form,
+    "say-left",
+    left < 0 ? `${-left} ${bytes} too long` : `${left} ${bytes} left`,
+  );
+  form.querySelector('[data-f="say-left"]').classList.toggle("over", left < 0);
+  form.querySelector('[data-say="ask"]').disabled = left < 0;
+}
+
+function closeSay(form) {
+  if (form.dataset.sending) return;
+  form.querySelector(".say-sure").hidden = true;
+  form.querySelector('[data-say="ask"]').hidden = false;
+}
+
+function noteSay(form, text, bad = false) {
+  setText(form, "say-note", text);
+  form.querySelector('[data-f="say-note"]').classList.toggle("bad", bad);
+}
+
 function showRole(el, role, limit) {
   const running = role.state === "running";
   for (const key of [
@@ -120,6 +170,7 @@ function showRole(el, role, limit) {
     setText(el, "app-held", `${role.app.held} · ${role.app.dropped} dropped`);
   }
   showConnections(el, role.connections);
+  showSay(el, role.say);
   setText(el, "state", role.stale ? "stale" : role.state);
   const state = el.querySelector('[data-f="state"]');
   if (state) state.className = running && !role.stale ? "on" : "off";
@@ -742,6 +793,88 @@ for (const form of document.querySelectorAll("form.act")) {
       if (reply?.reload) setTimeout(() => window.location.reload(), 1200);
     } finally {
       button.disabled = false;
+    }
+  });
+}
+
+// Item 32: Send asks first, in the tile; Send now sends. The id made for a confirmation stays until
+// the server has answered, so trying again after a lost connection cannot send it twice.
+for (const form of document.querySelectorAll("form.say")) {
+  const { channel, text } = form.elements;
+  const sure = form.querySelector(".say-sure");
+  const now = form.querySelector('[data-say="now"]');
+  let once = "";
+  const changed = () => {
+    once = "";
+    closeSay(form);
+    noteSay(form, "");
+    countSay(form);
+  };
+  channel.addEventListener("change", changed);
+  text.addEventListener("input", () => {
+    if (/[\r\n]/.test(text.value)) text.value = text.value.replace(/[\r\n]+/g, " ");
+    changed();
+  });
+  text.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    form.requestSubmit();
+  });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (form.dataset.sending) return;
+    if (!sayText(form)) return noteSay(form, "Type a message first.", true);
+    noteSay(form, "");
+    setText(
+      form,
+      "say-sure",
+      `Send to ${channel.selectedOptions[0].text} as ${form.dataset.node}? Everyone on it will see this, and it can't be taken back.`,
+    );
+    form.querySelector('[data-say="ask"]').hidden = true;
+    sure.hidden = false;
+    now.focus();
+  });
+  form.querySelector('[data-say="cancel"]').addEventListener("click", () => {
+    closeSay(form);
+    text.focus();
+  });
+  now.addEventListener("click", async () => {
+    if (form.dataset.sending) return;
+    once ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
+    const body = new FormData(form);
+    body.set("once", once);
+    const buttons = sure.querySelectorAll("button");
+    form.dataset.sending = "yes";
+    channel.disabled = text.disabled = true;
+    for (const button of buttons) button.disabled = true;
+    noteSay(form, "Sending…");
+    try {
+      const response = await fetch(form.action, {
+        method: "POST",
+        headers: { "X-CSRF": form.elements.csrf.value },
+        body,
+        credentials: "same-origin",
+      });
+      if (response.status === 401 || response.status === 403)
+        return window.location.reload();
+      const reply = await response.json();
+      once = "";
+      if (response.ok) text.value = "";
+      noteSay(form, reply.message, !response.ok);
+    } catch {
+      noteSay(
+        form,
+        "Not known if it was sent: banshee-v did not answer. Trying again here won't send it twice.",
+        true,
+      );
+    } finally {
+      delete form.dataset.sending;
+      channel.disabled = text.disabled = false;
+      for (const button of buttons) button.disabled = false;
+      closeSay(form);
+      countSay(form);
     }
   });
 }
