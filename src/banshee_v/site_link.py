@@ -32,14 +32,15 @@ from pathlib import Path
 from typing import Any
 
 from banshee_v import tls
+from banshee_v.cells import CHAT_NODE, Crossing, Heard, Listed
 from banshee_v.files import write_atomic
-from banshee_v.link_sends import ACK, ADVERT, TXT, packet_of
+from banshee_v.link_sends import ACK, ADVERT, TXT, packet_of, read
 from banshee_v.marker import read_advert
 
 log = logging.getLogger(__name__)
 PORT = 8444  # Suggested; the owner may choose another.
 SPEAKS = (1, 1)  # This protocol's version, and the oldest it can still talk to.
-HELLO, KEPT, NODES, PACKET, PING, END = 1, 2, 3, 4, 5, 6
+HELLO, KEPT, NODES, PACKET, PING, END, HEARD = 1, 2, 3, 4, 5, 6, 7
 MAX_FRAME = 16_384
 MAX_NODES = 64
 MAX_PAYLOAD = 184  # MeshCore's.
@@ -55,6 +56,8 @@ DEAD_S = 45.0  # The other end sends something each tick.
 RETRY_S = (2.0, 60.0)
 RATE, BURST = 5.0, 20  # Messages and confirmations a second taken, and at once.
 FRAME_RATE, FRAME_BURST = 20.0, 200  # Anything at all: more than this is not banshee-v.
+LIST_RATE, LIST_BURST = 0.5, 10  # Lists of nodes a second: each entry's signature is checked.
+TELL_AT_ONCE = 64  # Nodes heard, told in one tick.
 MAX_UNSENT = 65_536
 REFUSED_EVERY_S = 600.0
 DAY_S = 24 * 3600.0
@@ -119,6 +122,28 @@ def _unpacked_nodes(body: bytes) -> list[bytes]:
     return found
 
 
+def packed_heard(nodes: list[tuple[int, bytes]], *, afresh: bool = False) -> bytes:
+    """Item 34: nodes one site hears, each as minutes since it was heard and its advert. afresh:
+    forget those told before."""
+    entries = (struct.pack(">HB", age, len(advert)) + advert for age, advert in nodes)
+    return bytes([afresh]) + b"".join(entries)
+
+
+def _unpacked_heard(body: bytes) -> tuple[bool, list[tuple[int, bytes]]]:
+    found, at = [], 1
+    while at < len(body):
+        if at + 3 > len(body):
+            raise ValueError("a node list cut short")
+        age, size = struct.unpack_from(">HB", body, at)
+        if at + 3 + size > len(body):
+            raise ValueError("a node list cut short")
+        found.append((age, body[at + 3 : at + 3 + size]))
+        at += 3 + size
+    if not body:
+        raise ValueError("an empty node list")
+    return bool(body[0]), found
+
+
 class _Allowance:
     """So many a second, with a burst."""
 
@@ -144,7 +169,10 @@ class _Peer:
     software: str
     packets: _Allowance = field(default_factory=lambda: _Allowance(RATE, BURST))
     frames: _Allowance = field(default_factory=lambda: _Allowance(FRAME_RATE, FRAME_BURST))
+    lists: _Allowance = field(default_factory=lambda: _Allowance(LIST_RATE, LIST_BURST))
     told: list[bytes] | None = None  # Our nodes, as last sent.
+    told_heard: dict[bytes, int] = field(default_factory=dict)  # Item 34: each advert's stamp.
+    told_unshared: bool = False
 
     def write(self, data: bytes) -> bool:
         transport = self.writer.transport
@@ -176,6 +204,9 @@ class SiteLink:
         self._peer: _Peer | None = None
         self._unproven: dict[asyncio.StreamWriter, str] = {}
         self._far: dict[bytes, _Node] = {}
+        # Item 34: the nodes each site's radio hears. Ours only while the owner shares them.
+        self._heard_here, self._heard_there = Heard(), Heard()
+        self._crossing = Crossing()
         self._since: float | None = None
         self._note = ""
         self._refused_at = -REFUSED_EVERY_S
@@ -278,6 +309,8 @@ class SiteLink:
     def _restart(self, note: str) -> None:
         self._drop_peer()
         self._far, self._since, self._note = {}, None, note
+        self._heard_here.clear()
+        self._heard_there.clear()
         self._changed.set()
 
     def _drop_peer(self) -> None:
@@ -477,7 +510,7 @@ class SiteLink:
             if not isinstance(new, str) or len(bytes.fromhex(new)) != SECRET_BYTES:
                 raise ValueError("not a secret")
             saved["secret"] = new
-            self._save(saved)
+            self._save({**(self._saved or saved), "secret": new})
         writer.write(frame(KEPT))
         return theirs
 
@@ -550,6 +583,7 @@ class SiteLink:
                 self._introduce()
             except Exception:
                 log.exception("site link: this site's nodes could not be told")
+            self._tell_heard(peer)
             peer.write(frame(PING))
             await asyncio.sleep(TICK_S)
 
@@ -557,8 +591,13 @@ class SiteLink:
         """One frame from the other site. A type not known is a newer version's: left alone."""
         if kind == PACKET:
             self._packet_heard(body)
-        elif kind == NODES:
-            self._nodes_heard(body)
+        elif kind in (NODES, HEARD):
+            if self._peer is None or not self._peer.lists.take():
+                return
+            if kind == NODES:
+                self._nodes_heard(body)
+            else:
+                self._heard_there_told(body)
         elif kind == KEPT:
             self._code_used()
         elif kind == END:
@@ -622,6 +661,66 @@ class SiteLink:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
+    # Item 34: each site's cell.
+
+    def share(self, on: bool) -> None:
+        """AC2: whether the other site is told which nodes this one hears; off until asked for."""
+        if self._saved is None:
+            raise LinkError("there is no link")
+        self._save({**self._saved, "share": on})
+        if not on:
+            self._heard_here.clear()
+
+    def _shares(self) -> bool:
+        return bool((self._saved or {}).get("share"))
+
+    def heard(self, packet: bytes, _rssi: int | None = None, _snr: float | None = None) -> None:
+        """Every packet our radio hears or sends: our own nodes are in our cell too."""
+        if not self._shares() or not packet or packet[0] >> 2 & 0x0F != ADVERT:
+            return
+        with contextlib.suppress(Exception):  # Not a whole packet.
+            self._heard_here.note(read(packet)[1])
+
+    def _tell_heard(self, peer: _Peer) -> None:
+        """Those new, or heard again, since the last tick; each drops off there as it does here."""
+        if not self._shares():
+            # Told on each new connection too: the owner may have stopped while the link was down.
+            if not peer.told_unshared and peer.write(frame(HEARD, packed_heard([], afresh=True))):
+                peer.told_unshared, peer.told_heard = True, {}
+            return
+        peer.told_unshared = False
+        nodes = self._heard_here.nodes()
+        due = [(k, n) for k, n in nodes.items() if peer.told_heard.get(k) != n.stamp]
+        due = due[:TELL_AT_ONCE]
+        if due and peer.write(frame(HEARD, packed_heard([self._aged(n) for _, n in due]))):
+            peer.told_heard.update((key, node.stamp) for key, node in due)
+
+    def _aged(self, node: Listed) -> tuple[int, bytes]:
+        return self._heard_here.minutes_since(node), node.payload
+
+    def _heard_there_told(self, body: bytes) -> None:
+        afresh, nodes = _unpacked_heard(body)
+        if afresh:
+            self._heard_there.clear()
+        for age, advert in nodes[:MAX_NODES]:
+            self._heard_there.note(advert, age * 60.0)
+
+    def could_cross(self, packet: bytes) -> bool:
+        """AC3: whether a packet heard here could be for a node in the other site's cell. Nothing
+        is sent there yet: that is the item's next part."""
+        if self._peer is None:
+            return False
+        try:
+            kind, payload = read(packet)
+        except Exception:
+            return False
+        there: dict[int, set[int]] = {}
+        for key, node in self._heard_there.nodes().items():
+            there.setdefault(key[0], set()).add(node.kind)
+        for key in self._far:
+            there.setdefault(key[0], set()).add(CHAT_NODE)
+        return self._crossing.could_be_for(there, kind, payload)
+
     # For the companions and apps (link_sends.Link).
 
     def hosts(self, key: bytes) -> bool:
@@ -667,6 +766,8 @@ class SiteLink:
                 {"name": node.name, "key": key.hex()[:8]}
                 for key, node in sorted(self._far.items(), key=lambda item: item[1].name)
             ],
+            "shares": self._shares(),
+            "heard_there": len(self._heard_there.nodes()),
             "sent": ways.count("sent"),
             "received": ways.count("received"),
             "airtime_s": round(sum(airtime for *_, airtime in recent), 2),

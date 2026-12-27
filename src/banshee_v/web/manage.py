@@ -391,6 +391,13 @@ async def join_link(request: web.Request, control: Control, form: Form) -> str:
     return "Linking."
 
 
+async def share_heard(request: web.Request, control: Control, form: Form) -> str:
+    """Item 34 AC2: tell the other site which nodes this one hears, or stop."""
+    on = form.get("share") == "on"
+    _site_link(request).share(on)
+    return "Shared." if on else "No longer shared."
+
+
 async def end_link(request: web.Request, control: Control, form: Form) -> str:
     _site_link(request).end()
     return "Link ended."
@@ -451,6 +458,7 @@ def routes(app: web.Application) -> None:
     app.router.add_post("/data/channels/key", show_channel_key)
     app.router.add_post("/link/code", make_link_code)
     app.router.add_post("/link/join", changing(join_link, reload=False))
+    app.router.add_post("/link/share", changing(share_heard, reload=False))
     app.router.add_post("/link/end", changing(end_link, reload=False))
     app.router.add_post("/radio", changing(edit_radio))
     app.router.add_post("/radio/restart", changing(restart_radio))

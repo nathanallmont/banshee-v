@@ -84,3 +84,15 @@ def test_joining_with_a_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         await asyncio.gather(*running, return_exceptions=True)
 
     run(tmp_path, body)
+
+
+def test_item_34_sharing_who_is_heard_is_the_owners_choice(tmp_path: Path) -> None:
+    async def body(client: Any, form: dict[str, str], control: Any) -> None:
+        link = linked(client, tmp_path / "x")
+        assert (await post(client, "/link/share", {**form, "share": "on"}))[0] == 400
+        link.join(site_link.make_code("x.example", 8444, b"f" * 32, b"s" * 32))
+        for share, now in (("on", True), ("off", False)):
+            assert (await post(client, "/link/share", {**form, "share": share}))[0] == 200
+            assert link.snapshot()["shares"] is now
+
+    run(tmp_path, body)

@@ -503,11 +503,14 @@ function showLink(l) {
   setText(document, "link-says", says);
   const off = "messages to another site by internet";
   setText(document, "link-note", l.state === "off" ? off : linkStates[l.state]);
+  setText(document, "link-heard", String(l.heard_there));
+  setText(document, "link-shares", l.shares ? "Shared" : "Not shared");
+  const linked = l.state === "up" || l.state === "down";
+  const parts = [l.state];
+  if (l.nodes.length) parts.push("nodes");
+  if (linked) parts.push(l.shares ? "unshare" : "share");
   for (const part of document.querySelectorAll("[data-link]")) {
-    const show =
-      part.dataset.link === "nodes"
-        ? l.nodes.length > 0
-        : part.dataset.link.split(" ").includes(l.state);
+    const show = part.dataset.link.split(" ").some((p) => parts.includes(p));
     if (show && part.hidden) {
       setText(part, "message", "");
       setText(part, "key", ""); // A code from the last link is no use now.
