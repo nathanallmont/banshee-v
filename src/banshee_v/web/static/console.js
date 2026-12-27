@@ -146,6 +146,141 @@ function noteSay(form, text, bad = false) {
   form.querySelector('[data-f="say-note"]').classList.toggle("bad", bad);
 }
 
+const CHANNEL_KINDS = {
+  public: "Anyone can read it",
+  hashtag: "Hashtag: anyone who types the name can join",
+  private: "Private: only people with the key",
+};
+
+// Item 33: the channels joined, as text. Rebuilt only when they change, so an open question stays.
+function showChannels(el, say, client) {
+  const box = el.querySelector("[data-channels]");
+  if (!box) return;
+  box.hidden = el.querySelector("form.add-channel").hidden = !say;
+  box.dataset.client = client && client !== "none" ? client : "";
+  const text = say ? JSON.stringify([say.name, say.channels]) : "";
+  if (text === box.dataset.shown) return;
+  box.dataset.shown = text;
+  const rows = say ? say.channels.map((c) => channelRow(box, c, say.name)) : [];
+  if (say && !rows.length) rows.push(make("li", "", "None yet"));
+  box.querySelector("ul").replaceChildren(...rows);
+}
+
+function make(tag, className = "", text = "") {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text) el.textContent = text;
+  return el;
+}
+
+function channelRow(box, channel, node) {
+  const row = make("li");
+  const what = make("span", "what");
+  what.append(
+    make("b", "", channel.name || "(no name)"),
+    make("small", "", CHANNEL_KINDS[channel.kind]),
+  );
+  row.append(what);
+  const button = (text, className, onClick) => {
+    const b = make("button", className, text);
+    b.type = "button";
+    if (onClick) b.addEventListener("click", onClick);
+    return b;
+  };
+  let opener = null;
+  const close = () => {
+    row.querySelector(".ask")?.remove();
+    opener?.focus();
+  };
+  const open = (event, form, focus) => {
+    row.querySelector(".ask")?.remove();
+    opener = event.currentTarget;
+    row.append(form);
+    focus.focus();
+  };
+  if (channel.kind === "private")
+    row.append(
+      button("Show key", "quiet", (event) => {
+        const form = make("form", "ask");
+        const field = make("div", "field");
+        const label = make("label", "", "Admin password, to show the key");
+        const input = make("input");
+        input.type = "password";
+        input.autocomplete = "current-password";
+        input.required = true;
+        input.id = `f-key-${channel.ref}`;
+        label.htmlFor = input.id;
+        field.append(label, input);
+        const show = make("button", "", "Show key");
+        const cancel = button("Cancel", "quiet", close);
+        form.append(field, cancel, show);
+        form.addEventListener("submit", async (submitted) => {
+          submitted.preventDefault();
+          const password = input.value;
+          input.value = "";
+          show.disabled = true;
+          const reply = await askChannel(box, "key", channel.ref, { password });
+          show.disabled = false;
+          if (!reply?.key) return input.focus();
+          field.remove();
+          show.remove();
+          form.prepend(make("output", "key", reply.key));
+          cancel.textContent = "Hide key";
+          cancel.focus();
+        });
+        open(event, form, input);
+      }),
+    );
+  row.append(
+    button("Remove", "quiet", (event) => {
+      const form = make("div", "ask");
+      const app = box.dataset.client;
+      const warning =
+        channel.kind === "private"
+          ? "Its key is deleted here, so save the key first if you may want it back."
+          : app
+            ? `${app} is connected: it may need this channel, and may add it again.`
+            : "An app that uses this node may need it, and may add it again.";
+      const cancel = button("Cancel", "quiet", close);
+      const now = button("Remove now", "warn", async () => {
+        now.disabled = true;
+        await askChannel(box, "remove", channel.ref);
+        now.disabled = false;
+      });
+      form.append(
+        make("p", "", `Remove ${channel.name}? ${node} stops hearing it. ${warning}`),
+        cancel,
+        now,
+      );
+      open(event, form, cancel);
+    }),
+  );
+  return row;
+}
+
+async function askChannel(box, action, ref, more = {}) {
+  const note = box.querySelector('[data-f="channel-note"]');
+  const csrf = box.parentElement.querySelector('form.add-channel [name="csrf"]').value;
+  note.textContent = "";
+  try {
+    const response = await fetch(`${box.dataset.channels}/${action}`, {
+      method: "POST",
+      headers: { "X-CSRF": csrf },
+      body: new URLSearchParams({ csrf, channel: ref, ...more }),
+      credentials: "same-origin",
+    });
+    if (response.status === 401 || response.status === 403)
+      return window.location.reload();
+    const reply = await response.json();
+    note.textContent = reply.message;
+    note.classList.toggle("bad", !response.ok);
+    return reply;
+  } catch {
+    note.textContent = "banshee-v did not answer; look at the list before trying again.";
+    note.classList.add("bad");
+  }
+}
+
 function showRole(el, role, limit) {
   const running = role.state === "running";
   for (const key of [
@@ -171,6 +306,7 @@ function showRole(el, role, limit) {
   }
   showConnections(el, role.connections);
   showSay(el, role.say);
+  showChannels(el, role.say, role.client);
   setText(el, "state", role.stale ? "stale" : role.state);
   const state = el.querySelector('[data-f="state"]');
   if (state) state.className = running && !role.stale ? "on" : "off";
@@ -877,6 +1013,30 @@ for (const form of document.querySelectorAll("form.say")) {
       countSay(form);
     }
   });
+}
+
+// Item 33: each kind of channel shows only the boxes it needs.
+const CHANNEL_HINTS = {
+  public: "Adds Public back if it is missing.",
+  hashtag: "The key comes from the name. Type it exactly: capitals make a different channel.",
+  join: "Ask someone on the channel for its name and key.",
+  create: "banshee-v makes a random key. Use Show key to share it.",
+};
+for (const form of document.querySelectorAll("form.add-channel")) {
+  const { kind, name, key } = form.elements;
+  const sync = () => {
+    for (const [input, wanted] of [
+      [name, kind.value !== "public"],
+      [key, kind.value === "join"],
+    ]) {
+      input.disabled = !wanted;
+      input.closest(".field").hidden = !wanted;
+    }
+    name.placeholder = kind.value === "hashtag" ? "#football" : "";
+    setText(form, "channel-hint", CHANNEL_HINTS[kind.value]);
+  };
+  kind.addEventListener("change", sync);
+  sync();
 }
 
 // Free-port buttons fill the port box of their own form.

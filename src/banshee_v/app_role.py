@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from banshee_v import carriers, compact, notes
+from banshee_v.channels import ChannelRefusedError, join, leave
 from banshee_v.classes import CHAT, Class
 from banshee_v.companion_state import PersistentCompanion
 from banshee_v.data_link import DataLink, Sent
@@ -481,22 +482,17 @@ class AppRole(CompanionRole):
 
     def join(self, name: str, key: bytes) -> None:
         companion = self._running()
-        if name in self.channels():
-            raise AppRefusedError(400, "a channel already has that name")
-        places = range(companion.channels.max_channels)
-        free = next((n for n in places if companion.channels.get(n) is None), None)
-        if free is None:
-            raise AppRefusedError(400, f"at most {len(places)} channels")
-        companion.set_channel(free, name, key)
-        companion.mark_changed()
+        try:
+            join(companion, name, key)
+        except ChannelRefusedError as err:
+            raise AppRefusedError(400, str(err)) from None
 
     def leave(self, name: str) -> None:
         companion = self._running()
         index = companion.channels.find_by_name(name)
         if index is None:
             raise AppRefusedError(404, "no such channel")
-        companion.remove_channel(index)
-        companion.mark_changed()
+        leave(companion, index)
 
     def files(self) -> FileShare:
         if self._files is None:

@@ -18,7 +18,7 @@ from banshee_v.repeater_checks import CheckRefusedError
 from banshee_v.roles import AdvertRefusedError
 from banshee_v.say import SayRefusedError, SayUnknownError
 from banshee_v.settings_file import SettingsDamagedError
-from banshee_v.web import events, file_routes, manage, pages
+from banshee_v.web import companion_channels, events, file_routes, manage, pages
 from banshee_v.web.auth import (
     AdminStore,
     AuthError,
@@ -352,6 +352,7 @@ def build_app(
     app.router.add_get("/events", live)
     app.router.add_post("/admin/sign-out-all", sign_out_all)
     manage.routes(app)
+    companion_channels.add_channel_routes(app)
     file_routes.routes(app)
     app.router.add_post("/checks/find", find_repeaters)
     app.router.add_post("/checks/signal", check_signal)

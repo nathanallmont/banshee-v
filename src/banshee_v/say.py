@@ -3,17 +3,15 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import hmac
 import logging
 import re
-import secrets
 import time
 import unicodedata
 from collections import OrderedDict, deque
 from collections.abc import Callable
 from typing import Any, Protocol
 
+from banshee_v import channels
 from banshee_v.advert import refusal, wait_text
 from banshee_v.sending import TextTooLongError, channel_room, send_to_channel
 from banshee_v.switch import TxResult
@@ -23,7 +21,6 @@ MAX_AN_HOUR = 10
 HOUR_S = 3600.0
 MAX_REMEMBERED = 50  # Confirmations whose answer is kept, for a second press.
 ONCE = re.compile(r"[0-9a-f]{32}")
-_REFS = secrets.token_bytes(32)  # New at each start, so a reference says nothing of the key.
 
 
 class SayRefusedError(Exception):
@@ -34,39 +31,19 @@ class SayUnknownError(Exception):
     """It may or may not have been sent."""
 
 
-def _ref(index: int, channel: Any) -> str:
-    what = b"\0".join((str(index).encode(), channel.name.encode(), bytes(channel.secret)))
-    return hmac.new(_REFS, what, hashlib.sha256).hexdigest()[:32]
-
-
-def _held(companion: Any) -> list[tuple[int, Any]]:
-    slots = range(companion.channels.max_channels)
-    return [(n, held) for n in slots if (held := companion.channels.get(n)) is not None]
-
-
 def options(companion: Any) -> dict[str, Any]:
-    """AC1, AC4: what the form offers. A reference stands for one slot, name and key together."""
-    held = _held(companion)
-    names = [channel.name for _, channel in held]
+    """AC1, AC4: what the tile's forms offer."""
     return {
         "name": companion.prefs.node_name,
         "room": channel_room(companion),
-        "channels": [
-            {
-                "ref": _ref(index, channel),
-                "name": channel.name
-                + (f" (slot {index})" if names.count(channel.name) > 1 else ""),
-            }
-            for index, channel in held
-        ],
+        "channels": channels.options(companion),
     }
 
 
 def _slot(companion: Any, ref: str) -> tuple[int, str]:
-    for index, channel in _held(companion):
-        if hmac.compare_digest(_ref(index, channel).encode(), ref.encode()):
-            return index, channel.name
-    raise SayRefusedError("Not sent: that channel has changed. Choose it again.")
+    if (found := channels.find(companion, ref)) is None:
+        raise SayRefusedError("Not sent: that channel has changed. Choose it again.")
+    return found[0], found[1].name
 
 
 def _checked(text: str) -> str:

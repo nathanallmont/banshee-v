@@ -6,7 +6,6 @@ import asyncio
 import base64
 import binascii
 import contextlib
-import hashlib
 import hmac
 import ipaddress
 import json
@@ -21,6 +20,7 @@ from aiohttp import WSMsgType, web
 from banshee_v import isolation
 from banshee_v.advert import refusal
 from banshee_v.app_role import AppRefusedError, Stream
+from banshee_v.channels import hashtag_key as hashtag_key
 from banshee_v.classes import BULK, CHAT, NAMES, Class
 from banshee_v.compact import CompactError
 from banshee_v.envelope import COMPACT, FILE, KINDS, NOTE, EnvelopeError
@@ -66,11 +66,6 @@ def from_this_host(address: str | None) -> bool:
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
     return ip.is_loopback
-
-
-def hashtag_key(name: str) -> str:
-    """A MeshCore hashtag channel's key, which is made from its name."""
-    return hashlib.sha256(name.encode()).digest()[:16].hex()
 
 
 def _error(status: int, message: str, **more: Any) -> web.Response:

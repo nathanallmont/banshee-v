@@ -341,11 +341,19 @@ class Console:
         companion = role.companion() if role is not None else None
         return None if companion is None else options(companion)
 
-    async def say(self, name: str, ref: str, text: str, once: str, address: str | None) -> str:
-        """Item 32: KeyError for a role that has no form; SayRefusedError or SayUnknownError."""
+    def _tile_role(self, name: str) -> CompanionRole:
         role = self._say_role(name)
         if role is None or name not in self.role_names():
             raise KeyError(name)
+        return role
+
+    def tile_companion(self, name: str) -> Any:
+        """Item 33: the companion whose channels its tile manages, or None while stopped."""
+        return self._tile_role(name).companion()
+
+    async def say(self, name: str, ref: str, text: str, once: str, address: str | None) -> str:
+        """Item 32: KeyError for a role that has no form; SayRefusedError or SayUnknownError."""
+        role = self._tile_role(name)
         return await self._says.say(name, role, ref, text, once, address)
 
     async def find_repeaters(self) -> None:

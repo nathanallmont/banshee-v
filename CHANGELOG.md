@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Companion channels (item 33): a running companion's tile lists the channels it has joined and can add Public, a hashtag channel or a private one, remove one, and show a private channel's key after the admin password. Its app stays connected, no other channel moves, and nothing is sent on the mesh.
 - Send a message (item 32): a running companion's tile can send a message on a channel it has joined, as that node, while its app stays connected. It asks first, goes inside the companion's airtime share, at most 10 an hour, and says so when it isn't known whether the message went. The log records the channel and size, never the text.
 - Relay watch: with `service.relay_watch` set, banshee-v counts how often a direct message it hears is not passed on by the next repeater, and how often it could have carried it on itself. It only listens, keeps counts and repeater ids only, and is off by default.
 - Compressed chat (item 28): a direct message from a companion or an app to another banshee-v companion or app is compressed when that makes it shorter on the air, with the same text model as notes. It stays inside MeshCore's own encryption, and the phone app at either end sees an ordinary message. If it is not confirmed (the other end may run an older banshee-v), the same message goes once more as plain text, and that person gets plain text for 24 hours. Messages to anyone else, to room servers and on channels are unchanged. "Radio savings" counts it.
