@@ -16,9 +16,8 @@ from banshee_v import isolation, ports
 from banshee_v.network import home_network
 from banshee_v.repeater_checks import CheckRefusedError
 from banshee_v.roles import AdvertRefusedError
-from banshee_v.say import SayRefusedError, SayUnknownError
 from banshee_v.settings_file import SettingsDamagedError
-from banshee_v.web import companion_channels, events, file_routes, manage, pages
+from banshee_v.web import events, file_routes, manage, pages
 from banshee_v.web.auth import (
     AdminStore,
     AuthError,
@@ -273,23 +272,6 @@ async def send_advert(request: web.Request) -> web.StreamResponse:
     return web.json_response({"ok": True, "message": "Advert sent."})
 
 
-async def say(request: web.Request) -> web.StreamResponse:
-    """Item 32: one channel message as a companion; its log line never holds the text."""
-    if CONSOLE not in request.app:
-        raise web.HTTPNotFound()
-    post = await request.post()
-    channel, text, once = (str(post.get(part, "")) for part in ("channel", "text", "once"))
-    try:
-        message = await request.app[CONSOLE].say(
-            request.match_info["name"], channel, text, once, request.remote
-        )
-    except KeyError:
-        raise web.HTTPNotFound() from None
-    except (SayRefusedError, SayUnknownError) as err:
-        return web.json_response({"ok": False, "message": str(err)}, status=409)
-    return web.json_response({"ok": True, "message": message})
-
-
 async def find_repeaters(request: web.Request) -> web.StreamResponse:
     """Item 30 AC1: ask which repeaters are in range; answers arrive with the live figures."""
     if CONSOLE not in request.app:
@@ -352,12 +334,10 @@ def build_app(
     app.router.add_get("/events", live)
     app.router.add_post("/admin/sign-out-all", sign_out_all)
     manage.routes(app)
-    companion_channels.add_channel_routes(app)
     file_routes.routes(app)
     app.router.add_post("/checks/find", find_repeaters)
     app.router.add_post("/checks/signal", check_signal)
     app.router.add_post("/roles/{name}/advert", send_advert)
-    app.router.add_post("/roles/{name}/say", say)
     app.router.add_post("/roles/{name}/{action}", role_action)
     app.router.add_static("/static/", STATIC, follow_symlinks=False, append_version=False)
     return app

@@ -12,12 +12,12 @@ import logging
 import time
 from collections import OrderedDict, deque
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import replace
+from contextvars import ContextVar
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from banshee_v import carriers, compact, notes
-from banshee_v.channels import ChannelRefusedError, join, leave
 from banshee_v.classes import CHAT, Class
 from banshee_v.companion_state import PersistentCompanion
 from banshee_v.data_link import DataLink, Sent
@@ -26,14 +26,6 @@ from banshee_v.file_share import FileShare
 from banshee_v.known_paths import KnownPaths
 from banshee_v.packed_chat import PackedPeers
 from banshee_v.roles import CompanionRole
-from banshee_v.sending import (
-    MAX_TEXT_BYTES,
-    AskingRadio,
-    TextTooLongError,
-    asking,
-    in_hand,
-    send_to_channel,
-)
 from banshee_v.settings import LOOPBACK
 from banshee_v.switch import TxResult, VirtualRadio
 
@@ -46,6 +38,7 @@ MAX_HELD = 50  # Direct messages kept, in memory, while the app is not there to 
 MAX_BACKLOG = 100  # Events an app may be behind by before it is cut off (AC7).
 MAX_QUEUED = 4  # An app's Chat and Bulk packets in the radio's queue at once (AC7).
 MAX_AWAITED = 64  # Messages whose confirmation is waited for; openHop remembers as many.
+MAX_TEXT_BYTES = 160  # MeshCore's own limit on a message.
 ADVERT_CHECK_S = 60.0
 ADVERT_RETRY_S = 600.0
 
@@ -71,8 +64,37 @@ class AppHost:
         self.packed: PackedPeers | None = None  # Item 28.
 
 
+@dataclass
+class _Ask:
+    klass: Class
+    result: TxResult | None = None
+    number: int | None = None  # The confirmation a direct message will get.
+
+
+# The send in hand, so its class reaches the radio, and its answer comes back, through openHop.
+_ASK: ContextVar[_Ask | None] = ContextVar("banshee_v_app_send", default=None)
+
+
 def _hex(number: int) -> str:
     return f"{number:08x}"
+
+
+class _AppRadio:
+    """The role's radio, with each of the app's own sends at the class it asked for (AC3)."""
+
+    def __init__(self, radio: VirtualRadio) -> None:
+        self._radio = radio
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._radio, name)
+
+    async def send(self, data: bytes) -> Mapping[str, Any] | None:
+        ask = _ASK.get()
+        if ask is None:  # MeshCore's own ACKs, paths and adverts.
+            return await self._radio.send(data)
+        sent = await self._radio.send(data, klass=ask.klass)
+        ask.result = self._radio.last_result
+        return sent
 
 
 class AppCompanion(PersistentCompanion):
@@ -94,7 +116,7 @@ class AppCompanion(PersistentCompanion):
         return {**super().snapshot(), "advert_at": self.advert_at}
 
     def _queued_for_s(self) -> float:
-        ask = in_hand()
+        ask = _ASK.get()
         held = ask is not None and ask.result is not None and not ask.result.sent
         return self.paths.held_s if held and self.paths is not None else 0.0
 
@@ -141,7 +163,6 @@ class Stream:
 class AppRole(CompanionRole):
     """One app's node on the mesh, and what its server may ask of it."""
 
-    says = False  # Item 32: an app speaks for itself.
     check_rank = 3  # The last choice to send the operator's own repeater checks.
 
     def __init__(
@@ -211,7 +232,7 @@ class AppRole(CompanionRole):
         self._awaited.clear()
         radio.max_queued = MAX_QUEUED
         companion = AppCompanion(
-            AskingRadio(radio),
+            _AppRadio(radio),
             LocalIdentity(self._seed),
             node_name=self._node_name,
             state_file=self._state_file,
@@ -367,7 +388,7 @@ class AppRole(CompanionRole):
 
     def _on_message_sent(self, event: Any) -> None:
         """Just before a message goes, as its confirmation can come before the send returns."""
-        ask = in_hand()
+        ask = _ASK.get()
         if ask is None or event.recipient_key is None:
             return
         ask.number = event.expected_ack
@@ -482,17 +503,22 @@ class AppRole(CompanionRole):
 
     def join(self, name: str, key: bytes) -> None:
         companion = self._running()
-        try:
-            join(companion, name, key)
-        except ChannelRefusedError as err:
-            raise AppRefusedError(400, str(err)) from None
+        if name in self.channels():
+            raise AppRefusedError(400, "a channel already has that name")
+        places = range(companion.channels.max_channels)
+        free = next((n for n in places if companion.channels.get(n) is None), None)
+        if free is None:
+            raise AppRefusedError(400, f"at most {len(places)} channels")
+        companion.set_channel(free, name, key)
+        companion.mark_changed()
 
     def leave(self, name: str) -> None:
         companion = self._running()
         index = companion.channels.find_by_name(name)
         if index is None:
             raise AppRefusedError(404, "no such channel")
-        leave(companion, index)
+        companion.remove_channel(index)
+        companion.mark_changed()
 
     def files(self) -> FileShare:
         if self._files is None:
@@ -504,20 +530,25 @@ class AppRole(CompanionRole):
     ) -> tuple[TxResult, str | None]:
         """The answer, and the id a direct message's confirmation will carry."""
         companion = self._running()
+        length = len(text.encode())
         if channel is not None:
             index = companion.channels.find_by_name(channel)
             if index is None:
                 raise AppRefusedError(404, "no such channel; join it first")
-            try:
-                sent = await send_to_channel(companion, index, text, klass)
-            except TextTooLongError as err:
-                raise AppRefusedError(400, str(err)) from None
-            return sent or TxResult("failed"), None
-        key = self._contact(to or "")
-        if len(text.encode()) > MAX_TEXT_BYTES:
-            raise AppRefusedError(400, str(TextTooLongError(0)))
-        with asking(klass) as ask:
-            await companion.send_text_message(key, text, attempt=0, wait_for_ack=False)
+            length += len(f"{companion.prefs.node_name}: ".encode())
+            send = companion.send_channel_message(index, text)
+        else:
+            key = self._contact(to or "")
+            send = companion.send_text_message(key, text, attempt=0, wait_for_ack=False)
+        if length > MAX_TEXT_BYTES:
+            send.close()
+            raise AppRefusedError(400, f"the text must fit in {MAX_TEXT_BYTES} bytes")
+        ask = _Ask(klass)
+        token = _ASK.set(ask)
+        try:
+            await send
+        finally:
+            _ASK.reset(token)
         result = ask.result or TxResult("failed")
         if ask.number is None:
             return result, None
