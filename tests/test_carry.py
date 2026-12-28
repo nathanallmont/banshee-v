@@ -177,11 +177,36 @@ def test_ac4_only_what_could_be_for_a_node_there_crosses(tmp_path: Path) -> None
 def test_ac4_a_confirmation_goes_back_after_a_message_came(tmp_path: Path) -> None:
     async def body(two: Two, pair: Pair) -> None:
         confirm = raw(ACK, b"abcd", [A[:1]], DIRECT)
-        assert pair.b.carry(B, confirm) is False
         pair.a.carry(A, raw(TEXT, text(1), [B[:1]], DIRECT))
         await until(lambda: len(pair.at_b.heard) == 1)
         assert pair.b.carry(B, confirm) is True
         await until(lambda: pair.at_a.heard == [confirm])
+
+    carrying(tmp_path, body)
+
+
+@needs_openssl
+def test_a_confirmation_crosses_on_a_route_that_names_the_other_site(tmp_path: Path) -> None:
+    """Its message may have come another way, so it goes on the air here as well."""
+
+    async def body(two: Two, pair: Pair) -> None:
+        confirm, given = raw(ACK, b"abcd", [B[:1]], DIRECT), handed_over(pair.a)
+        for packet in (
+            raw(ACK, b"efgh", [B[:1]]),
+            raw(ACK, b"ijkl", [b"\x77"], DIRECT),
+            raw(ACK, b"mnop", [b"\x77", B[:1]], DIRECT),
+            raw(GROUP, text(1), [B[:1]], DIRECT),
+        ):
+            assert pair.a.carry(A, packet) is False
+        assert not given
+        assert pair.a.carry(A, confirm) is False
+        await until(lambda: pair.at_b.heard == [confirm])
+        assert pair.a.carry(A, confirm) is False and given == [confirm]  # Once only.
+        pair.a._heard_there.clear()
+        pair.a._far = {}
+        assert pair.a.carry(A, raw(ACK, b"qrst", [B[:1]], DIRECT)) is False  # Nobody is there.
+        await settle()
+        assert given == pair.at_b.heard == [confirm]
 
     carrying(tmp_path, body)
 
