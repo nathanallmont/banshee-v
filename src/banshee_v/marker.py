@@ -16,7 +16,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from banshee_v.files import write_atomic
+from banshee_v.files import in_background, log_failure, write_atomic
 
 log = logging.getLogger(__name__)
 
@@ -113,7 +113,10 @@ class MarkedNodes:
 
     def _save(self) -> None:
         if self._file is not None:
-            write_atomic(self._file, json.dumps([key.hex() for key in self._keys]) + "\n")
+            text = json.dumps([key.hex() for key in self._keys]) + "\n"
+            in_background(write_atomic, self._file, text).add_done_callback(
+                log_failure("marked nodes")
+            )
 
     def __len__(self) -> int:
         return len(self._keys)

@@ -28,6 +28,7 @@ import struct
 import time
 from collections import deque
 from collections.abc import Callable, Mapping
+from concurrent.futures import Future
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -44,7 +45,7 @@ from banshee_v.cells import (
     may_cross,
 )
 from banshee_v.cells import STAMP as STAMPED
-from banshee_v.files import write_atomic
+from banshee_v.files import in_background, log_failure, write_atomic
 from banshee_v.link_sends import ACK, ADVERT, TXT, packet_of, read
 from banshee_v.marker import read_advert
 from banshee_v.send_rules import HeardPackets, OwnPackets
@@ -338,6 +339,8 @@ class SiteLink:
         self._saved: dict[str, Any] | None = None
         if self._file.exists():
             self._saved = self._read()
+        self._kept = self._saved  # As on the disk, while a later change is being written.
+        self._writing: Future[None] | None = None
 
     def _read(self) -> dict[str, Any] | None:
         try:
@@ -359,11 +362,31 @@ class SiteLink:
             return None
 
     def _save(self, saved: dict[str, Any] | None) -> None:
-        if saved is None:
-            self._file.unlink(missing_ok=True)
-        else:
-            write_atomic(self._file, json.dumps(saved) + "\n")
-        self._saved = saved
+        """In force at once and written behind it; kept() waits for that."""
+
+        def write() -> None:
+            if saved is None:
+                self._file.unlink(missing_ok=True)
+            else:
+                write_atomic(self._file, text)
+            self._kept = saved
+
+        text = json.dumps(saved) + "\n"
+        self._saved, self._writing = saved, (writing := in_background(write))
+        writing.add_done_callback(log_failure("site link"))
+
+    async def _written(self) -> None:
+        if self._writing is not None:
+            await asyncio.shield(asyncio.wrap_future(self._writing))
+
+    async def kept(self) -> None:
+        """After an owner's change: OSError if the disk refused it, and then it is undone."""
+        try:
+            await self._written()
+        except OSError:
+            self._saved = self._kept
+            self._restart("the disk refused the last change")
+            raise
 
     def attach(
         self,
@@ -406,6 +429,7 @@ class SiteLink:
             }
         )
         self._restart("")
+        await self.kept()
         log.info("site link: a code was made; listening on port %d", port)
         return make_code(address, port, bytes.fromhex(shown.replace(":", "")), code)
 
@@ -641,6 +665,7 @@ class SiteLink:
                 raise ValueError("not a secret")
             saved["secret"] = new
             self._save({**(self._saved or saved), "secret": new})
+            await self._written()  # The other site forgets the code once it is told.
         writer.write(frame(KEPT))
         return theirs
 

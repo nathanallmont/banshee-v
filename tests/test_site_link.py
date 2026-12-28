@@ -24,6 +24,7 @@ from banshee_v import known_paths, link_sends, site_link
 from banshee_v.app_role import AppHost, AppRole
 from banshee_v.budget import AirtimeBudget
 from banshee_v.classes import CHAT
+from banshee_v.files import on_disk
 from banshee_v.link_sends import packet_of
 from banshee_v.roles import CompanionRole, RoleManager
 from banshee_v.site_link import LinkError, SiteLink, make_code, read_code
@@ -229,6 +230,7 @@ def test_ac1_either_owner_ends_it_at_once(tmp_path: Path, ender: str) -> None:
         assert not mine.link.hosts(other.key())
         await until(lambda: other.link.snapshot()["state"] == "off")
         assert "ended" in other.link.snapshot()["note"]
+        await on_disk(lambda: None)  # Written by now.
         for folder in ("a", "b"):
             assert not (tmp_path / folder / "site-link.json").exists()
         await asyncio.sleep(0.1)
@@ -389,6 +391,7 @@ def test_ac2_the_secret_is_never_shown_or_logged(
     async def body(two: Two) -> None:
         with caplog.at_level(logging.DEBUG, logger="banshee_v"):
             await two.join()
+        await on_disk(lambda: None)  # Written by now.
         for site, folder in ((two.a, "a"), (two.b, "b")):
             saved = json.loads((tmp_path / folder / "site-link.json").read_text("utf-8"))
             assert saved["secret"] not in caplog.text

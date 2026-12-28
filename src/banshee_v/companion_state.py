@@ -22,7 +22,7 @@ from openhop_core.companion.models import Channel
 
 from banshee_v import isolation
 from banshee_v.connections import App, Connections, plain
-from banshee_v.files import write_atomic
+from banshee_v.files import on_disk, write_atomic
 from banshee_v.known_paths import KnownPaths
 from banshee_v.link_sends import Link, LinkSends
 from banshee_v.marker import MARK
@@ -154,9 +154,13 @@ class PersistentCompanion(LinkSends, CompanionRadio):  # type: ignore[misc]
             "channels": channels,
         }
 
-    def save_now(self) -> None:
+    async def save_now(self) -> None:
         self._dirty.clear()
-        write_state(self._state_file, self.snapshot())
+        try:
+            await on_disk(write_state, self._state_file, self.snapshot())
+        except BaseException:  # Refused, or cancelled on the way: still to be saved.
+            self._dirty.set()
+            raise
 
     async def keep_saved(self, delay_s: float = SAVE_DELAY_S) -> None:
         """Save after changes, at most once per delay; saves any last change when cancelled."""
@@ -164,11 +168,14 @@ class PersistentCompanion(LinkSends, CompanionRadio):  # type: ignore[misc]
             while True:
                 await self._dirty.wait()
                 await asyncio.sleep(delay_s)
-                self.save_now()
+                try:
+                    await self.save_now()
+                except OSError as err:  # Tried again after the next delay.
+                    log.error("companion state could not be saved: %s", err)
         finally:
             if self._dirty.is_set():
                 with contextlib.suppress(OSError):
-                    self.save_now()
+                    await self.save_now()
 
 
 def app_name(raw: bytes) -> str | None:

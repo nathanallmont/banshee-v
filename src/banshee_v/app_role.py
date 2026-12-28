@@ -295,7 +295,7 @@ class AppRole(CompanionRole):
             self._companion.advert_at = self._wall()
             self._companion.mark_changed()
             with contextlib.suppress(OSError):  # Tried again with the next change.
-                self._companion.save_now()
+                await self._companion.save_now()
         return result
 
     async def _keep_adverting(self, companion: AppCompanion) -> None:

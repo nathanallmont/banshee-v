@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import faulthandler
 import functools
 import json
 import logging
@@ -428,6 +429,7 @@ def main() -> None:
     parser.add_argument("--settings", type=Path, required=True, help="path to the TOML settings")
     args = parser.parse_args()
     logs.set_up()
+    faulthandler.enable()  # systemd aborts a frozen banshee-v: the log then says where it was.
     settings = load_settings(args.settings)
 
     async def serve() -> None:

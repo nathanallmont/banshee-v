@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from banshee_v import isolation
-from banshee_v.files import write_atomic
+from banshee_v.files import on_disk, write_atomic
 from banshee_v.send_rules import SKIP_WINDOW_S
 from banshee_v.switch import TxResult, VirtualRadio
 from banshee_v.virtual_modem import ModemConfig, VirtualModem
@@ -111,7 +111,7 @@ class GuestRole:
 
     async def run(self, radio: VirtualRadio) -> None:
         if self._prepare is not None:
-            self._prepare()
+            await on_disk(self._prepare)
         repeats = self._link is not None and self.router_key is not None
         modem = VirtualModem(
             radio,

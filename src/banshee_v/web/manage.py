@@ -14,6 +14,7 @@ from aiohttp import web
 
 from banshee_v import edits, identity, ports
 from banshee_v.control import Control
+from banshee_v.files import on_disk
 from banshee_v.keys import load_or_create_token
 from banshee_v.presets import CUSTOM, PRESETS
 from banshee_v.settings_file import SettingsConflictError, SettingsDamagedError
@@ -139,7 +140,8 @@ async def add_role(request: web.Request, control: Control, form: Form) -> str:
     )
     undo = None
     if form.get("kind") in ("room_server", "repeater"):
-        undo = control.save_new_room_passwords(
+        undo = await on_disk(
+            control.save_new_room_passwords,
             name,
             form.get("admin_password", ""),
             form.get("guest_password", ""),
@@ -148,7 +150,7 @@ async def add_role(request: web.Request, control: Control, form: Form) -> str:
         return await control.change(_version(form), edit)
     except BaseException:
         if undo is not None:
-            undo()  # Console security AC3: a refused add leaves no passwords behind.
+            await on_disk(undo)  # Console security AC3: a refused add leaves no passwords behind.
         raise
 
 
@@ -337,12 +339,13 @@ def _held_channel(request: web.Request, form: Form) -> str:
 async def add_channel(request: web.Request, control: Control, form: Form) -> str:
     """Item 26 AC9: a private data channel, with a new key or one another operator shared."""
     channels = request.app[CONSOLE].data.channels
-    channels.add(form.get("name", ""), form.get("key", ""))
+    await on_disk(channels.add, form.get("name", ""), form.get("key", ""))
     return "Channel added."
 
 
 async def remove_channel(request: web.Request, control: Control, form: Form) -> str:
-    request.app[CONSOLE].data.channels.remove(_held_channel(request, form))
+    channels = request.app[CONSOLE].data.channels
+    await on_disk(channels.remove, _held_channel(request, form))
     return "Channel removed."
 
 
@@ -387,30 +390,40 @@ async def make_link_code(request: web.Request) -> web.StreamResponse:
 
 
 async def join_link(request: web.Request, control: Control, form: Form) -> str:
-    _site_link(request).join(form.get("code", ""))
+    link = _site_link(request)
+    link.join(form.get("code", ""))
+    await link.kept()
     return "Linking."
 
 
 async def share_heard(request: web.Request, control: Control, form: Form) -> str:
     """Item 34 AC1: take part in carrying messages between the two sites' radios, or stop."""
     on = form.get("share") == "on"
-    _site_link(request).share(on)
+    link = _site_link(request)
+    link.share(on)
+    await link.kept()
     return "On at this site." if on else "Off."
 
 
 async def announce_node(request: web.Request, control: Control, form: Form) -> str:
     """Item 34 AC9: send the advert of a node in the other area in this one."""
-    _site_link(request).announce(form.get("key", ""), True)
+    link = _site_link(request)
+    link.announce(form.get("key", ""), True)
+    await link.kept()
     return "Its advert goes out here soon, and then once a day at most."
 
 
 async def stop_announcing(request: web.Request, control: Control, form: Form) -> str:
-    _site_link(request).announce(form.get("key", ""), False)
+    link = _site_link(request)
+    link.announce(form.get("key", ""), False)
+    await link.kept()
     return "Stopped."
 
 
 async def end_link(request: web.Request, control: Control, form: Form) -> str:
-    _site_link(request).end()
+    link = _site_link(request)
+    link.end()
+    await link.kept()
     return "Link ended."
 
 
