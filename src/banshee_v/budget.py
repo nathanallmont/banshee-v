@@ -6,6 +6,9 @@ send its own share (item 17, AC11: docs/requirements/airtime-scheduler.md).
 
 A role may also give each source node at most a part of its share (item 17, AC5): the
 repeater, so one busy node cannot use all of it.
+
+What a repeater sends for the linked site (item 34, AC10) gets at most half of its share, and
+never borrows, so the other cell's floods leave this one its airtime.
 """
 
 from __future__ import annotations
@@ -19,9 +22,12 @@ from typing import Literal
 
 from banshee_v.classes import BULK, CEILINGS, CHAT, URGENT, Class
 
-Reason = Literal["ok", "over_role_share", "over_source_part", "over_total", "never_fits"]
+Reason = Literal[
+    "ok", "over_role_share", "over_source_part", "over_visiting_part", "over_total", "never_fits"
+]
 # Float slack so that exactly-full budgets are not refused by rounding.
 EPSILON = 1e-9
+VISITING_PART = 0.5  # Item 34 AC10: of the role's share.
 
 
 @dataclass(frozen=True)
@@ -42,6 +48,7 @@ class _Use:
     borrowed: bool = False
     source: int | None = None
     klass: Class = BULK
+    visiting: bool = False
 
 
 def _fraction(name: str, value: float, *, allow_zero: bool = False) -> float:
@@ -126,6 +133,7 @@ class AirtimeBudget:
         klass: Class | None = None,
         ceiling: float | None = None,
         source: int | None = None,
+        visiting: bool = False,
     ) -> Decision:
         """Reserve airtime for one packet from the role's share, or else from the unshared pool.
 
@@ -133,6 +141,7 @@ class AirtimeBudget:
         the window's use up to (item 17, AC3). An explicit ceiling overrides it; with neither,
         the whole total. The total itself is never passed. source is the node
         the packet came from: a role with a source part gives that node no more (AC5).
+        visiting: it is the linked site's (item 34, AC10).
         """
         share_s = self._share_s[role]
         if not math.isfinite(airtime_s) or airtime_s <= 0:
@@ -141,10 +150,11 @@ class AirtimeBudget:
             ceiling = 1.0 if klass is None else self._ceilings[klass]
         limit_s = _fraction("ceiling", ceiling) * self._total_s
         counted: Class = BULK if klass is None else klass
-        pool_s = self.pool_s()
+        pool_s = 0.0 if visiting else self.pool_s()
+        visiting_s = VISITING_PART * share_s if visiting else math.inf
         part = self._part.get(role) if source is not None else None
         part_s = math.inf if part is None else part * share_s
-        if airtime_s > min(max(share_s, pool_s), limit_s, part_s) + EPSILON:
+        if airtime_s > min(max(share_s, pool_s), limit_s, part_s, visiting_s) + EPSILON:
             return Decision(allowed=False, reason="never_fits")
         now = self._tick()
         if part is not None:
@@ -152,11 +162,18 @@ class AirtimeBudget:
             source_wait = self._wait(mine, part_s, airtime_s, now)
             if source_wait > 0:
                 return Decision(False, "over_source_part", source_wait)
+        if visiting:
+            theirs = [u for u in self._uses if u.role == role and u.visiting]
+            visiting_wait = self._wait(theirs, visiting_s, airtime_s, now)
+            if visiting_wait > 0:
+                return Decision(False, "over_visiting_part", visiting_wait)
         total_wait = self._wait(self._uses, limit_s, airtime_s, now)
         own = [u for u in self._uses if u.role == role and not u.borrowed]
         own_wait = self._fit_wait(own, share_s, airtime_s, now)
         if own_wait <= 0 and total_wait <= 0:
-            self._uses.append(_Use(now, role, airtime_s, source=source, klass=counted))
+            self._uses.append(
+                _Use(now, role, airtime_s, source=source, klass=counted, visiting=visiting)
+            )
             return Decision(allowed=True, reason="ok")
         lent = [u for u in self._uses if u.borrowed]
         pool_wait = self._fit_wait(lent, pool_s, airtime_s, now)

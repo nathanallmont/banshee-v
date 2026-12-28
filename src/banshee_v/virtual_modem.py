@@ -8,14 +8,21 @@ import hmac
 import logging
 import struct
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from banshee_v.airtime import MAX_PAYLOAD_BYTES, LoraSettings, time_on_air_s
+from banshee_v.classes import CHAT
 from banshee_v.switch import LOCAL_RSSI_DBM, LOCAL_SNR_DB, VirtualRadio
 
 log = logging.getLogger(__name__)
+
+# A repeater's airtime in any minute, by its virtual modem: openhop_repeater's own figure for what
+# it relays here, and as much again and more for the linked site's (item 34 AC10).
+LOCAL_MINUTE_S = 3.6
+VISITING_MINUTE_S = 6.0
 
 SYNC = 0xAA
 MAX_FRAME_PAYLOAD = 287
@@ -93,6 +100,22 @@ class ModemConfig:
         )
 
 
+class _Minute:
+    """At most so much airtime in any minute."""
+
+    def __init__(self, limit_s: float, clock: Callable[[], float]) -> None:
+        self._limit_s, self._clock = limit_s, clock
+        self._sent: deque[tuple[float, float]] = deque()
+
+    def fits(self, airtime_s: float) -> bool:
+        while self._sent and self._sent[0][0] <= self._clock() - 60:
+            self._sent.popleft()
+        return sum(s for _, s in self._sent) + airtime_s <= self._limit_s
+
+    def note(self, airtime_s: float) -> None:
+        self._sent.append((self._clock(), airtime_s))
+
+
 @dataclass
 class _Link:
     """One connection to the modem port; it serves the guest only once it gives the token."""
@@ -116,6 +139,9 @@ class VirtualModem:
         tx_filter: Callable[[bytes], bool] | None = None,
         wanted: Callable[[bytes], bool] | None = None,
         carry: Callable[[bytes], bool] | None = None,
+        visiting: Callable[[bytes], bool] | None = None,
+        minute_s: float | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if not token:
             raise ValueError("a virtual modem needs a token")
@@ -126,6 +152,9 @@ class VirtualModem:
         self._tx_filter = tx_filter
         self._wanted = wanted  # Item 18: relays not worth sending are skipped, not refused.
         self._carry = carry  # Item 34: True for one that crossed to the other site instead.
+        self._visiting = visiting  # And for one that came from there.
+        self._local = None if minute_s is None else _Minute(minute_s, clock)
+        self._theirs = _Minute(VISITING_MINUTE_S, clock)
         self._server: asyncio.Server | None = None
         self._active: _Link | None = None
         self._started = time.monotonic()
@@ -249,8 +278,16 @@ class VirtualModem:
             return frame(TX_FAIL)
         if self._wanted is not None and not self._wanted(packet):
             return frame(TX_FAIL)
-        if await self._radio.send(packet, self._wanted) is None:
+        visiting = self._visiting is not None and self._visiting(packet)
+        minute, airtime_s = self._theirs if visiting else self._local, airtime_us / 1_000_000
+        if minute is not None and not minute.fits(airtime_s):
+            log.info("a repeater's packet dropped: its airtime for this minute is used")
             return frame(TX_FAIL)
+        klass = CHAT if visiting else None
+        if await self._radio.send(packet, self._wanted, klass, visiting=visiting) is None:
+            return frame(TX_FAIL)
+        if minute is not None:
+            minute.note(airtime_s)
         return frame(TX_DONE, struct.pack("<I", airtime_us))
 
     def _status(self) -> bytes:

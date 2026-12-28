@@ -61,7 +61,7 @@ RATE, BURST = 5.0, 20  # Messages and confirmations a second taken, and at once.
 FRAME_RATE, FRAME_BURST = 20.0, 200  # Anything at all: more than this is not banshee-v.
 LIST_RATE, LIST_BURST = 0.5, 10  # Lists of nodes a second: each entry's signature is checked.
 TELL_AT_ONCE = 64  # Nodes heard, told in one tick.
-CARRY_RATE, CARRY_BURST = 0.2, 10  # Packets a second taken for our repeater to send.
+CARRY_RATE, CARRY_BURST = 1.0, 20  # Packets a second given to our repeater; airtime is AC10.
 MAX_UNSENT = 65_536
 REFUSED_EVERY_S = 600.0
 DAY_S = 24 * 3600.0
@@ -241,6 +241,7 @@ class SiteLink:
         self._crossing = Crossing()
         self._router: Callable[[], Router | None] = lambda: None
         self._carried = OwnPackets()  # Either way, so none crosses twice or comes back.
+        self._came = OwnPackets()  # AC10: those from the other site.
         self._since: float | None = None
         self._note = ""
         self._refused_at = -REFUSED_EVERY_S
@@ -818,8 +819,13 @@ class SiteLink:
         if self._carried.is_ours(packet) or not peer.carried.take():
             return
         self._carried.note(packet)
+        self._came.note(packet)
         self._crossing.came_over(kind, payload)
         router.hear_by_link(packet)
+
+    def visiting(self, packet: bytes) -> bool:
+        """AC10: whether a packet our repeater is about to send came from the other site."""
+        return self._came.is_ours(packet)
 
     def _carries(self) -> str:
         """For the console: off, or on and what it waits for."""

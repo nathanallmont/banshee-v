@@ -297,7 +297,7 @@ class Radio:
 
     def set_rx_callback(self, callback: Any) -> None: ...
 
-    async def send(self, data: bytes, wanted: Any = None) -> dict[str, Any]:
+    async def send(self, data: bytes, *_: Any, **__: Any) -> dict[str, Any]:
         self.sent.append(data)
         return {}
 

@@ -125,7 +125,7 @@ Either owner can end the link at any time.
 - **How it works.** The two sites' repeaters act as neighbours. The first message floods in both areas; after that, messages and confirmations go direct, and the near repeater hands them over without sending them on the air.
 - **Who can be reached.** Each site tells the other which nodes its radio hears, from their own signed adverts. A node drops off after 4 days without one, so a phone's radio has to send an advert now and then. Adverts don't cross: people add each other by QR code or link.
 - **What crosses.** Direct messages, their confirmations, and logins and requests to rooms and repeaters, only when they could be for a node the other site hears. They stay encrypted and unchanged except for the route. Channels stay in their own area. Logging in to the other site's own banshee-v repeater doesn't work.
-- **Limits.** Your repeater sends for the other site within its own airtime share, at most 10 packets at once and then one every 5 seconds. openhop_repeater also stops at 3.6 seconds of airtime a minute, about 10 short packets, counting those it hands over, so a fast exchange can lose a message or a confirmation.
+- **Your airtime.** What your repeater sends for the other site goes out as chat, for at most 6 seconds in any minute and half of the repeater's airtime share in any hour. Past that it is dropped, so a flood over there leaves your own area its airtime. A message handed over without being sent on the air costs nothing.
 
 Tested with two copies on one computer and pretend radios, not yet between two real sites.
 

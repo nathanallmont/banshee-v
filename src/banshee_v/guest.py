@@ -57,6 +57,7 @@ class GuestRole:
         unit: str | None = None,
         router_key: bytes | None = None,
         link: Link | None = None,
+        minute_s: float | None = None,
     ) -> None:
         self._command = list(command)
         self._config = config
@@ -69,6 +70,7 @@ class GuestRole:
         self._unit = unit  # Guest isolation AC1: the role's name, run as its own systemd unit.
         self.router_key = router_key  # Item 34: a repeater's public key; None for a room.
         self._link = link
+        self._minute_s = minute_s  # Item 34 AC10: the airtime a repeater has each minute.
         self._radio: VirtualRadio | None = None
         self.modem: VirtualModem | None = None
 
@@ -106,6 +108,7 @@ class GuestRole:
     async def run(self, radio: VirtualRadio) -> None:
         if self._prepare is not None:
             self._prepare()
+        repeats = self._link is not None and self.router_key is not None
         modem = VirtualModem(
             radio,
             self._config,
@@ -113,7 +116,9 @@ class GuestRole:
             port=self._port,
             tx_filter=self._tx_filter,
             wanted=self._wanted,
-            carry=None if self._link is None or self.router_key is None else self._carry,
+            carry=self._carry if repeats else None,
+            visiting=self._link.visiting if repeats and self._link is not None else None,
+            minute_s=self._minute_s,
         )
         await modem.start()
         self.modem, self._radio = modem, radio
