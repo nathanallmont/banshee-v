@@ -118,13 +118,22 @@ It is off until the two owners set it up, on "Site link" on the home page:
 
 Either owner can end the link at any time.
 
-"Share the nodes our radio hears" tells the other site which nodes are in range of yours, each from its own signed advert; a node drops off after 4 days unheard. It is groundwork for carrying messages between ordinary radios at the two sites. That isn't built yet, so for now it only shows the count. It is off until you press it, and the other owner decides for theirs.
+### Joining the two radio areas
+
+"Join the two radio areas" lets people with ordinary MeshCore radios near one site message people near the other. Their radios need no change. Both owners must press it, and each site needs a repeater role running. Either owner can stop it alone.
+
+- **How it works.** The two sites' repeaters act as neighbours. The first message floods in both areas; after that, messages and confirmations go direct, and the near repeater hands them over without sending them on the air.
+- **Who can be reached.** Each site tells the other which nodes its radio hears, from their own signed adverts. A node drops off after 4 days without one, so a phone's radio has to send an advert now and then. Adverts don't cross: people add each other by QR code or link.
+- **What crosses.** Direct messages, their confirmations, and logins and requests to rooms and repeaters, only when they could be for a node the other site hears. They stay encrypted and unchanged except for the route. Channels stay in their own area. Logging in to the other site's own banshee-v repeater doesn't work.
+- **Limits.** Your repeater sends for the other site within its own airtime share, at most 10 packets at once and then one every 5 seconds. openhop_repeater also stops at 3.6 seconds of airtime a minute, about 10 short packets, counting those it hands over, so a fast exchange can lose a message or a confirmation.
+
+Tested with two copies on one computer and pretend radios, not yet between two real sites.
 
 | | |
 | --- | --- |
-| What crosses | Direct messages between nodes the two sites host, their confirmations, and those nodes' names. No channels, no adverts heard on the air, nobody else's packets, no room servers or repeaters |
+| What crosses | Direct messages between nodes the two sites host, their confirmations, and those nodes' names. Nothing else, unless both owners join the areas |
 | Security | TLS 1.3. Each site proves itself to the other; anyone else is refused before any of their data is read. Messages stay encrypted by MeshCore inside it. Each owner can see the other's internet address and when messages pass |
-| Your radio | Nothing that arrives over the link can make it transmit. An app's answer to such a message goes back over the link or not at all; what an app does later, or for other people, is its own business |
+| Your radio | Unless both owners join the areas, nothing that arrives over the link can make it transmit. An app's answer to such a message goes back over the link or not at all; what an app does later, or for other people, is its own business |
 
 ## Recognising banshee-v nodes
 

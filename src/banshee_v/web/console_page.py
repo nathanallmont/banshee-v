@@ -389,7 +389,7 @@ def _link(csrf: str, host: str | None) -> str:
         '<div><dt>Received</dt><dd data-f="link-received">-</dd></div>'
         '<div class="half"><dt>Airtime saved</dt><dd data-f="link-airtime">-</dd></div>'
         '<div class="half"><dt>Nodes its radio hears</dt><dd data-f="link-heard">-</dd></div>'
-        '<div class="half"><dt>Nodes ours hears</dt><dd data-f="link-shares">-</dd></div></dl>'
+        '<div class="half"><dt>Joined areas</dt><dd data-f="link-carries">-</dd></div></dl>'
         '<div data-link="nodes" hidden><h3 class="facts-head">Nodes at the other site</h3>'
         '<dl class="facts named" data-list="link-nodes"></dl></div>'
     )
@@ -437,8 +437,8 @@ def _link(csrf: str, host: str | None) -> str:
         f'hidden>{plain}<input type="hidden" name="share" value="{value}">'
         f'<button type="submit" class="quiet">{label}</button></form>'
         for when, value, label in (
-            ("share", "on", "Share the nodes our radio hears"),
-            ("unshare", "off", "Stop sharing the nodes our radio hears"),
+            ("share", "on", "Join the two radio areas"),
+            ("unshare", "off", "Stop joining the two radio areas"),
         )
     )
     end = (

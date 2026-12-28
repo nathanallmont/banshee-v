@@ -392,10 +392,10 @@ async def join_link(request: web.Request, control: Control, form: Form) -> str:
 
 
 async def share_heard(request: web.Request, control: Control, form: Form) -> str:
-    """Item 34 AC2: tell the other site which nodes this one hears, or stop."""
+    """Item 34 AC1: take part in carrying messages between the two sites' radios, or stop."""
     on = form.get("share") == "on"
     _site_link(request).share(on)
-    return "Shared." if on else "No longer shared."
+    return "On at this site." if on else "Off."
 
 
 async def end_link(request: web.Request, control: Control, form: Form) -> str:

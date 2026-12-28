@@ -488,6 +488,13 @@ const linkStates = {
   up: "Up",
   down: "Down",
 };
+// Item 34: whether ordinary radios near one site can message those near the other.
+const areaStates = {
+  off: "No",
+  no_repeater: "Needs a repeater here",
+  waiting: "Waiting for the other site",
+  on: "Yes",
+};
 let linkShown = "";
 function showLink(l) {
   if (!l || !document.querySelector('[data-panel="link"]')) return;
@@ -504,7 +511,7 @@ function showLink(l) {
   const off = "messages to another site by internet";
   setText(document, "link-note", l.state === "off" ? off : linkStates[l.state]);
   setText(document, "link-heard", String(l.heard_there));
-  setText(document, "link-shares", l.shares ? "Shared" : "Not shared");
+  setText(document, "link-carries", areaStates[l.carries]);
   const linked = l.state === "up" || l.state === "down";
   const parts = [l.state];
   if (l.nodes.length) parts.push("nodes");
