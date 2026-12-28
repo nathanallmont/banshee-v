@@ -344,6 +344,16 @@ def test_ac4_an_ordinary_radio_talks_to_a_companion_the_other_site_hosts(
     run(tmp_path, monkeypatch, body)
 
 
+def test_ac10_a_quick_chat_loses_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def body(world: World) -> None:
+        await world.join()
+        for number in range(6):  # More in a minute than openhop_repeater's own limit lets by.
+            await exchange(world, world.bob, world.alice, f"ask {number}")
+            await exchange(world, world.alice, world.bob, f"answer {number}")
+
+    run(tmp_path, monkeypatch, body)
+
+
 def test_ac4_unlinked_the_same_message_stays_in_its_cell(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

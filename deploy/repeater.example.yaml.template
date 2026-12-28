@@ -36,5 +36,8 @@ http:
 metrics:
   network_usage: false
   noise_floor_interval_s: 0
+# banshee-v keeps the airtime limit for each minute itself (it sets this at each start).
+duty_cycle:
+  enforcement_enabled: false
 mesh:
   advert_feature2: 22082  # 0x5642, the banshee-v advert marker (item 12); banshee-v sets it at each start

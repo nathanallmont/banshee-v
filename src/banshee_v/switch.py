@@ -209,13 +209,15 @@ class VirtualRadio:
         data: bytes,
         wanted: Callable[[bytes], bool] | None = None,
         klass: Class | None = None,
+        *,
+        visiting: bool = False,
     ) -> Mapping[str, Any] | None:
         """openHop's contract: transmission metadata on success, None on any failure."""
         elsewhere = ELSEWHERE.get()
         if elsewhere is not None:
             self.last_result = TxResult("sent" if elsewhere(data) else "failed")
             return {} if self.last_result.sent else None
-        result = await self._switch.transmit(self.role, data, wanted, klass)
+        result = await self._switch.transmit(self.role, data, wanted, klass, visiting=visiting)
         self.last_result = result
         if not result.accepted:
             return None
@@ -336,6 +338,8 @@ class RadioSwitch:
         data: bytes,
         wanted: Callable[[bytes], bool] | None = None,
         klass: Class | None = None,
+        *,
+        visiting: bool = False,
     ) -> TxResult:
         """Class, check, charge and queue one packet, then wait until it has gone or failed.
 
@@ -344,6 +348,7 @@ class RadioSwitch:
         never held in the queue, so it cannot delay one queued after it (AC8). A packet no
         longer wanted once the channel is quiet is not sent (item 18 AC7); it keeps its charge.
         banshee-v data is sent at its own kind's class (item 26 AC5), not its header's.
+        visiting: a repeater sends it for the linked site, in that site's part (item 34 AC10).
         """
         if ELSEWHERE.get() is not None:
             return TxResult("failed")
@@ -364,7 +369,11 @@ class RadioSwitch:
             return TxResult("queue_full")
         source = source_node(bytes(data)) if self.budget.caps_sources(role) else None
         decision = self.budget.request(
-            role, time_on_air_s(self._lora, len(data)), klass=klass, source=source
+            role,
+            time_on_air_s(self._lora, len(data)),
+            klass=klass,
+            source=source,
+            visiting=visiting,
         )
         if not decision.allowed:
             log.warning(

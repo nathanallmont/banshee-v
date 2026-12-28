@@ -36,6 +36,9 @@ QUIET: dict[Path_, Any] = {
     ("metrics", "network_usage"): False,
     ("metrics", "noise_floor_interval_s"): 0,
 }
+# Item 34 AC10: openhop_repeater counts packets handed to the linked site as sent, so banshee-v's
+# virtual modem keeps its limit on airtime each minute instead, by what really is.
+MINUTE: dict[Path_, Any] = {("duty_cycle", "enforcement_enabled"): False}
 OWNED: dict[str, list[Path_]] = {
     "repeater": [
         *COMMON,
@@ -157,20 +160,21 @@ def _mark_written(out: Path) -> None:
     write_atomic(out, yaml.safe_dump(written, allow_unicode=True, sort_keys=False))
 
 
-def _quiet_written(out: Path) -> None:
-    """The quiet metrics in a config just written from its template, keeping its layout."""
+def _section_written(out: Path, owned: dict[Path_, Any]) -> None:
+    """One section's values in a config just written from its template, keeping its layout."""
     written = _load(out)
-    if all(_get(written, path) == value for path, value in QUIET.items()):
+    if all(_get(written, path) == value for path, value in owned.items()):
         return
-    if "metrics" not in written:
+    section = next(iter(owned))[0]
+    if section not in written:
         text = out.read_text("utf-8")
         tail = "" if text.endswith("\n") else "\n"
         lines = "".join(
-            f"  {path[-1]}: {yaml.safe_dump(value).split()[0]}\n" for path, value in QUIET.items()
+            f"  {path[-1]}: {yaml.safe_dump(value).split()[0]}\n" for path, value in owned.items()
         )
-        write_atomic(out, f"{text}{tail}metrics:\n{lines}")
+        write_atomic(out, f"{text}{tail}{section}:\n{lines}")
         return
-    for path, value in QUIET.items():
+    for path, value in owned.items():
         _set(written, path, value)
     write_atomic(out, yaml.safe_dump(written, allow_unicode=True, sort_keys=False))
 
@@ -229,7 +233,9 @@ def prepare(
             for path, coordinate in zip(LOCATION[rule], location or (), strict=False):
                 _set(written, path, coordinate)
             write_atomic(out, yaml.safe_dump(written, allow_unicode=True, sort_keys=False))
-        _quiet_written(out)
+        _section_written(out, QUIET)
+        if rule == "repeater":
+            _section_written(out, MINUTE)
         _mark_written(out)
         room_passwords.mirror(secrets, room_passwords.read(secrets))
         return
@@ -243,7 +249,7 @@ def prepare(
         _set(kept, PASSWORDS[rule][kind], value)
     for path, value in _mesh_owned().items():
         _set(kept, path, value)
-    for path, value in QUIET.items():
+    for path, value in (QUIET | MINUTE if rule == "repeater" else QUIET).items():
         _set(kept, path, value)
     write_atomic(out, yaml.safe_dump(kept, allow_unicode=True, sort_keys=False))
     found = {kind: _get(kept, path) for kind, path in PASSWORDS[rule].items()}

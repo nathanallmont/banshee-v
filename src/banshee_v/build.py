@@ -29,7 +29,7 @@ from banshee_v.send_rules import (
     room_server_rule,
 )
 from banshee_v.settings import RoleSettings, Settings
-from banshee_v.virtual_modem import ModemConfig
+from banshee_v.virtual_modem import LOCAL_MINUTE_S, ModemConfig
 
 # MeshCore's private-network sync word.
 SYNC_WORD = 0x12
@@ -213,6 +213,7 @@ def _guest(
         unit=spec.name if isolated else None,
         router_key=public if spec.send_rule == "repeater" else None,
         link=link,
+        minute_s=LOCAL_MINUTE_S if spec.send_rule == "repeater" else None,
     )
     return role, public, _public_key(host_seed)
 
