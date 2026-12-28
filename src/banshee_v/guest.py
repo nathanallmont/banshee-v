@@ -95,8 +95,12 @@ class GuestRole:
         return self.router_key is not None and self.modem is not None and self.modem.ready
 
     def hear_by_link(self, packet: bytes) -> None:
-        if self.modem is not None:
-            self.modem.hear(packet)
+        if self.modem is None:
+            return
+        heard = getattr(self._wanted, "heard", None)
+        if heard is not None:
+            heard.heard(packet)  # AC7: so a repeater here that passes it on first is noticed.
+        self.modem.hear(packet)
 
     def _carry(self, packet: bytes) -> bool:
         return (
