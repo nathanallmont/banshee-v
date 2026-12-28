@@ -782,6 +782,15 @@ class SiteLink:
         for age, advert in nodes[:MAX_NODES]:
             self._heard_there.note(advert, age * 60.0)
 
+    def _there_now(self) -> dict[bytes, Listed]:
+        """AC8: the nodes in the other site's cell, less those whose newer advert was heard here."""
+        here = self._heard_here.nodes()
+        return {
+            key: node
+            for key, node in self._heard_there.nodes().items()
+            if key not in here or here[key].stamp <= node.stamp
+        }
+
     def could_cross(self, packet: bytes) -> bool:
         """AC3: whether a packet heard here could be for a node in the other site's cell."""
         if self._peer is None:
@@ -790,8 +799,12 @@ class SiteLink:
             kind, payload = read(packet)
         except Exception:
             return False
+        # A direct packet follows a route that worked, so only a flood is kept from one that moved.
+        hop = _hop(packet)
+        direct = hop is not None and not hop[0]
+        listed = self._heard_there.nodes() if direct else self._there_now()
         there: dict[int, set[int]] = {}
-        for key, node in self._heard_there.nodes().items():
+        for key, node in listed.items():
             there.setdefault(key[0], set()).add(node.kind)
         for key in self._far:
             there.setdefault(key[0], set()).add(CHAT_NODE)
@@ -934,7 +947,7 @@ class SiteLink:
             ],
             "shares": self._shares(),
             "carries": self._carries(),
-            "heard_there": len(self._heard_there.nodes()),
+            "heard_there": len(self._there_now()),
             "sent": ways.count("sent"),
             "received": ways.count("received"),
             "airtime_s": round(sum(airtime for *_, airtime in recent), 2),

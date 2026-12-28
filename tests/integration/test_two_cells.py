@@ -92,6 +92,15 @@ def make_key(path: Path) -> None:
     FIRST_BYTES.add(bytes(LocalIdentity(seed).get_public_key())[:1])
 
 
+class AirRadio(FakeRadio):
+    air: Air
+
+    async def send(self, data: bytes) -> dict[str, object] | None:
+        done = await super().send(data)
+        self.air.spread(self, data)
+        return done
+
+
 class Air:
     """One cell: what any radio in it sends, all the others hear."""
 
@@ -100,21 +109,20 @@ class Air:
         self.sent: list[bytes] = []
         self.beyond: dict[FakeRadio, FakeRadio] = {}  # One radio here, and one it reaches there.
 
-    def radio(self) -> FakeRadio:
-        radio = FakeRadio(send_s=0.02)
-        real = radio.send
-
-        async def send(data: bytes) -> dict[str, object] | None:
-            done = await real(data)
-            self.sent.append(data)
-            for other in [*self.radios, *filter(None, [self.beyond.get(radio)])]:
-                if other is not radio and other.rx_callback is not None:
-                    other.hear(data)
-            return done
-
-        radio.send = send  # type: ignore[method-assign]
-        self.radios.append(radio)
+    def radio(self) -> AirRadio:
+        radio = AirRadio(send_s=0.02)
+        self.enter(radio)
         return radio
+
+    def enter(self, radio: AirRadio) -> None:
+        radio.air = self
+        self.radios.append(radio)
+
+    def spread(self, radio: FakeRadio, data: bytes) -> None:
+        self.sent.append(data)
+        for other in [*self.radios, *filter(None, [self.beyond.get(radio)])]:
+            if other is not radio and other.rx_callback is not None:
+                other.hear(data)
 
     def routes(self) -> list[tuple[int, str, list[bytes]]]:
         """Each packet sent since the last look: its type, how it is routed, and its route."""
@@ -141,7 +149,8 @@ class Person:
             radio_config=RADIO,
         )
         budget = AirtimeBudget(total_fraction=0.5, window_s=3600, shares={"me": 0.5})
-        self.switch = RadioSwitch(air.radio(), budget, LORA)
+        self.radio = air.radio()
+        self.switch = RadioSwitch(self.radio, budget, LORA)
         self.manager = RoleManager(self.switch, {"me": self.role}, stale_after_s=600)
         self.watch(self.role)
 
@@ -167,6 +176,13 @@ class Person:
     @property
     def key(self) -> bytes:
         return self.role.public_key()
+
+    async def moves(self, air: Air) -> None:
+        """To the other cell, and sends an advert there."""
+        self.radio.air.radios.remove(self.radio)
+        air.enter(self.radio)
+        await asyncio.sleep(1.1)  # An advert says when, to the second.
+        await self.role._companion.advertise(False)
 
     async def meets(self, other: Person) -> None:
         """Has the other in its contacts, as from a scanned code."""
@@ -413,6 +429,32 @@ def test_ac11_with_the_link_down_each_area_carries_on_and_nothing_bursts_out(
         assert world.there.routes() == [] and alice.read == ["before"]
         assert not set(lost) & set(bob.confirmed)
         await exchange(world, bob, alice, "after")
+
+    run(tmp_path, monkeypatch, body)
+
+
+def test_ac8_someone_who_moves_is_followed_there_and_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def body(world: World) -> None:
+        await world.join()
+        bob, alice, here, there = world.bob, world.alice, world.here, world.there
+        await exchange(world, bob, alice, "you are there")
+        await asyncio.sleep(3)
+        known = world.a.link.snapshot()["heard_there"]
+        await alice.moves(here)
+        await wait(lambda: world.a.link.snapshot()["heard_there"] == known - 1)
+        bob.role._companion.reset_path(alice.key)  # As apps do when a route stops working.
+        there.routes()
+        await exchange(world, bob, alice, "you are here")
+        await asyncio.sleep(3)
+        await exchange(world, alice, bob, "so I am")
+        assert there.routes() == []
+        await alice.moves(there)
+        await wait(lambda: world.a.link.snapshot()["heard_there"] == known)
+        bob.role._companion.reset_path(alice.key)
+        await exchange(world, bob, alice, "and back again")
+        assert there.routes() != []
 
     run(tmp_path, monkeypatch, body)
 
