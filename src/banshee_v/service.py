@@ -312,7 +312,11 @@ async def _run_radio(
         budget.wait_for_part,
     )
     if console.link is not None:
-        console.link.attach(manager.chat_nodes, lambda size: time_on_air_s(settings.lora, size))
+        console.link.attach(
+            manager.chat_nodes,
+            lambda size: time_on_air_s(settings.lora, size),
+            manager.site_router,
+        )
     if control is not None:
         control.attach(manager, budget, settings)
     restart = control.restart if control is not None else asyncio.Event()

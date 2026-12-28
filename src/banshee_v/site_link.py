@@ -6,7 +6,8 @@ answered, and a secret, sent first inside TLS, so the listener knows who connect
 anything more. The first connection swaps the code's secret for a new one: a code works once.
 
 Then frames: two bytes of length, one of type, the body. They carry the nodes each site hosts, as
-their own signed adverts, and encrypted messages and confirmations between those nodes.
+their own signed adverts, and encrypted messages and confirmations between those nodes. Once both
+owners say so (item 34), each site's repeater also passes the other what ordinary radios say.
 """
 
 from __future__ import annotations
@@ -29,18 +30,20 @@ from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from banshee_v import tls
-from banshee_v.cells import CHAT_NODE, Crossing, Heard, Listed
+from banshee_v.cells import CHAT_NODE, REPEATER, Crossing, Heard, Listed, may_cross
 from banshee_v.files import write_atomic
 from banshee_v.link_sends import ACK, ADVERT, TXT, packet_of, read
 from banshee_v.marker import read_advert
+from banshee_v.send_rules import OwnPackets
 
 log = logging.getLogger(__name__)
 PORT = 8444  # Suggested; the owner may choose another.
 SPEAKS = (1, 1)  # This protocol's version, and the oldest it can still talk to.
 HELLO, KEPT, NODES, PACKET, PING, END, HEARD = 1, 2, 3, 4, 5, 6, 7
+ROUTER, CARRY = 8, 9  # Item 34.
 MAX_FRAME = 16_384
 MAX_NODES = 64
 MAX_PAYLOAD = 184  # MeshCore's.
@@ -58,6 +61,7 @@ RATE, BURST = 5.0, 20  # Messages and confirmations a second taken, and at once.
 FRAME_RATE, FRAME_BURST = 20.0, 200  # Anything at all: more than this is not banshee-v.
 LIST_RATE, LIST_BURST = 0.5, 10  # Lists of nodes a second: each entry's signature is checked.
 TELL_AT_ONCE = 64  # Nodes heard, told in one tick.
+CARRY_RATE, CARRY_BURST = 0.2, 10  # Packets a second taken for our repeater to send.
 MAX_UNSENT = 65_536
 REFUSED_EVERY_S = 600.0
 DAY_S = 24 * 3600.0
@@ -144,6 +148,23 @@ def _unpacked_heard(body: bytes) -> tuple[bool, list[tuple[int, bytes]]]:
     return bool(body[0]), found
 
 
+def _hop(raw: bytes) -> tuple[bool, bytes] | None:
+    """Whether a packet is a flood, and the start of the key of the repeater that sent it last, or
+    for a direct one of the next to have it; None if it names none."""
+    from openhop_core.protocol.packet import Packet
+
+    packet = Packet()
+    try:
+        packet.read_from(raw)
+        hops = packet.get_path_hashes()
+    except Exception:
+        return None
+    if not hops:
+        return None
+    flood = bool(packet.is_route_flood())
+    return flood, hops[-1 if flood else 0]
+
+
 class _Allowance:
     """So many a second, with a burst."""
 
@@ -170,6 +191,9 @@ class _Peer:
     packets: _Allowance = field(default_factory=lambda: _Allowance(RATE, BURST))
     frames: _Allowance = field(default_factory=lambda: _Allowance(FRAME_RATE, FRAME_BURST))
     lists: _Allowance = field(default_factory=lambda: _Allowance(LIST_RATE, LIST_BURST))
+    carried: _Allowance = field(default_factory=lambda: _Allowance(CARRY_RATE, CARRY_BURST))
+    router: bytes = b""  # Item 34: its repeater's key, while it carries.
+    told_router: bytes = b""
     told: list[bytes] | None = None  # Our nodes, as last sent.
     told_heard: dict[bytes, int] = field(default_factory=dict)  # Item 34: each advert's stamp.
     told_unshared: bool = False
@@ -180,6 +204,14 @@ class _Peer:
             return False
         self.writer.write(data)
         return True
+
+
+class Router(Protocol):
+    """This site's repeater."""
+
+    router_key: bytes
+
+    def hear_by_link(self, packet: bytes) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -207,6 +239,8 @@ class SiteLink:
         # Item 34: the nodes each site's radio hears. Ours only while the owner shares them.
         self._heard_here, self._heard_there = Heard(), Heard()
         self._crossing = Crossing()
+        self._router: Callable[[], Router | None] = lambda: None
+        self._carried = OwnPackets()  # Either way, so none crosses twice or comes back.
         self._since: float | None = None
         self._note = ""
         self._refused_at = -REFUSED_EVERY_S
@@ -243,10 +277,13 @@ class SiteLink:
         self._saved = saved
 
     def attach(
-        self, nodes: Callable[[], Mapping[bytes, Any]], airtime_s: Callable[[int], float]
+        self,
+        nodes: Callable[[], Mapping[bytes, Any]],
+        airtime_s: Callable[[int], float],
+        router: Callable[[], Router | None] = lambda: None,
     ) -> None:
-        """nodes: the companions and apps on the air now, by key."""
-        self._nodes, self._airtime_s = nodes, airtime_s
+        """nodes: the companions and apps on the air now, by key. router: the repeater."""
+        self._nodes, self._airtime_s, self._router = nodes, airtime_s, router
 
     # Setting up (AC1).
 
@@ -584,6 +621,7 @@ class SiteLink:
             except Exception:
                 log.exception("site link: this site's nodes could not be told")
             self._tell_heard(peer)
+            self._tell_router(peer)
             peer.write(frame(PING))
             await asyncio.sleep(TICK_S)
 
@@ -599,6 +637,13 @@ class SiteLink:
                 self._nodes_heard(body)
             else:
                 self._heard_there_told(body)
+        elif kind == CARRY:
+            self._carried_here(body)
+        elif kind == ROUTER:
+            if self._peer is not None:
+                if len(body) not in (0, KEY_BYTES):
+                    raise ValueError("a repeater's key cut short")
+                self._peer.router = body
         elif kind == KEPT:
             self._code_used()
         elif kind == END:
@@ -665,7 +710,8 @@ class SiteLink:
     # Item 34: each site's cell.
 
     def share(self, on: bool) -> None:
-        """AC2: whether the other site is told which nodes this one hears; off until asked for."""
+        """AC1: whether this site takes part: the other is told which nodes this one hears, and
+        their repeaters pass each other what could be for them; off until asked for."""
         if self._saved is None:
             raise LinkError("there is no link")
         self._save({**self._saved, "share": on})
@@ -707,8 +753,7 @@ class SiteLink:
             self._heard_there.note(advert, age * 60.0)
 
     def could_cross(self, packet: bytes) -> bool:
-        """AC3: whether a packet heard here could be for a node in the other site's cell. Nothing
-        is sent there yet: that is the item's next part."""
+        """AC3: whether a packet heard here could be for a node in the other site's cell."""
         if self._peer is None:
             return False
         try:
@@ -721,6 +766,68 @@ class SiteLink:
         for key in self._far:
             there.setdefault(key[0], set()).add(CHAT_NODE)
         return self._crossing.could_be_for(there, kind, payload)
+
+    # AC4. The two sites' repeaters act as neighbours: each has added itself to a flood's route, or
+    # taken itself off a direct packet's, before the packet is handed over here.
+
+    def _our_router(self) -> Router | None:
+        return self._router() if self._shares() else None
+
+    def _tell_router(self, peer: _Peer) -> None:
+        router = self._our_router()
+        ours = b"" if router is None else router.router_key
+        if ours != peer.told_router and peer.write(frame(ROUTER, ours)):
+            peer.told_router = ours
+
+    def carry(self, router_key: bytes, packet: bytes) -> bool:
+        """A packet our repeater is about to send, given to the other site's too if it could be for
+        a node there. True: only that one needs it, so it is not sent here."""
+        peer, router = self._peer, self._our_router()
+        if peer is None or not peer.router or router is None or router.router_key != router_key:
+            return False
+        hop = _hop(packet)
+        if hop is None:
+            return False
+        flood, last_or_next = hop
+        by = router_key if flood else peer.router
+        if not by.startswith(last_or_next) or not self.could_cross(packet):
+            return False
+        if self._carried.is_ours(packet) or not peer.write(frame(CARRY, packet)):
+            return False
+        self._carried.note(packet)
+        return not flood and not self._repeater_here(last_or_next, peer.router)
+
+    def _repeater_here(self, prefix: bytes, other: bytes) -> bool:
+        """A repeater our radio hears that the same bytes name."""
+        return any(
+            node.kind == REPEATER and key.startswith(prefix) and key != other
+            for key, node in self._heard_here.nodes().items()
+        )
+
+    def _carried_here(self, packet: bytes) -> None:
+        """One from the other site's repeater, for ours to send; what is not such is left alone."""
+        peer, router = self._peer, self._our_router()
+        hop = _hop(packet)
+        if peer is None or not peer.router or router is None or hop is None:
+            return
+        flood, last_or_next = hop
+        kind, payload = read(packet)
+        by = peer.router if flood else router.router_key
+        if not by.startswith(last_or_next) or not may_cross(kind, payload):
+            return
+        if self._carried.is_ours(packet) or not peer.carried.take():
+            return
+        self._carried.note(packet)
+        self._crossing.came_over(kind, payload)
+        router.hear_by_link(packet)
+
+    def _carries(self) -> str:
+        """For the console: off, or on and what it waits for."""
+        if not self._shares():
+            return "off"
+        if self._our_router() is None:
+            return "no_repeater"
+        return "on" if self._peer is not None and self._peer.router else "waiting"
 
     # For the companions and apps (link_sends.Link).
 
@@ -768,6 +875,7 @@ class SiteLink:
                 for key, node in sorted(self._far.items(), key=lambda item: item[1].name)
             ],
             "shares": self._shares(),
+            "carries": self._carries(),
             "heard_there": len(self._heard_there.nodes()),
             "sent": ways.count("sent"),
             "received": ways.count("received"),

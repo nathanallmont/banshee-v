@@ -17,6 +17,7 @@ from banshee_v.keys import (
     load_or_create_token,
     meshcore_private_key,
 )
+from banshee_v.link_sends import Link
 from banshee_v.marker import MARKED_NODES
 from banshee_v.presets import PRESETS
 from banshee_v.roles import CompanionRole, Role, check_unique_first_bytes
@@ -61,7 +62,7 @@ def build_roles(settings: Settings, host: AppHost | None = None) -> dict[str, Ro
             roles[spec.name] = app
             keys[spec.name] = app.public_key()
         else:
-            made = _guest(settings, spec, taken)
+            made = _guest(settings, spec, taken, host.link if host is not None else None)
             roles[spec.name], keys[spec.name], keys[f"{spec.name} (host)"] = made
     check_unique_first_bytes(keys)
     return roles
@@ -143,7 +144,9 @@ def _app(settings: Settings, spec: RoleSettings, taken: set[int], host: AppHost)
     )
 
 
-def _guest(settings: Settings, spec: RoleSettings, taken: set[int]) -> tuple[Role, bytes, bytes]:
+def _guest(
+    settings: Settings, spec: RoleSettings, taken: set[int], link: Link | None = None
+) -> tuple[Role, bytes, bytes]:
     """A guest, its identity's public key and its host identity's public key."""
     if not (spec.host_key_file and spec.token_file and spec.config_template and spec.config_file):
         raise ValueError(f"guest {spec.name} is missing its files")
@@ -208,6 +211,8 @@ def _guest(settings: Settings, spec: RoleSettings, taken: set[int]) -> tuple[Rol
         prepare=prepare,
         advert=advert,
         unit=spec.name if isolated else None,
+        router_key=public if spec.send_rule == "repeater" else None,
+        link=link,
     )
     return role, public, _public_key(host_seed)
 

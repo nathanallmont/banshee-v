@@ -75,6 +75,13 @@ class Heard:
         self._nodes.clear()
 
 
+def may_cross(kind: int, payload: bytes) -> bool:
+    """AC3: the kinds of packet that ever cross, whoever they are for."""
+    if kind in ADDRESSED:
+        return len(payload) >= 4
+    return kind == ACK or (kind == MULTIPART and payload[:1] != b"" and payload[0] & 0x0F == ACK)
+
+
 class Crossing:
     """AC3: whether a packet heard here could be for a node at the other site."""
 
@@ -92,13 +99,11 @@ class Crossing:
 
     def could_be_for(self, there: dict[int, set[int]], kind: int, payload: bytes) -> bool:
         """there: the kinds of node listed at the other site, by the first byte of their keys."""
+        if not may_cross(kind, payload):
+            return False
         if kind in ADDRESSED:
-            if len(payload) < 4:
-                return False
             kinds = there.get(payload[0], set())
             return bool(kinds & SERVERS) if kind in (REQUEST, LOGIN) else bool(kinds)
-        if kind == ACK or (kind == MULTIPART and payload[:1] and payload[0] & 0x0F == ACK):
-            # It names nobody, so all that can be asked is whether one is awaited there.
-            now = self._clock()
-            return any(until > now for until in self._awaited.values())
-        return False
+        # A confirmation names nobody: all that can be asked is whether one is awaited there.
+        now = self._clock()
+        return any(until > now for until in self._awaited.values())

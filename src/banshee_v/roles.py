@@ -79,6 +79,11 @@ class RoleManager:
         nodes = (getattr(self._roles[name], "_companion", None) for name in self._tasks)
         return {bytes(node.get_public_key()): node for node in nodes if node is not None}
 
+    def site_router(self) -> Any:
+        """Item 34: the repeater that passes packets to and from the linked site; None without."""
+        running = (role for name, role in self._roles.items() if name in self._tasks)
+        return next((role for role in running if getattr(role, "routing", False)), None)
+
     def adverts(self, name: str) -> bool:
         return bool(getattr(self._roles[name], "adverts", False))
 

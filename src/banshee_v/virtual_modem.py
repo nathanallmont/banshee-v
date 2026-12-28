@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from banshee_v.airtime import MAX_PAYLOAD_BYTES, LoraSettings, time_on_air_s
-from banshee_v.switch import VirtualRadio
+from banshee_v.switch import LOCAL_RSSI_DBM, LOCAL_SNR_DB, VirtualRadio
 
 log = logging.getLogger(__name__)
 
@@ -115,6 +115,7 @@ class VirtualModem:
         port: int,
         tx_filter: Callable[[bytes], bool] | None = None,
         wanted: Callable[[bytes], bool] | None = None,
+        carry: Callable[[bytes], bool] | None = None,
     ) -> None:
         if not token:
             raise ValueError("a virtual modem needs a token")
@@ -124,6 +125,7 @@ class VirtualModem:
         self._port = port
         self._tx_filter = tx_filter
         self._wanted = wanted  # Item 18: relays not worth sending are skipped, not refused.
+        self._carry = carry  # Item 34: True for one that crossed to the other site instead.
         self._server: asyncio.Server | None = None
         self._active: _Link | None = None
         self._started = time.monotonic()
@@ -155,6 +157,17 @@ class VirtualModem:
         r = rssi if rssi is not None else 0
         s = round((snr if snr is not None else 0.0) * 10)
         active.writer.write(frame(RX_PACKET, struct.pack("<hhh", r, s, r) + data))
+
+    def hear(self, packet: bytes) -> None:
+        """Item 34: one from the other site's repeater, as if this guest had heard it."""
+        self._on_rx(packet, LOCAL_RSSI_DBM, LOCAL_SNR_DB)
+
+    def _crossed(self, packet: bytes) -> bool:
+        try:
+            return self._carry is not None and self._carry(packet)
+        except Exception:
+            log.exception("passing a packet to the site link failed; sending it by radio")
+            return False
 
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         link = _Link(writer)
@@ -226,6 +239,10 @@ class VirtualModem:
     async def _transmit(self, packet: bytes) -> bytes:
         if not 1 <= len(packet) <= MAX_PAYLOAD_BYTES:
             return frame(TX_FAIL)
+        airtime_us = round(time_on_air_s(self._config.lora, len(packet)) * 1_000_000)
+        # Before the send rule: our own nodes' packets are not relayed here, but may cross.
+        if self._crossed(packet):
+            return frame(TX_DONE, struct.pack("<I", airtime_us))
         if self._tx_filter is not None and not self._tx_filter(packet):
             self.refused += 1
             log.warning("guest on port %d: packet refused by its send rule", self._port)
@@ -234,7 +251,6 @@ class VirtualModem:
             return frame(TX_FAIL)
         if await self._radio.send(packet, self._wanted) is None:
             return frame(TX_FAIL)
-        airtime_us = round(time_on_air_s(self._config.lora, len(packet)) * 1_000_000)
         return frame(TX_DONE, struct.pack("<I", airtime_us))
 
     def _status(self) -> bytes:

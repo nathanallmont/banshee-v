@@ -8,13 +8,16 @@ import logging
 import os
 from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from banshee_v import isolation
 from banshee_v.files import write_atomic
 from banshee_v.send_rules import SKIP_WINDOW_S
 from banshee_v.switch import TxResult, VirtualRadio
 from banshee_v.virtual_modem import ModemConfig, VirtualModem
+
+if TYPE_CHECKING:
+    from banshee_v.link_sends import Link
 
 log = logging.getLogger(__name__)
 STOP_GRACE_S = 10.0
@@ -52,6 +55,8 @@ class GuestRole:
         prepare: Callable[[], None] | None = None,
         advert: Callable[[VirtualRadio | None, bool], Awaitable[TxResult | None]] | None = None,
         unit: str | None = None,
+        router_key: bytes | None = None,
+        link: Link | None = None,
     ) -> None:
         self._command = list(command)
         self._config = config
@@ -62,6 +67,8 @@ class GuestRole:
         self._prepare = prepare
         self._advert = advert
         self._unit = unit  # Guest isolation AC1: the role's name, run as its own systemd unit.
+        self.router_key = router_key  # Item 34: a repeater's public key; None for a room.
+        self._link = link
         self._radio: VirtualRadio | None = None
         self.modem: VirtualModem | None = None
 
@@ -80,6 +87,22 @@ class GuestRole:
             return None
         return await self._advert(self._radio, flood)
 
+    @property
+    def routing(self) -> bool:
+        """Item 34: whether this is a repeater that can pass packets on now."""
+        return self.router_key is not None and self.modem is not None and self.modem.ready
+
+    def hear_by_link(self, packet: bytes) -> None:
+        if self.modem is not None:
+            self.modem.hear(packet)
+
+    def _carry(self, packet: bytes) -> bool:
+        return (
+            self._link is not None
+            and self.router_key is not None
+            and self._link.carry(self.router_key, packet)
+        )
+
     async def run(self, radio: VirtualRadio) -> None:
         if self._prepare is not None:
             self._prepare()
@@ -90,6 +113,7 @@ class GuestRole:
             port=self._port,
             tx_filter=self._tx_filter,
             wanted=self._wanted,
+            carry=None if self._link is None or self.router_key is None else self._carry,
         )
         await modem.start()
         self.modem, self._radio = modem, radio
