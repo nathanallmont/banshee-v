@@ -521,18 +521,38 @@ function showAreas(a) {
   document
     .querySelector('[data-list="area-refused"]')
     .replaceChildren(...refused.map(([why, n]) => half(areaRefusals[why] || why, String(n))));
-  for (const [name, title] of [
-    ["here", "In this area"],
-    ["there", "In the other area"],
-  ]) {
-    const { count, nodes } = a[name];
-    setText(document, `area-${name}`, `${title}: ${count}`);
-    const rows = nodes.map((n) =>
-      half(n.name || "No name", `${nodeKinds[n.kind] || "Node"} ${n.key}`),
-    );
-    if (count > nodes.length) rows.push(half("And more", String(count - nodes.length)));
-    document.querySelector(`[data-list="area-${name}"]`).replaceChildren(...rows);
+  const kind = (n) => `${nodeKinds[n.kind] || "Node"} ${n.key}`;
+  const more = (list) => list.count - list.nodes.length;
+  setText(document, "area-here", `In this area: ${a.here.count}`);
+  const here = a.here.nodes.map((n) => half(n.name || "No name", kind(n)));
+  if (more(a.here) > 0) here.push(half("And more", String(more(a.here))));
+  document.querySelector('[data-list="area-here"]').replaceChildren(...here);
+  setText(document, "area-there", `In the other area: ${a.there.count}`);
+  const there = a.there.nodes.map((n) => {
+    const item = document.createElement("li");
+    const what = document.createElement("span");
+    const name = document.createElement("b");
+    name.textContent = n.name || "No name";
+    what.append(name, ` · ${kind(n)}`);
+    if (n.announced) what.append(` · announced ${n.announced}`);
+    else if (n.picked) what.append(" · to be announced");
+    const button = document.createElement("button");
+    button.type = "submit";
+    button.name = "key";
+    button.value = n.id;
+    button.formAction = n.picked ? "/link/announce/stop" : "/link/announce";
+    button.textContent = n.picked ? "Stop announcing" : "Announce here";
+    button.setAttribute("aria-label", `${button.textContent}: ${name.textContent}`);
+    if (n.picked) button.className = "quiet";
+    item.append(what, button);
+    return item;
+  });
+  if (more(a.there) > 0) {
+    const item = document.createElement("li");
+    item.textContent = `And ${more(a.there)} more`;
+    there.push(item);
   }
+  document.querySelector('[data-list="area-there"]').replaceChildren(...there);
 }
 let linkShown = "";
 function showLink(l) {

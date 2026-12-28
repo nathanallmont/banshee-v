@@ -34,6 +34,7 @@ from typing import Any, Protocol
 
 from banshee_v import tls
 from banshee_v.cells import CHAT_NODE, REPEATER, Crossing, Heard, Listed, Tally, may_cross
+from banshee_v.cells import STAMP as STAMPED
 from banshee_v.files import write_atomic
 from banshee_v.link_sends import ACK, ADVERT, TXT, packet_of, read
 from banshee_v.marker import read_advert
@@ -47,6 +48,7 @@ ROUTER, CARRY = 8, 9  # Item 34.
 MAX_FRAME = 16_384
 MAX_NODES = 64
 MAX_PAYLOAD = 184  # MeshCore's.
+FLOOD = 1  # MeshCore's route type.
 SECRET_BYTES = 32
 KEY_BYTES = 32
 CODE = "BV1-"
@@ -65,6 +67,9 @@ CARRY_RATE, CARRY_BURST = 1.0, 20  # Packets a second given to our repeater; air
 STAMP = struct.Struct(">d")  # AC11: when it was written, by the sender's own clock.
 LATE_S = 5.0  # Longer on the way than usual: held up by a line that was down, so dropped.
 QUIET_S = 25.0  # Nothing from the other site for two ticks: as good as down for the radio areas.
+MAX_PICKED = 20  # AC9: nodes of the other area announced here.
+ANNOUNCE_GAP_S = 60.0  # Between two of them, so that messages have most of the airtime.
+ANNOUNCE_AGAIN_S = 2 * 3600.0  # One that did not get on the air; the repeater forgets in an hour.
 MAX_SHOWN = 30  # Nodes of each area, on the console.
 MAX_UNSENT = 65_536
 REFUSED_EVERY_S = 600.0
@@ -169,17 +174,50 @@ def _hop(raw: bytes) -> tuple[bool, bytes] | None:
     return flood, hops[-1 if flood else 0]
 
 
+def _said(at: float) -> str:
+    return time.strftime("%d %b %H:%M UTC", time.gmtime(at))
+
+
 def _less_moved(nodes: dict[bytes, Listed], other: dict[bytes, Listed]) -> dict[bytes, Listed]:
     """Those of one cell whose newer advert was not heard in the other."""
     return {k: n for k, n in nodes.items() if k not in other or other[k].stamp <= n.stamp}
 
 
-def _shown(nodes: dict[bytes, Listed]) -> dict[str, Any]:
-    latest = sorted(nodes.items(), key=lambda item: (-item[1].at, item[1].name))[:MAX_SHOWN]
+def _shown(nodes: dict[bytes, Listed], first: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """The latest heard first, after those whose keys are in first."""
+    first = first or {}
+    latest = sorted(
+        nodes.items(), key=lambda item: (item[0].hex() not in first, -item[1].at, item[1].name)
+    )[: max(MAX_SHOWN, len(first))]
     return {
         "count": len(nodes),
-        "nodes": [{"name": n.name, "kind": n.kind, "key": k.hex()[:8]} for k, n in latest],
+        "nodes": [
+            {"name": n.name, "kind": n.kind, "key": k.hex()[:8], "id": k.hex()} for k, n in latest
+        ],
     }
+
+
+def _check_announced(saved: dict[str, Any]) -> None:
+    """AC9: what the file says of nodes picked and announced, or ValueError or TypeError."""
+    picked, announced = saved.get("picked", {}), saved.get("announced", {})
+    if not isinstance(picked, dict) or not isinstance(announced, dict):
+        raise ValueError
+    if any(len(bytes.fromhex(key)) != KEY_BYTES for key in (*picked, *announced)):
+        raise ValueError
+    if not all(isinstance(name, str) for name in picked.values()):
+        raise ValueError
+    for at, stamp in announced.values():
+        float(at), int(stamp)
+
+
+def _passed_on(advert: bytes, by: bytes) -> bytes:
+    """A flooded advert as it leaves the repeater with this key."""
+    from openhop_core.protocol.packet_utils import PathUtils
+
+    packet = packet_of(ADVERT, advert)
+    packet.header = ADVERT << 2 | FLOOD
+    packet.path, packet.path_len = bytearray(by[:1]), PathUtils.encode_path_len(1, 1)
+    return bytes(packet.write_to())
 
 
 class _Allowance:
@@ -274,6 +312,9 @@ class SiteLink:
         self._heard_here, self._heard_there = Heard(), Heard()
         self._crossing = Crossing()
         self._tally = Tally()  # AC12.
+        # AC9: adverts given to our repeater and not yet seen on the air: when, and which.
+        self._offered: dict[bytes, tuple[float, bytes]] = {}
+        self._announce_at = -ANNOUNCE_GAP_S
         self._router: Callable[[], Router | None] = lambda: None
         self._carried = OwnPackets()  # Either way, so none crosses twice or comes back.
         self._came = OwnPackets()  # AC10: those from the other site.
@@ -299,6 +340,7 @@ class SiteLink:
             int(saved["port"]), str(saved["address"])
             if saved["way"] == "connect":
                 bytes.fromhex(saved["fingerprint"])
+            _check_announced(saved)
             return dict(saved)
         except (OSError, ValueError, KeyError, TypeError):
             self._damaged = True  # Left as it is, to be looked at by hand.
@@ -386,6 +428,7 @@ class SiteLink:
         self._heard_here.clear()
         self._heard_there.clear()
         self._tally.clear()
+        self._offered.clear()
         self._changed.set()
 
     def _drop_peer(self) -> None:
@@ -661,6 +704,10 @@ class SiteLink:
                 log.exception("site link: this site's nodes could not be told")
             self._tell_heard(peer)
             self._tell_router(peer)
+            try:
+                self._announce_next()
+            except Exception:
+                log.exception("site link: a node could not be announced")
             peer.write(frame(PING, STAMP.pack(self._clock())))
             await asyncio.sleep(TICK_S)
 
@@ -772,7 +819,9 @@ class SiteLink:
         if packet[0] >> 2 & 0x0F != ADVERT:
             return
         with contextlib.suppress(Exception):  # Not a whole packet.
-            self._heard_here.note(read(packet)[1])
+            payload = read(packet)[1]
+            if not self._sent_for_them(payload):
+                self._heard_here.note(payload)
 
     def _tell_heard(self, peer: _Peer) -> None:
         """Those new, or heard again, since the last tick; each drops off there as it does here."""
@@ -801,6 +850,70 @@ class SiteLink:
     def _there_now(self) -> dict[bytes, Listed]:
         """AC8: the nodes in the other site's cell, less those whose newer advert was heard here."""
         return _less_moved(self._heard_there.nodes(), self._heard_here.nodes())
+
+    # AC9. Each site has the other's signed adverts already (AC2), so nothing more has to cross.
+
+    def _picked(self) -> dict[str, str]:
+        """The nodes of the other area this owner has announced here: key and name."""
+        return dict((self._saved or {}).get("picked", {}))
+
+    def _announced(self) -> dict[str, list[Any]]:
+        """When each node's advert was last sent here, and which one, by the time it bears."""
+        return dict((self._saved or {}).get("announced", {}))
+
+    def announce(self, key: str, on: bool) -> None:
+        if self._saved is None:
+            raise LinkError("there is no link")
+        picked = self._picked()
+        if not on:
+            picked.pop(key, None)
+        elif key not in picked:
+            node = {k.hex(): n for k, n in self._there_now().items()}.get(key)
+            if node is None:
+                raise LinkError("that node is not listed in the other area now")
+            if len(picked) >= MAX_PICKED:
+                raise LinkError(f"at most {MAX_PICKED} nodes can be announced; stop one first")
+            picked[key] = node.name
+        self._save({**self._saved, "picked": picked})
+
+    def _announce_next(self) -> None:
+        """Give our repeater one picked node's advert, as the other site's would by radio, if it is
+        one not heard here and none of that node's was sent in the last day."""
+        peer, router, now = self._carrier(), self._our_router(), self._clock()
+        if peer is None or router is None or now < self._announce_at:
+            return
+        there, here, announced = self._there_now(), self._heard_here.nodes(), self._announced()
+        for name in self._picked():
+            key = bytes.fromhex(name)
+            node = there.get(key)
+            if node is None or (key in here and here[key].stamp >= node.stamp):
+                continue
+            at, stamp = announced.get(name, (-DAY_S, -1))
+            if stamp >= node.stamp or abs(self._wall() - at) < DAY_S:
+                continue
+            if key in self._offered and now - self._offered[key][0] < ANNOUNCE_AGAIN_S:
+                continue
+            self._announce_at = now + ANNOUNCE_GAP_S
+            self._offered[key] = (now, node.payload)
+            packet = _passed_on(node.payload, peer.router)
+            self._came.note(packet)
+            self._carried.note(packet)
+            router.hear_by_link(packet)
+            return
+
+    def _sent_for_them(self, payload: bytes) -> bool:
+        """Whether this advert, on the air here, is one we sent for the other site: its node is
+        still there. The first time, it is noted as sent."""
+        key = payload[:KEY_BYTES]
+        stamp = int.from_bytes(payload[STAMPED], "little")
+        if self._offered.get(key, (0.0, b""))[1] == payload:
+            del self._offered[key]
+            sent = {**self._announced(), key.hex(): [self._wall(), stamp]}
+            for old in sorted(sent, key=lambda k: sent[k][0])[:-MAX_NODES]:
+                del sent[old]
+            self._save({**(self._saved or {}), "announced": sent})
+            return True
+        return bool(self._announced().get(key.hex(), (0.0, -1))[1] == stamp)
 
     def could_cross(self, packet: bytes) -> bool:
         """AC3: whether a packet heard here could be for a node in the other site's cell."""
@@ -925,9 +1038,22 @@ class SiteLink:
     def _areas(self) -> dict[str, Any]:
         """AC12: who is in each area, and the day's packets between them."""
         here, day = self._heard_here.nodes(), self._tally.day()
+        there, picked, announced = self._there_now(), self._picked(), self._announced()
+        shown = _shown(there, picked)
+        for node in shown["nodes"]:
+            node["picked"] = node["id"] in picked
+        listed = {node["id"] for node in shown["nodes"]}
+        shown["nodes"] += [  # Not heard there lately, but still to be stopped if so wished.
+            {"name": name, "kind": 0, "key": key[:8], "id": key, "picked": True}
+            for key, name in picked.items()
+            if key not in listed
+        ]
+        for node in shown["nodes"]:
+            at = announced[node["id"]][0] if node["id"] in announced else None
+            node["announced"] = None if at is None else _said(at)
         return {
             "here": _shown(_less_moved(here, self._heard_there.nodes())),
-            "there": _shown(self._there_now()),
+            "there": shown,
             **{way: day.pop(way, 0) for way in ("over", "came", "kept")},
             "refused": day,
         }
@@ -968,9 +1094,7 @@ class SiteLink:
         ways = [way for _, way, _ in recent]
         return {
             "state": state,
-            "since": None
-            if since is None
-            else time.strftime("%d %b %H:%M UTC", time.gmtime(since)),
+            "since": None if since is None else _said(since),
             "note": "" if peer is not None else self._note,
             "software": peer.software if peer is not None else None,
             "nodes": [

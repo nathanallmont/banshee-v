@@ -14,6 +14,7 @@ from banshee_v import site_link
 from banshee_v.site_link import SiteLink, read_code
 from banshee_v.web.keys import CONSOLE
 from test_app_role import until
+from test_cells import advert
 from test_site_link import link_port
 from test_web_console import PASSWORD
 from test_web_manage import post, run
@@ -98,5 +99,13 @@ def test_item_34_sharing_who_is_heard_is_the_owners_choice(tmp_path: Path) -> No
         for part in ("over", "came", "kept", "refused", "here", "there"):
             assert f'data-f="area-{part}"' in page
         assert link.snapshot()["areas"]["there"] == {"count": 0, "nodes": []}
+        key = advert("person", 100)[:32].hex()
+        status, reply = await post(client, "/link/announce", {**form, "key": key})
+        assert status == 400 and "not listed" in reply["message"]
+        link._heard_there.note(advert("person", 100))
+        for path, picked in (("/link/announce", True), ("/link/announce/stop", False)):
+            assert await post_status(client, path, {"key": key}) == 403
+            assert (await post(client, path, {**form, "key": key}))[0] == 200
+            assert link.snapshot()["areas"]["there"]["nodes"][0]["picked"] is picked
 
     run(tmp_path, body)

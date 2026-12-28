@@ -398,6 +398,17 @@ async def share_heard(request: web.Request, control: Control, form: Form) -> str
     return "On at this site." if on else "Off."
 
 
+async def announce_node(request: web.Request, control: Control, form: Form) -> str:
+    """Item 34 AC9: send the advert of a node in the other area in this one."""
+    _site_link(request).announce(form.get("key", ""), True)
+    return "Its advert goes out here soon, and then once a day at most."
+
+
+async def stop_announcing(request: web.Request, control: Control, form: Form) -> str:
+    _site_link(request).announce(form.get("key", ""), False)
+    return "Stopped."
+
+
 async def end_link(request: web.Request, control: Control, form: Form) -> str:
     _site_link(request).end()
     return "Link ended."
@@ -459,6 +470,8 @@ def routes(app: web.Application) -> None:
     app.router.add_post("/link/code", make_link_code)
     app.router.add_post("/link/join", changing(join_link, reload=False))
     app.router.add_post("/link/share", changing(share_heard, reload=False))
+    app.router.add_post("/link/announce", changing(announce_node, reload=False))
+    app.router.add_post("/link/announce/stop", changing(stop_announcing, reload=False))
     app.router.add_post("/link/end", changing(end_link, reload=False))
     app.router.add_post("/radio", changing(edit_radio))
     app.router.add_post("/radio/restart", changing(restart_radio))

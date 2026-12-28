@@ -204,7 +204,9 @@ def _guest(
         ),
         token=token,
         port=spec.port,
-        tx_filter=repeater_rule(OWN_PACKETS, is_banshee=_marked_but_not(public))
+        tx_filter=repeater_rule(
+            OWN_PACKETS, is_banshee=unless_visiting(_marked_but_not(public), link)
+        )
         if spec.send_rule == "repeater"
         else room_server_rule(public),
         wanted=None if spec.max_hops is None else RelayLimits(spec.max_hops, HEARD_FLOODS),
@@ -221,6 +223,11 @@ def _guest(
 def _marked_but_not(mine: bytes) -> Callable[[bytes], bool]:
     """Item 12: another banshee-v node's packet, so the repeater leaves it alone."""
     return lambda packet: MARKED_NODES.is_from(packet, mine=mine)
+
+
+def unless_visiting(marked: Callable[[bytes], bool], link: Link | None) -> Callable[[bytes], bool]:
+    """Item 34: what comes from the linked site has only our repeater to send it here."""
+    return lambda packet: marked(packet) and not (link is not None and link.visiting(packet))
 
 
 def _advert(

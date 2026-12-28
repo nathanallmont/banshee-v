@@ -402,7 +402,12 @@ def _link(csrf: str, host: str | None) -> str:
         '<h3 class="facts-head" data-f="area-here">In this area</h3>'
         '<dl class="facts named" data-list="area-here"></dl>'
         '<h3 class="facts-head" data-f="area-there">In the other area</h3>'
-        '<dl class="facts named" data-list="area-there"></dl></div>'
+        # AC9.
+        '<p class="hint">Announce here sends a node\'s advert in this area, once a day at most, '
+        "so people here can add it.</p>"
+        f'<form method="post" action="/link/announce" class="act files">{plain}'
+        '<ul class="refused" data-list="area-there"></ul>'
+        '<p data-f="message" role="status" aria-live="polite"></p></form></div>'
     )
     make = (
         '<form method="post" action="/link/code" class="act edit-form show-key" '
