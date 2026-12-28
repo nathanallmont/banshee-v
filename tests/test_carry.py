@@ -236,6 +236,11 @@ def test_ac4_with_no_repeater_or_no_link_all_is_as_before(tmp_path: Path) -> Non
         assert pair.a.carry(A, direct) is False
         pair.b._router = lambda: pair.at_b
         await until(lambda: pair.a.snapshot()["carries"] == "on")
+        pair.b._radio_there = lambda: False  # Its radio is lost.
+        await until(lambda: pair.a.snapshot()["carries"] == "waiting")
+        assert pair.b.snapshot()["carries"] == "no_radio"
+        pair.b._radio_there = lambda: True
+        await until(lambda: pair.a.snapshot()["carries"] == "on")
         await two.b.cut()
         await until(lambda: two.a.link.snapshot()["state"] == "down")
         assert pair.a.snapshot()["carries"] == "waiting"

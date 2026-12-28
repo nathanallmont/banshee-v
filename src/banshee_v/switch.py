@@ -244,6 +244,11 @@ class VirtualRadio:
             task.add_done_callback(self._tasks.discard)
 
 
+def radio_lost(radio: Any) -> bool:
+    """True while a network radio is not connected; any other radio is always there."""
+    return getattr(radio, "connected", True) is False
+
+
 class RadioSwitch:
     """Shares one radio: every reception to every role, one transmit queue, one airtime budget."""
 
@@ -359,6 +364,8 @@ class RadioSwitch:
         if not 1 <= len(data) <= MAX_PAYLOAD_BYTES:
             log.warning("refused packet of %d bytes from %s", len(data), role)
             return TxResult("invalid")
+        if radio_lost(self._radio):
+            return TxResult("failed")  # Before it is charged: nothing waits for a lost radio.
         if klass is None:
             klass = classify(bytes(data))
         limit = self._ports[role].max_queued
@@ -489,6 +496,8 @@ class RadioSwitch:
 
     async def _send_one(self, pending: _Pending, queue: _TxQueue) -> TxResult | None:
         """Send one packet; None when a Bulk packet went back in the queue (item 25 AC4)."""
+        if radio_lost(self._radio):
+            return TxResult("failed")
         outcome, waited_s, busy = await self._wait_for_quiet(pending, queue)
         if not self._still_wanted(pending):
             return TxResult("skipped")
