@@ -25,7 +25,8 @@ tx_power_dbm = 10
 # preset = "eu-uk-narrow"
 
 [modem]
-# "usb" with device, or "tcp" with host, port and token_file.
+# "usb" with device; "meshcore" with device, for a radio running MeshCore's own modem software
+# (README); or "tcp" with host, port and token_file.
 kind = "usb"
 device = "/dev/ttyACM0"
 

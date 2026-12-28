@@ -245,7 +245,7 @@ class VirtualRadio:
 
 
 def radio_lost(radio: Any) -> bool:
-    """True while a network radio is not connected; any other radio is always there."""
+    """True while a radio that can tell says it is not connected; any other is always there."""
     return getattr(radio, "connected", True) is False
 
 

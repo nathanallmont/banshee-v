@@ -22,6 +22,8 @@ class LoraSettings:
     preamble_symbols: int
     explicit_header: bool = True
     crc: bool = True
+    # What the radio really sends, where its software decides that itself (meshcore-modem.md).
+    sent_preamble: int | None = None
 
     def __post_init__(self) -> None:
         if not 7 <= self.spreading_factor <= 12:
@@ -39,6 +41,11 @@ class LoraSettings:
         return float(2**self.spreading_factor) / self.bandwidth_hz
 
 
+def meshcore_preamble(spreading_factor: int) -> int:
+    """The preamble MeshCore's own modem software sends, whatever it is asked (1.19.0)."""
+    return 32 if spreading_factor <= 8 else 16
+
+
 def time_on_air_s(lora: LoraSettings, payload_bytes: int) -> float:
     """Seconds one packet of this many payload bytes spends on the air."""
     if not 1 <= payload_bytes <= MAX_PAYLOAD_BYTES:
@@ -50,5 +57,6 @@ def time_on_air_s(lora: LoraSettings, payload_bytes: int) -> float:
     numerator = 8 * payload_bytes - 4 * sf + 28 + 16 * crc - 20 * implicit
     denominator = 4 * (sf - 2 * low_rate)
     payload_symbols = 8 + max(math.ceil(numerator / denominator) * lora.coding_rate, 0)
-    preamble_s = (lora.preamble_symbols + 4.25) * lora.symbol_s
+    preamble = lora.preamble_symbols if lora.sent_preamble is None else lora.sent_preamble
+    preamble_s = (preamble + 4.25) * lora.symbol_s
     return preamble_s + payload_symbols * lora.symbol_s
