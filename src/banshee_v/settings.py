@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from banshee_v.advert import check_node_name
-from banshee_v.airtime import LoraSettings
+from banshee_v.airtime import LoraSettings, meshcore_preamble
 from banshee_v.budget import AirtimeBudget
 from banshee_v.classes import BULK, CHAT, URGENT, Class
 from banshee_v.listen import MAX_WAIT_S, RETRY_MS, ListenRules
@@ -25,7 +25,7 @@ SOURCE_PART = 0.25
 # Item 17 AC6: the limits the admin screen sets, optional in [airtime], with their defaults.
 LIMIT_DEFAULTS = {"bulk_ceiling": 0.70, "chat_ceiling": 0.90, "node_part": SOURCE_PART}
 LIMIT_KEYS = frozenset(LIMIT_DEFAULTS)
-MODEM_KINDS = frozenset({"usb", "tcp"})
+MODEM_KINDS = frozenset({"usb", "tcp", "meshcore"})
 LOOPBACK = "127.0.0.1"
 # The SX1262's own range; the legal limit is the deployment's to set within it.
 TX_POWER_DBM = (-9, 22)
@@ -201,6 +201,11 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
     frequency_hz = _in_range(radio, "frequency_hz", FREQUENCY_HZ, "radio")
     tx_power_dbm = _in_range(radio, "tx_power_dbm", TX_POWER_DBM, "radio")
     preset = _preset(radio, lora, frequency_hz, tx_power_dbm)
+    modem = _modem(data["modem"], base)
+    if modem.kind == "meshcore":
+        if tx_power_dbm < 0:
+            raise ValueError("radio.tx_power_dbm must be 0 or more with MeshCore's modem software")
+        lora = replace(lora, sent_preamble=meshcore_preamble(lora.spreading_factor))
     service = data["service"]
     _table(
         service,
@@ -228,7 +233,7 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
         roles=roles,
         frequency_hz=frequency_hz,
         tx_power_dbm=tx_power_dbm,
-        modem=_modem(data["modem"], base),
+        modem=modem,
         health_file=_path(_get(service, "health_file", str, "service"), base),
         health_interval_s=health_interval_s,
         echo_log=(
@@ -444,9 +449,9 @@ def _unique(values: list[str], what: str) -> None:
 def _modem(data: Any, base: Path) -> ModemSettings:
     if not isinstance(data, dict) or data.get("kind") not in MODEM_KINDS:
         raise ValueError(f"modem.kind must be one of {', '.join(sorted(MODEM_KINDS))}")
-    if data["kind"] == "usb":
+    if data["kind"] in ("usb", "meshcore"):
         _table(data, "modem", {"kind", "device"})
-        return ModemSettings(kind="usb", device=_get(data, "device", str, "modem"))
+        return ModemSettings(kind=data["kind"], device=_get(data, "device", str, "modem"))
     _table(data, "modem", {"kind", "host", "port", "token_file"})
     return ModemSettings(
         kind="tcp",

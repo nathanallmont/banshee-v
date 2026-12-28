@@ -4,7 +4,7 @@ A hypervisor for MeshCore: run several MeshCore nodes (companions, room servers,
 
 | Layer        | What                                                                                                                                  |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Radio        | A LoRa board flashed as a raw modem ([openhop_modem](https://github.com/openhop-dev/openhop_modem) or MeshCore's KISS modem)          |
+| Radio        | A LoRa board flashed as a raw modem ([openhop_modem](https://github.com/openhop-dev/openhop_modem) or MeshCore's own modem software: [how](#use-a-meshcore-radio))          |
 | Radio switch | [openHop Core](https://github.com/openhop-dev/openhop_core): one owner of the radio, every packet to every role, one transmit queue   |
 | Roles        | openHop identities, one key pair each                                                                                                 |
 | banshee-v    | Role lifecycle (start, stop, restart), one shared airtime budget with a share per role, loopback between local roles, health per role |
@@ -68,6 +68,39 @@ banshee-v's log is `journalctl -u banshee-v`; add `-p warning` for warnings and 
 Both units are locked down with systemd's sandboxing; `systemd-analyze security banshee-v` shows the result.
 
 A host set up by hand with `/opt/banshee-v/room-venv` is moved to `guest-venv`: the settings are rewritten (the old copy kept as `banshee-v.toml.before-guest-venv`), and `room-venv` is removed by the next install once banshee-v has restarted.
+
+## Use a MeshCore radio
+
+banshee-v can use a radio running MeshCore's own modem software ("KISS modem") over USB. The modem software has been tried on a Seeed Wio Tracker L1 with MeshCore 1.19.0; banshee-v's support for it is new and has only been tested against a pretend radio so far. MeshCore's source has a modem build for many other boards; they should work but have not been tried here.
+
+The board stops being a companion, repeater or room server until its own software is put back. MeshCore 1.19.0 does not offer the modem ready-made, so you build it. For the Wio Tracker L1:
+
+1. **Back up.** In the MeshCore app, export the companion's private key and note its settings and private channels. Keep the key secret. Installing did not wipe the board we tried, but don't rely on that. Note the version it runs, and download the same version for your board from [MeshCore's releases](https://github.com/meshcore-dev/MeshCore/releases): it is your way back.
+2. **Build the modem software** (needs Python and git; it downloads about 2 GB of tools):
+
+   ```
+   git clone --depth 1 --branch companion-v1.19.0 https://github.com/meshcore-dev/MeshCore.git
+   cd MeshCore
+   python3 -m venv ../pio && ../pio/bin/pip install platformio
+   ../pio/bin/platformio run -e WioTrackerL1_kiss_modem
+   python3 bin/uf2conv/uf2conv.py .pio/build/WioTrackerL1_kiss_modem/firmware.hex -c -f 0xADA52840 -o modem.uf2
+   ```
+
+   For another board, find its name ending in `_kiss_modem` in `variants/*/platformio.ini`. The last line is for nRF52840 boards only; install on others the way MeshCore says for that board.
+3. **Install it.** Double-press the board's reset button. It appears as a USB drive: copy `modem.uf2` onto it, and the board restarts by itself.
+4. **Tell banshee-v**, then restart it. Use the name under `/dev/serial/by-id/`, which stays the same:
+
+   ```
+   [modem]
+   kind = "meshcore"
+   device = "/dev/serial/by-id/usb-..."
+   ```
+
+   Run `sudo bash deploy/install.sh` once more too, so that only banshee-v can use the port.
+
+`tx_power_dbm` is what the board's radio chip is told, 0 or more; some boards add an amplifier after it. banshee-v will not start if the radio does not take its settings, or is running other software; `journalctl -u banshee-v` says which. Unplugged, it shows as "Lost" and comes back by itself.
+
+**To go back,** double-press reset again, copy on the companion file from step 1, and check its name, contacts and channels in the app.
 
 ## The admin screen
 

@@ -50,7 +50,7 @@ fi
 # Named to sort early, so a later rule for the same port (another program's) wins when it exists.
 device=$(python3 -c 'import sys, tomllib
 m = tomllib.load(open(sys.argv[1], "rb"))["modem"]
-print(m.get("device", "") if m["kind"] == "usb" else "")' /etc/banshee-v/banshee-v.toml)
+print(m.get("device", ""))' /etc/banshee-v/banshee-v.toml)
 if [ -n "$device" ] && [ -e "$device" ]; then
   dev=$(readlink -f "$device")
   prop() { udevadm info -q property -n "$dev" | sed -n "s/^$1=//p"; }

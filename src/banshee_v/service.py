@@ -137,6 +137,16 @@ def build_radio(settings: Settings) -> PhysicalRadio:
 
         radio: PhysicalRadio = USBLoRaRadio(port=modem.device, **common)
         return radio
+    if modem.kind == "meshcore":
+        from banshee_v.meshcore_modem import MeshCoreModem
+
+        meshcore: PhysicalRadio = MeshCoreModem(
+            modem.device or "",
+            lora=lora,
+            frequency_hz=settings.frequency_hz,
+            tx_power_dbm=settings.tx_power_dbm,
+        )
+        return meshcore
     from banshee_v.network_radio import NetworkRadio
 
     if modem.token_file is None:
@@ -361,7 +371,7 @@ async def _run_radio(
                     "roles": manager.health(),
                 },
             )
-            # A restart would not bring a network radio back, and would stop all else (L6).
+            # A restart would not bring a lost radio back, and would stop all else (L6).
             if (modem_ok or lost) and switch.sender_alive:
                 notify("WATCHDOG=1")
             else:
