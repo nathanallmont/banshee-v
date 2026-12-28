@@ -23,6 +23,13 @@ log = logging.getLogger(__name__)
 # it relays here, and as much again and more for the linked site's (item 34 AC10).
 LOCAL_MINUTE_S = 3.6
 VISITING_MINUTE_S = 6.0
+# AC12: the console's word for why the radio did not send one of the linked site's.
+NOT_SENT = {
+    "over_budget": "airtime",
+    "never_fits": "airtime",
+    "queue_full": "too_many",
+    "skipped": "not_needed",
+}
 
 SYNC = 0xAA
 MAX_FRAME_PAYLOAD = 287
@@ -140,6 +147,7 @@ class VirtualModem:
         wanted: Callable[[bytes], bool] | None = None,
         carry: Callable[[bytes], bool] | None = None,
         visiting: Callable[[bytes], bool] | None = None,
+        not_sent: Callable[[str], None] | None = None,
         minute_s: float | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -153,6 +161,7 @@ class VirtualModem:
         self._wanted = wanted  # Item 18: relays not worth sending are skipped, not refused.
         self._carry = carry  # Item 34: True for one that crossed to the other site instead.
         self._visiting = visiting  # And for one that came from there.
+        self._not_sent = not_sent  # Told why, when such a one is not sent.
         self._local = None if minute_s is None else _Minute(minute_s, clock)
         self._theirs = _Minute(VISITING_MINUTE_S, clock)
         self._server: asyncio.Server | None = None
@@ -272,23 +281,32 @@ class VirtualModem:
         # Before the send rule: our own nodes' packets are not relayed here, but may cross.
         if self._crossed(packet):
             return frame(TX_DONE, struct.pack("<I", airtime_us))
+        visiting = self._visiting is not None and self._visiting(packet)
         if self._tx_filter is not None and not self._tx_filter(packet):
             self.refused += 1
+            self._say(visiting, "heard")
             log.warning("guest on port %d: packet refused by its send rule", self._port)
             return frame(TX_FAIL)
         if self._wanted is not None and not self._wanted(packet):
+            self._say(visiting, "not_needed")
             return frame(TX_FAIL)
-        visiting = self._visiting is not None and self._visiting(packet)
         minute, airtime_s = self._theirs if visiting else self._local, airtime_us / 1_000_000
         if minute is not None and not minute.fits(airtime_s):
             log.info("a repeater's packet dropped: its airtime for this minute is used")
+            self._say(visiting, "airtime")
             return frame(TX_FAIL)
         klass = CHAT if visiting else None
         if await self._radio.send(packet, self._wanted, klass, visiting=visiting) is None:
+            result = self._radio.last_result
+            self._say(visiting, NOT_SENT.get(result.reason if result else "failed", "radio"))
             return frame(TX_FAIL)
         if minute is not None:
             minute.note(airtime_s)
         return frame(TX_DONE, struct.pack("<I", airtime_us))
+
+    def _say(self, visiting: bool, why: str) -> None:
+        if visiting and self._not_sent is not None:
+            self._not_sent(why)
 
     def _status(self) -> bytes:
         radio: Any = self._radio

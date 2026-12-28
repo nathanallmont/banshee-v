@@ -495,6 +495,45 @@ const areaStates = {
   waiting: "Waiting for the other site",
   on: "Yes",
 };
+// Item 34 AC12: why a packet for the other area, or from it, was not sent on.
+const areaRefusals = {
+  heard: "Already heard here",
+  late: "Held up on the way",
+  airtime: "Airtime limit reached",
+  too_many: "Too many at once",
+  not_needed: "Passed on by another repeater, or too many hops",
+  not_allowed: "Not a kind that may cross",
+  line: "Internet link too slow",
+  radio: "Radio could not send",
+};
+const nodeKinds = { 1: "Companion", 2: "Repeater", 3: "Room server", 4: "Sensor" };
+function showAreas(a) {
+  const half = (term, detail) => {
+    const div = row(term, detail);
+    div.className = "half"; // Two to a line, as an area may have many nodes.
+    return div;
+  };
+  const refused = Object.entries(a.refused).sort((x, y) => y[1] - x[1]);
+  setText(document, "area-over", String(a.over));
+  setText(document, "area-came", String(a.came));
+  setText(document, "area-kept", String(a.kept));
+  setText(document, "area-refused", String(refused.reduce((n, [, m]) => n + m, 0)));
+  document
+    .querySelector('[data-list="area-refused"]')
+    .replaceChildren(...refused.map(([why, n]) => half(areaRefusals[why] || why, String(n))));
+  for (const [name, title] of [
+    ["here", "In this area"],
+    ["there", "In the other area"],
+  ]) {
+    const { count, nodes } = a[name];
+    setText(document, `area-${name}`, `${title}: ${count}`);
+    const rows = nodes.map((n) =>
+      half(n.name || "No name", `${nodeKinds[n.kind] || "Node"} ${n.key}`),
+    );
+    if (count > nodes.length) rows.push(half("And more", String(count - nodes.length)));
+    document.querySelector(`[data-list="area-${name}"]`).replaceChildren(...rows);
+  }
+}
 let linkShown = "";
 function showLink(l) {
   if (!l || !document.querySelector('[data-panel="link"]')) return;
@@ -510,12 +549,13 @@ function showLink(l) {
   setText(document, "link-says", says);
   const off = "messages to another site by internet";
   setText(document, "link-note", l.state === "off" ? off : linkStates[l.state]);
-  setText(document, "link-heard", String(l.heard_there));
   setText(document, "link-carries", areaStates[l.carries]);
   const linked = l.state === "up" || l.state === "down";
   const parts = [l.state];
   if (l.nodes.length) parts.push("nodes");
   if (linked) parts.push(l.shares ? "unshare" : "share");
+  if (linked && l.shares) parts.push("areas");
+  showAreas(l.areas);
   for (const part of document.querySelectorAll("[data-link]")) {
     const show = part.dataset.link.split(" ").some((p) => parts.includes(p));
     if (show && part.hidden) {

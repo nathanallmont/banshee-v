@@ -83,6 +83,7 @@ def test_ac10_its_part_follows_the_share_and_other_limits_still_hold() -> None:
 
 class Radio:
     packets_in = packets_out = 0
+    last_result = None
 
     def __init__(self) -> None:
         self.sent: list[tuple[bytes, Any, bool]] = []

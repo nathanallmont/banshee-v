@@ -388,10 +388,21 @@ def _link(csrf: str, host: str | None) -> str:
         '<div><dt>Sent, 24 hours</dt><dd data-f="link-sent">-</dd></div>'
         '<div><dt>Received</dt><dd data-f="link-received">-</dd></div>'
         '<div class="half"><dt>Airtime saved</dt><dd data-f="link-airtime">-</dd></div>'
-        '<div class="half"><dt>Nodes its radio hears</dt><dd data-f="link-heard">-</dd></div>'
         '<div class="half"><dt>Joined areas</dt><dd data-f="link-carries">-</dd></div></dl>'
         '<div data-link="nodes" hidden><h3 class="facts-head">Nodes at the other site</h3>'
         '<dl class="facts named" data-list="link-nodes"></dl></div>'
+        # Item 34 AC12.
+        '<div data-link="areas" hidden>'
+        '<h3 class="facts-head">Packets between the areas, 24 hours</h3>'
+        '<dl class="facts"><div><dt>Went across</dt><dd data-f="area-over">-</dd></div>'
+        '<div><dt>Came across</dt><dd data-f="area-came">-</dd></div>'
+        '<div><dt>Stayed here</dt><dd data-f="area-kept">-</dd></div>'
+        '<div><dt>Not sent on</dt><dd data-f="area-refused">-</dd></div></dl>'
+        '<dl class="facts named" data-list="area-refused"></dl>'
+        '<h3 class="facts-head" data-f="area-here">In this area</h3>'
+        '<dl class="facts named" data-list="area-here"></dl>'
+        '<h3 class="facts-head" data-f="area-there">In the other area</h3>'
+        '<dl class="facts named" data-list="area-there"></dl></div>'
     )
     make = (
         '<form method="post" action="/link/code" class="act edit-form show-key" '

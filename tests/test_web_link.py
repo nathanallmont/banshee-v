@@ -94,5 +94,9 @@ def test_item_34_sharing_who_is_heard_is_the_owners_choice(tmp_path: Path) -> No
         for share, now in (("on", True), ("off", False)):
             assert (await post(client, "/link/share", {**form, "share": share}))[0] == 200
             assert link.snapshot()["shares"] is now
+        page = await (await client.get("/")).text()  # Item 34 AC12: filled in by console.js.
+        for part in ("over", "came", "kept", "refused", "here", "there"):
+            assert f'data-f="area-{part}"' in page
+        assert link.snapshot()["areas"]["there"] == {"count": 0, "nodes": []}
 
     run(tmp_path, body)
