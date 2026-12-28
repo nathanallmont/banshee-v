@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -57,11 +58,14 @@ class Program:
         script = str(HERE / "whole_site.py")
         self.command = [sys.executable, script, str(self.folder), cell, str(hub), str(link)]
 
+        paths = [str(HERE.parents[1] / "src"), os.environ.get("PYTHONPATH", "")]
+        self.env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, paths))}
+
     def start(self) -> None:
         (self.folder / "state.json").unlink(missing_ok=True)
         with (self.folder / "log.txt").open("ab") as log:
             self.process = subprocess.Popen(  # noqa: S603
-                self.command, stdout=log, stderr=subprocess.STDOUT
+                self.command, stdout=log, stderr=subprocess.STDOUT, env=self.env
             )
 
     async def stop(self) -> None:
@@ -75,6 +79,9 @@ class Program:
             return dict(json.loads((self.folder / "state.json").read_text("utf-8")))
         except (OSError, ValueError):
             return {}
+
+    def log(self) -> str:
+        return (self.folder / "log.txt").read_text("utf-8", errors="replace")
 
     def says(self, name: str, text: str) -> None:
         (self.folder / name).write_text(text, "utf-8")
@@ -160,6 +167,10 @@ def test_ac13_two_programs_join_their_areas_and_one_restarts(tmp_path: Path) -> 
             await asyncio.sleep(1.1)
             await listed(a, b)
             await exchange(bob, alice, "after a restart")
+        except TimeoutError:
+            for program in (a, b):
+                print(program.cell, program.state(), program.log()[-3000:])
+            raise
         finally:
             await asyncio.gather(*(program.stop() for program in (a, b)), return_exceptions=True)
             for program in (a, b):
@@ -168,7 +179,7 @@ def test_ac13_two_programs_join_their_areas_and_one_restarts(tmp_path: Path) -> 
             hub.close()
             await asyncio.gather(*(person.stop() for person in people), return_exceptions=True)
         for program in (a, b):
-            log = (program.folder / "log.txt").read_text("utf-8", errors="replace")
+            log = program.log()
             assert "after a restart" not in log and "and back" not in log
             assert "Traceback" not in log, log[-3000:]
 
