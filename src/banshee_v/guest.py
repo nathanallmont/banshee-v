@@ -122,6 +122,7 @@ class GuestRole:
             wanted=self._wanted,
             carry=self._carry if repeats else None,
             visiting=self._link.visiting if repeats and self._link is not None else None,
+            not_sent=self._link.not_sent if repeats and self._link is not None else None,
             minute_s=self._minute_s,
         )
         await modem.start()

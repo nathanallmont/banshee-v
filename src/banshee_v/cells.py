@@ -9,7 +9,7 @@ decided here is that a packet could be for a listed node, not that it is.
 from __future__ import annotations
 
 import time
-from collections import OrderedDict
+from collections import Counter, OrderedDict, deque
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -37,6 +37,7 @@ class Listed:
     stamp: int
     kind: int
     payload: bytes  # The advert.
+    name: str = ""  # The node's own words.
 
 
 class Heard:
@@ -58,7 +59,9 @@ class Heard:
         found = read_advert(bytes(packet_of(ADVERT, payload).write_to()))
         if found is None:
             return
-        self._nodes[key] = Listed(self._clock() - age_s, stamp, found.kind, payload)
+        self._nodes[key] = Listed(
+            self._clock() - age_s, stamp, found.kind, payload, found.name or ""
+        )
         while len(self._nodes) > MAX_NODES:
             del self._nodes[min(self._nodes, key=lambda k: self._nodes[k].at)]
 
@@ -73,6 +76,38 @@ class Heard:
 
     def clear(self) -> None:
         self._nodes.clear()
+
+
+class Tally:
+    """AC12: how many of each thing in the last day, in parts of ten minutes so it stays small."""
+
+    PART_S, PARTS = 600.0, 144
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._parts: deque[tuple[int, Counter[str]]] = deque()
+
+    def _now(self) -> int:
+        now = int(self._clock() // self.PART_S)
+        while self._parts and self._parts[0][0] <= now - self.PARTS:
+            self._parts.popleft()
+        return now
+
+    def note(self, what: str) -> None:
+        now = self._now()
+        if not self._parts or self._parts[-1][0] != now:
+            self._parts.append((now, Counter()))
+        self._parts[-1][1][what] += 1
+
+    def day(self) -> dict[str, int]:
+        self._now()
+        total: Counter[str] = Counter()
+        for _, part in self._parts:
+            total.update(part)
+        return dict(total)
+
+    def clear(self) -> None:
+        self._parts.clear()
 
 
 def may_cross(kind: int, payload: bytes) -> bool:

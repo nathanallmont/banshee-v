@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from banshee_v import tls
-from banshee_v.cells import CHAT_NODE, REPEATER, Crossing, Heard, Listed, may_cross
+from banshee_v.cells import CHAT_NODE, REPEATER, Crossing, Heard, Listed, Tally, may_cross
 from banshee_v.files import write_atomic
 from banshee_v.link_sends import ACK, ADVERT, TXT, packet_of, read
 from banshee_v.marker import read_advert
@@ -65,6 +65,7 @@ CARRY_RATE, CARRY_BURST = 1.0, 20  # Packets a second given to our repeater; air
 STAMP = struct.Struct(">d")  # AC11: when it was written, by the sender's own clock.
 LATE_S = 5.0  # Longer on the way than usual: held up by a line that was down, so dropped.
 QUIET_S = 25.0  # Nothing from the other site for two ticks: as good as down for the radio areas.
+MAX_SHOWN = 30  # Nodes of each area, on the console.
 MAX_UNSENT = 65_536
 REFUSED_EVERY_S = 600.0
 DAY_S = 24 * 3600.0
@@ -168,6 +169,19 @@ def _hop(raw: bytes) -> tuple[bool, bytes] | None:
     return flood, hops[-1 if flood else 0]
 
 
+def _less_moved(nodes: dict[bytes, Listed], other: dict[bytes, Listed]) -> dict[bytes, Listed]:
+    """Those of one cell whose newer advert was not heard in the other."""
+    return {k: n for k, n in nodes.items() if k not in other or other[k].stamp <= n.stamp}
+
+
+def _shown(nodes: dict[bytes, Listed]) -> dict[str, Any]:
+    latest = sorted(nodes.items(), key=lambda item: (-item[1].at, item[1].name))[:MAX_SHOWN]
+    return {
+        "count": len(nodes),
+        "nodes": [{"name": n.name, "kind": n.kind, "key": k.hex()[:8]} for k, n in latest],
+    }
+
+
 class _Allowance:
     """So many a second, with a burst."""
 
@@ -259,6 +273,7 @@ class SiteLink:
         # Item 34: the nodes each site's radio hears. Ours only while the owner shares them.
         self._heard_here, self._heard_there = Heard(), Heard()
         self._crossing = Crossing()
+        self._tally = Tally()  # AC12.
         self._router: Callable[[], Router | None] = lambda: None
         self._carried = OwnPackets()  # Either way, so none crosses twice or comes back.
         self._came = OwnPackets()  # AC10: those from the other site.
@@ -370,6 +385,7 @@ class SiteLink:
         self._far, self._since, self._note = {}, None, note
         self._heard_here.clear()
         self._heard_there.clear()
+        self._tally.clear()
         self._changed.set()
 
     def _drop_peer(self) -> None:
@@ -784,12 +800,7 @@ class SiteLink:
 
     def _there_now(self) -> dict[bytes, Listed]:
         """AC8: the nodes in the other site's cell, less those whose newer advert was heard here."""
-        here = self._heard_here.nodes()
-        return {
-            key: node
-            for key, node in self._heard_there.nodes().items()
-            if key not in here or here[key].stamp <= node.stamp
-        }
+        return _less_moved(self._heard_there.nodes(), self._heard_here.nodes())
 
     def could_cross(self, packet: bytes) -> bool:
         """AC3: whether a packet heard here could be for a node in the other site's cell."""
@@ -840,12 +851,15 @@ class SiteLink:
             return False
         flood, last_or_next = hop
         by = router_key if flood else peer.router
+        if self._carried.is_ours(packet):
+            return False
         if not by.startswith(last_or_next) or not self.could_cross(packet):
+            self._tally.note("kept")
             return False
-        if self._carried.is_ours(packet) or not peer.write(
-            frame(CARRY, STAMP.pack(self._clock()) + packet)
-        ):
+        if not peer.write(frame(CARRY, STAMP.pack(self._clock()) + packet)):
+            self._tally.note("line")
             return False
+        self._tally.note("over")
         self._carried.note(packet)
         return not flood and not self._repeater_here(last_or_next, peer.router)
 
@@ -858,35 +872,43 @@ class SiteLink:
 
     def _carry_told(self, body: bytes) -> None:
         """AC11: one held up while the line was down is dropped, not sent in a burst with others."""
-        if self._peer is None or len(body) < STAMP.size:
+        if self._peer is None:
             return
-        if self._peer.lag.of(self._clock(), STAMP.unpack_from(body)[0]) > LATE_S:
-            log.info("site link: a packet held up on the way was dropped")
-            return
-        self._carried_here(body[STAMP.size :])
+        self._tally.note("came")
+        if len(body) < STAMP.size:
+            self._tally.note("not_allowed")
+        elif self._peer.lag.of(self._clock(), STAMP.unpack_from(body)[0]) > LATE_S:
+            self._tally.note("late")
+        elif (refused := self._carried_here(body[STAMP.size :])) is not None:
+            self._tally.note(refused)
 
-    def _carried_here(self, packet: bytes) -> None:
-        """One from the other site's repeater, for ours to send; what is not such is left alone."""
+    def _carried_here(self, packet: bytes) -> str | None:
+        """One from the other site's repeater, for ours to send; if it is not to, why (AC12)."""
         peer, router = self._peer, self._our_router()
         hop = _hop(packet)
         if peer is None or not peer.router or router is None or hop is None:
-            return
+            return "not_allowed"
         flood, last_or_next = hop
         kind, payload = read(packet)
         by = peer.router if flood else router.router_key
         if not by.startswith(last_or_next) or not may_cross(kind, payload):
-            return
+            return "not_allowed"
         if self._carried.is_ours(packet):
-            return
+            return "heard"
         if self._by_radio.before(packet):
             self._carried.note(packet)  # It has crossed, so ours does not cross as well.
-            return
+            return "heard"
         if not peer.carried.take():
-            return
+            return "too_many"
         self._carried.note(packet)
         self._came.note(packet)
         self._crossing.came_over(kind, payload)
         router.hear_by_link(packet)
+        return None
+
+    def not_sent(self, why: str) -> None:
+        """AC12: one that came from the other site, but our repeater did not get on the air."""
+        self._tally.note(why)
 
     def visiting(self, packet: bytes) -> bool:
         """AC10: whether a packet our repeater is about to send came from the other site."""
@@ -899,6 +921,16 @@ class SiteLink:
         if self._our_router() is None:
             return "no_repeater"
         return "waiting" if self._carrier() is None else "on"
+
+    def _areas(self) -> dict[str, Any]:
+        """AC12: who is in each area, and the day's packets between them."""
+        here, day = self._heard_here.nodes(), self._tally.day()
+        return {
+            "here": _shown(_less_moved(here, self._heard_there.nodes())),
+            "there": _shown(self._there_now()),
+            **{way: day.pop(way, 0) for way in ("over", "came", "kept")},
+            "refused": day,
+        }
 
     # For the companions and apps (link_sends.Link).
 
@@ -948,6 +980,7 @@ class SiteLink:
             "shares": self._shares(),
             "carries": self._carries(),
             "heard_there": len(self._there_now()),
+            "areas": self._areas(),
             "sent": ways.count("sent"),
             "received": ways.count("received"),
             "airtime_s": round(sum(airtime for *_, airtime in recent), 2),
