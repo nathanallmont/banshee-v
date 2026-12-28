@@ -284,9 +284,12 @@ class World:
         self.b = Site(tmp_path / "b", self.there, monkeypatch)
         self.all = (self.a, self.b, self.bob, self.alice)
 
-    async def join(self, *, meet: bool = True) -> None:
+    async def link_up(self) -> None:
         self.b.link.join(await self.a.link.offer("127.0.0.1", link_port()))
         await wait(lambda: self.a.link.snapshot()["state"] == "up")
+
+    async def join(self, *, meet: bool = True) -> None:
+        await self.link_up()
         self.a.link.share(True)
         self.b.link.share(True)
         await wait(lambda: self.carries() == ["on", "on"])
