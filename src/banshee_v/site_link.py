@@ -37,7 +37,7 @@ from banshee_v.cells import CHAT_NODE, REPEATER, Crossing, Heard, Listed, may_cr
 from banshee_v.files import write_atomic
 from banshee_v.link_sends import ACK, ADVERT, TXT, packet_of, read
 from banshee_v.marker import read_advert
-from banshee_v.send_rules import OwnPackets
+from banshee_v.send_rules import HeardPackets, OwnPackets
 
 log = logging.getLogger(__name__)
 PORT = 8444  # Suggested; the owner may choose another.
@@ -62,6 +62,9 @@ FRAME_RATE, FRAME_BURST = 20.0, 200  # Anything at all: more than this is not ba
 LIST_RATE, LIST_BURST = 0.5, 10  # Lists of nodes a second: each entry's signature is checked.
 TELL_AT_ONCE = 64  # Nodes heard, told in one tick.
 CARRY_RATE, CARRY_BURST = 1.0, 20  # Packets a second given to our repeater; airtime is AC10.
+STAMP = struct.Struct(">d")  # AC11: when it was written, by the sender's own clock.
+LATE_S = 5.0  # Longer on the way than usual: held up by a line that was down, so dropped.
+QUIET_S = 25.0  # Nothing from the other site for two ticks: as good as down for the radio areas.
 MAX_UNSENT = 65_536
 REFUSED_EVERY_S = 600.0
 DAY_S = 24 * 3600.0
@@ -182,12 +185,29 @@ class _Allowance:
         return True
 
 
+class _Lag:
+    """How much longer than usual a frame took, though the two sites' clocks share nothing.
+
+    Only the last few minutes are compared, as the clocks also drift apart."""
+
+    def __init__(self) -> None:
+        self._offsets: deque[float] = deque(maxlen=30)
+
+    def note(self, now: float, stamp: float) -> None:
+        self._offsets.append(now - stamp)
+
+    def of(self, now: float, stamp: float) -> float:
+        return now - stamp - min(self._offsets) if self._offsets else 0.0
+
+
 @dataclass(eq=False)
 class _Peer:
     """The other site, proven and connected."""
 
     writer: asyncio.StreamWriter
     software: str
+    heard_at: float  # Anything at all from it.
+    lag: _Lag = field(default_factory=_Lag)
     packets: _Allowance = field(default_factory=lambda: _Allowance(RATE, BURST))
     frames: _Allowance = field(default_factory=lambda: _Allowance(FRAME_RATE, FRAME_BURST))
     lists: _Allowance = field(default_factory=lambda: _Allowance(LIST_RATE, LIST_BURST))
@@ -242,6 +262,7 @@ class SiteLink:
         self._router: Callable[[], Router | None] = lambda: None
         self._carried = OwnPackets()  # Either way, so none crosses twice or comes back.
         self._came = OwnPackets()  # AC10: those from the other site.
+        self._by_radio = HeardPackets()  # AC7: what our radio has heard itself.
         self._since: float | None = None
         self._note = ""
         self._refused_at = -REFUSED_EVERY_S
@@ -586,7 +607,7 @@ class SiteLink:
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, theirs: dict[str, Any]
     ) -> None:
         self._drop_peer()  # The newest wins: the old one may be dead and not know it.
-        peer = self._peer = _Peer(writer, theirs["software"])
+        peer = self._peer = _Peer(writer, theirs["software"], self._clock())
         self._since, self._note = self._wall(), ""
         log.info("site link up; the other site runs banshee-v %s", peer.software)
         ticking = asyncio.create_task(self._tick(peer))
@@ -598,6 +619,7 @@ class SiteLink:
                 if not peer.frames.take():
                     raise ValueError("far too much")
                 if self._peer is peer:
+                    peer.heard_at = self._clock()
                     self._take(kind, body)
         except (OSError, EOFError, TimeoutError):
             pass
@@ -623,7 +645,7 @@ class SiteLink:
                 log.exception("site link: this site's nodes could not be told")
             self._tell_heard(peer)
             self._tell_router(peer)
-            peer.write(frame(PING))
+            peer.write(frame(PING, STAMP.pack(self._clock())))
             await asyncio.sleep(TICK_S)
 
     def _take(self, kind: int, body: bytes) -> None:
@@ -638,8 +660,11 @@ class SiteLink:
                 self._nodes_heard(body)
             else:
                 self._heard_there_told(body)
+        elif kind == PING:
+            if self._peer is not None and len(body) == STAMP.size:
+                self._peer.lag.note(self._clock(), STAMP.unpack(body)[0])
         elif kind == CARRY:
-            self._carried_here(body)
+            self._carry_told(body)
         elif kind == ROUTER:
             if self._peer is not None:
                 if len(body) not in (0, KEY_BYTES):
@@ -718,13 +743,17 @@ class SiteLink:
         self._save({**self._saved, "share": on})
         if not on:
             self._heard_here.clear()
+            self._by_radio.clear()
 
     def _shares(self) -> bool:
         return bool((self._saved or {}).get("share"))
 
     def heard(self, packet: bytes, _rssi: int | None = None, _snr: float | None = None) -> None:
         """Every packet our radio hears or sends: our own nodes are in our cell too."""
-        if not self._shares() or not packet or packet[0] >> 2 & 0x0F != ADVERT:
+        if not self._shares() or not packet:
+            return
+        self._by_radio.note(packet)
+        if packet[0] >> 2 & 0x0F != ADVERT:
             return
         with contextlib.suppress(Exception):  # Not a whole packet.
             self._heard_here.note(read(packet)[1])
@@ -780,11 +809,18 @@ class SiteLink:
         if ours != peer.told_router and peer.write(frame(ROUTER, ours)):
             peer.told_router = ours
 
+    def _carrier(self) -> _Peer | None:
+        """The other site, while its repeater takes packets and the line to it is not quiet."""
+        peer = self._peer
+        if peer is None or not peer.router or self._clock() - peer.heard_at > QUIET_S:
+            return None
+        return peer
+
     def carry(self, router_key: bytes, packet: bytes) -> bool:
         """A packet our repeater is about to send, given to the other site's too if it could be for
         a node there. True: only that one needs it, so it is not sent here."""
-        peer, router = self._peer, self._our_router()
-        if peer is None or not peer.router or router is None or router.router_key != router_key:
+        peer, router = self._carrier(), self._our_router()
+        if peer is None or router is None or router.router_key != router_key:
             return False
         hop = _hop(packet)
         if hop is None:
@@ -793,7 +829,9 @@ class SiteLink:
         by = router_key if flood else peer.router
         if not by.startswith(last_or_next) or not self.could_cross(packet):
             return False
-        if self._carried.is_ours(packet) or not peer.write(frame(CARRY, packet)):
+        if self._carried.is_ours(packet) or not peer.write(
+            frame(CARRY, STAMP.pack(self._clock()) + packet)
+        ):
             return False
         self._carried.note(packet)
         return not flood and not self._repeater_here(last_or_next, peer.router)
@@ -804,6 +842,15 @@ class SiteLink:
             node.kind == REPEATER and key.startswith(prefix) and key != other
             for key, node in self._heard_here.nodes().items()
         )
+
+    def _carry_told(self, body: bytes) -> None:
+        """AC11: one held up while the line was down is dropped, not sent in a burst with others."""
+        if self._peer is None or len(body) < STAMP.size:
+            return
+        if self._peer.lag.of(self._clock(), STAMP.unpack_from(body)[0]) > LATE_S:
+            log.info("site link: a packet held up on the way was dropped")
+            return
+        self._carried_here(body[STAMP.size :])
 
     def _carried_here(self, packet: bytes) -> None:
         """One from the other site's repeater, for ours to send; what is not such is left alone."""
@@ -816,7 +863,12 @@ class SiteLink:
         by = peer.router if flood else router.router_key
         if not by.startswith(last_or_next) or not may_cross(kind, payload):
             return
-        if self._carried.is_ours(packet) or not peer.carried.take():
+        if self._carried.is_ours(packet):
+            return
+        if self._by_radio.before(packet):
+            self._carried.note(packet)  # It has crossed, so ours does not cross as well.
+            return
+        if not peer.carried.take():
             return
         self._carried.note(packet)
         self._came.note(packet)
@@ -833,7 +885,7 @@ class SiteLink:
             return "off"
         if self._our_router() is None:
             return "no_repeater"
-        return "on" if self._peer is not None and self._peer.router else "waiting"
+        return "waiting" if self._carrier() is None else "on"
 
     # For the companions and apps (link_sends.Link).
 

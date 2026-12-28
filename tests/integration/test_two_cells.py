@@ -19,7 +19,7 @@ from banshee_v.app_role import AppHost
 from banshee_v.budget import AirtimeBudget
 from banshee_v.keys import load_or_create_seed
 from banshee_v.roles import CompanionRole, RoleManager
-from banshee_v.send_rules import HeardFloods, OwnPackets
+from banshee_v.send_rules import HeardFloods, OwnPackets, packet_hash
 from banshee_v.settings import load_settings
 from banshee_v.site_link import SiteLink
 from banshee_v.switch import RadioSwitch
@@ -98,6 +98,7 @@ class Air:
     def __init__(self) -> None:
         self.radios: list[FakeRadio] = []
         self.sent: list[bytes] = []
+        self.beyond: dict[FakeRadio, FakeRadio] = {}  # One radio here, and one it reaches there.
 
     def radio(self) -> FakeRadio:
         radio = FakeRadio(send_s=0.02)
@@ -106,7 +107,7 @@ class Air:
         async def send(data: bytes) -> dict[str, object] | None:
             done = await real(data)
             self.sent.append(data)
-            for other in self.radios:
+            for other in [*self.radios, *filter(None, [self.beyond.get(radio)])]:
                 if other is not radio and other.rx_callback is not None:
                     other.hear(data)
             return done
@@ -222,11 +223,16 @@ class Site:
             heard.heard(packet)
             self.link.heard(packet, rssi, snr)
 
+        def on_sent(packet: bytes) -> None:
+            own.note(packet)
+            self.link.heard(packet)
+
+        self.radio = air.radio()
         self.switch = RadioSwitch(
-            air.radio(),
+            self.radio,
             AirtimeBudget(total_fraction=0.5, window_s=3600, shares=settings.shares),
             settings.lora,
-            on_sent=own.note,
+            on_sent=on_sent,
             on_heard=on_heard,
         )
         self.manager = RoleManager(self.switch, roles, stale_after_s=600)
@@ -239,10 +245,15 @@ class Site:
         self.running = asyncio.create_task(self.link.run())
         await self.desk.listen()
 
-    async def stop(self) -> None:
+    async def cut(self) -> None:
+        """The internet goes away."""
         if self.running is not None:
             self.running.cancel()
             await asyncio.gather(self.running, return_exceptions=True)
+            self.running = None
+
+    async def stop(self) -> None:
+        await self.cut()
         await self.manager.stop_all()
         await self.switch.stop()
 
@@ -269,6 +280,11 @@ class World:
         await self.bob.meets(self.alice)
         await self.alice.meets(self.bob)
         self.here.routes(), self.there.routes()
+
+    def overlap(self) -> None:
+        """The two repeaters hear each other by radio too."""
+        self.here.beyond[self.a.radio] = self.b.radio
+        self.there.beyond[self.b.radio] = self.a.radio
 
     def carries(self) -> list[str]:
         return [site.link.snapshot()["carries"] for site in (self.a, self.b)]
@@ -350,6 +366,53 @@ def test_ac10_a_quick_chat_loses_nothing(tmp_path: Path, monkeypatch: pytest.Mon
         for number in range(6):  # More in a minute than openhop_repeater's own limit lets by.
             await exchange(world, world.bob, world.alice, f"ask {number}")
             await exchange(world, world.alice, world.bob, f"answer {number}")
+
+    run(tmp_path, monkeypatch, body)
+
+
+def test_ac6_ac7_where_the_areas_overlap_each_packet_is_sent_on_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def body(world: World) -> None:
+        await world.join()
+        world.overlap()
+        before = [len(site.radio.sent) for site in (world.a, world.b)]
+        await exchange(world, world.bob, world.alice, "first")
+        await asyncio.sleep(3)
+        await exchange(world, world.alice, world.bob, "and back")
+        await exchange(world, world.bob, world.alice, "again")
+        await asyncio.sleep(3)
+        for site, start in zip((world.a, world.b), before, strict=True):
+            sent = [packet_hash(packet) for packet in site.radio.sent[start:]]
+            assert sent and len(sent) == len(set(sent))
+        assert world.alice.read == ["first", "again"] and world.bob.read == ["and back"]
+
+    run(tmp_path, monkeypatch, body)
+
+
+def test_ac11_with_the_link_down_each_area_carries_on_and_nothing_bursts_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def body(world: World) -> None:
+        await world.join()
+        bob, alice, desk = world.bob, world.alice, world.a.desk
+        await bob.meets(desk)
+        await desk.meets(bob)
+        await exchange(world, bob, alice, "before")
+        await asyncio.sleep(3)
+        await world.b.cut()
+        await wait(lambda: world.carries() == ["waiting", "waiting"])
+        lost = [await bob.says(alice, f"lost {number}") for number in range(3)]
+        await exchange(world, bob, desk, "still here")
+        await exchange(world, desk, bob, "so am I")
+        await asyncio.sleep(2)
+        world.there.routes()
+        world.b.running = asyncio.create_task(world.b.link.run())
+        await wait(lambda: world.carries() == ["on", "on"])
+        await asyncio.sleep(3)
+        assert world.there.routes() == [] and alice.read == ["before"]
+        assert not set(lost) & set(bob.confirmed)
+        await exchange(world, bob, alice, "after")
 
     run(tmp_path, monkeypatch, body)
 

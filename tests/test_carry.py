@@ -91,7 +91,7 @@ def handed_over(link: Any) -> list[bytes]:
 
     def spy(data: bytes) -> bool:
         if data[2] == site_link.CARRY:
-            given.append(data[3:])
+            given.append(data[3 + site_link.STAMP.size :])
         return bool(write(data))
 
     link._peer.write = spy

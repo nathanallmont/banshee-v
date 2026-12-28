@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import time
 from collections import deque
 from collections.abc import Callable
@@ -128,6 +129,55 @@ class OwnPackets:
         return key is not None and key in self._recent
 
 
+class HeardPackets:
+    """Item 34 AC7: which packets a radio has heard in the last ten minutes, and how far they had
+    come, so that the other site's copy of one is not sent here again."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        # When, whether as a flood, and the fewest repeaters a direct copy still had to pass.
+        self._heard: dict[bytes, tuple[float, bool, float]] = {}
+
+    def __len__(self) -> int:
+        self._expire()
+        return len(self._heard)
+
+    def _expire(self) -> None:
+        cutoff = self._clock() - FORGET_AFTER_S
+        while self._heard:  # Oldest first.
+            key = next(iter(self._heard))
+            if self._heard[key][0] > cutoff:
+                return
+            del self._heard[key]
+
+    def clear(self) -> None:
+        self._heard.clear()
+
+    def note(self, packet: bytes) -> None:
+        found = _routed(packet)
+        if found is None:
+            return
+        self._expire()
+        key, flood, path = found
+        _, flooded, left = self._heard.pop(key, (0.0, False, math.inf))
+        if flood:
+            flooded = True
+        else:
+            left = min(left, len(path))
+        self._heard[key] = (self._clock(), flooded, left)
+
+    def before(self, packet: bytes) -> bool:
+        """Heard as a flood, which every repeater passes on; or, for a direct packet, heard when
+        it had come at least this far."""
+        found = _routed(packet)
+        if found is None:
+            return False
+        self._expire()
+        key, flood, path = found
+        _, flooded, left = self._heard.get(key, (0.0, False, math.inf))
+        return flooded or (not flood and left <= len(path))
+
+
 def repeater_rule(
     own: OwnPackets,
     *,
@@ -150,18 +200,23 @@ def repeater_rule(
     return allowed
 
 
-def _flood(packet: bytes) -> tuple[bytes, list[bytes]] | None:
-    """A flood packet's path-independent hash and the repeaters it names; None for the rest."""
+def _routed(packet: bytes) -> tuple[bytes, bool, list[bytes]] | None:
+    """A packet's path-independent hash, whether it floods, and the repeaters it names."""
     from openhop_core.protocol.packet import Packet
 
     parsed = Packet()
     try:
         parsed.read_from(packet)
-        if not parsed.is_route_flood():
-            return None
-        return bytes(parsed.calculate_packet_hash()), parsed.get_path_hashes()
+        flood = bool(parsed.is_route_flood())
+        return bytes(parsed.calculate_packet_hash()), flood, parsed.get_path_hashes()
     except Exception:
         return None
+
+
+def _flood(packet: bytes) -> tuple[bytes, list[bytes]] | None:
+    """The same for a flood; None for the rest."""
+    found = _routed(packet)
+    return None if found is None or not found[1] else (found[0], found[2])
 
 
 class HeardFloods:
@@ -223,7 +278,7 @@ class RelayLimits:
         self, max_hops: int, heard: HeardFloods, *, clock: Callable[[], float] = time.monotonic
     ) -> None:
         self.max_hops = max_hops
-        self._heard = heard
+        self.heard = heard
         self._clock = clock
         self._skips: deque[tuple[float, Literal["hop_limit", "already_relayed"]]] = deque()
 
@@ -236,7 +291,7 @@ class RelayLimits:
             self._skips.append((self._clock(), "hop_limit"))
             log.info("relay skipped: past the %d-hop limit", self.max_hops)
             return False
-        if self._heard.passed_on(key):
+        if self.heard.passed_on(key):
             self._skips.append((self._clock(), "already_relayed"))
             log.info("relay skipped: another repeater has passed it on")
             return False
