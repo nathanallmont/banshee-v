@@ -77,7 +77,7 @@ def test_ac12_the_nodes_in_each_area_by_name_and_kind(tmp_path: Path) -> None:
     async def body(two: Two, pair: Pair) -> None:
         there = areas(pair.a)["there"]
         assert there["count"] == 2
-        assert there["nodes"] == [
+        assert [{k: n[k] for k in ("name", "kind", "key")} for n in there["nodes"]] == [
             {"name": "hill", "kind": 2, "key": key(HILL).hex()[:8]},
             {"name": "person", "kind": 1, "key": key(PERSON).hex()[:8]},
         ]

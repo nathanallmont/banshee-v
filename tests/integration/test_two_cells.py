@@ -284,7 +284,7 @@ class World:
         self.b = Site(tmp_path / "b", self.there, monkeypatch)
         self.all = (self.a, self.b, self.bob, self.alice)
 
-    async def join(self) -> None:
+    async def join(self, *, meet: bool = True) -> None:
         self.b.link.join(await self.a.link.offer("127.0.0.1", link_port()))
         await wait(lambda: self.a.link.snapshot()["state"] == "up")
         self.a.link.share(True)
@@ -293,8 +293,9 @@ class World:
         for person in (self.bob, self.alice):
             await person.role._companion.advertise(False)
         await wait(lambda: self.a.link._heard_there.nodes() and self.b.link._heard_there.nodes())
-        await self.bob.meets(self.alice)
-        await self.alice.meets(self.bob)
+        if meet:
+            await self.bob.meets(self.alice)
+            await self.alice.meets(self.bob)
         self.here.routes(), self.there.routes()
 
     def overlap(self) -> None:
@@ -455,6 +456,30 @@ def test_ac8_someone_who_moves_is_followed_there_and_back(
         bob.role._companion.reset_path(alice.key)
         await exchange(world, bob, alice, "and back again")
         assert there.routes() != []
+
+    run(tmp_path, monkeypatch, body)
+
+
+def test_ac9_someone_announced_here_can_be_added_and_messaged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def knows(person: Person) -> set[str]:
+        return {contact.name for contact in person.role._companion.contacts.get_all()}
+
+    async def body(world: World) -> None:
+        await world.join(meet=False)
+        bob, alice, link = world.bob, world.alice, world.a.link
+        await asyncio.sleep(2)
+        assert "Alice" not in knows(bob)
+        link.announce(alice.key.hex(), True)
+        await wait(lambda: "Alice" in knows(bob))
+        await asyncio.sleep(3)
+        assert [k for k, _, _ in world.here.routes()] == [4]  # Once, and only here.
+        assert world.there.routes() == []
+        assert alice.key not in link._heard_here.nodes()
+        assert "Bob" not in knows(alice)
+        await alice.meets(bob)
+        await exchange(world, bob, alice, "found you")
 
     run(tmp_path, monkeypatch, body)
 
