@@ -316,6 +316,7 @@ class SiteLink:
         self._offered: dict[bytes, tuple[float, bytes]] = {}
         self._announce_at = -ANNOUNCE_GAP_S
         self._router: Callable[[], Router | None] = lambda: None
+        self._radio_there: Callable[[], bool] = lambda: True
         self._carried = OwnPackets()  # Either way, so none crosses twice or comes back.
         self._came = OwnPackets()  # AC10: those from the other site.
         self._by_radio = HeardPackets()  # AC7: what our radio has heard itself.
@@ -360,8 +361,10 @@ class SiteLink:
         nodes: Callable[[], Mapping[bytes, Any]],
         airtime_s: Callable[[int], float],
         router: Callable[[], Router | None] = lambda: None,
+        radio_there: Callable[[], bool] = lambda: True,
     ) -> None:
         """nodes: the companions and apps on the air now, by key. router: the repeater."""
+        self._radio_there = radio_there
         self._nodes, self._airtime_s, self._router = nodes, airtime_s, router
 
     # Setting up (AC1).
@@ -938,7 +941,7 @@ class SiteLink:
     # taken itself off a direct packet's, before the packet is handed over here.
 
     def _our_router(self) -> Router | None:
-        return self._router() if self._shares() else None
+        return self._router() if self._shares() and self._radio_there() else None
 
     def _tell_router(self, peer: _Peer) -> None:
         router = self._our_router()
@@ -1031,6 +1034,8 @@ class SiteLink:
         """For the console: off, or on and what it waits for."""
         if not self._shares():
             return "off"
+        if not self._radio_there():
+            return "no_radio"
         if self._our_router() is None:
             return "no_repeater"
         return "waiting" if self._carrier() is None else "on"

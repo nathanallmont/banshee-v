@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from banshee_v import logs
-from banshee_v.airtime import time_on_air_s
+from banshee_v.airtime import MAX_PAYLOAD_BYTES, time_on_air_s
 from banshee_v.app_role import AppHost
 from banshee_v.budget import AirtimeBudget
 from banshee_v.build import SYNC_WORD, build_roles, path_hash_mode
@@ -38,7 +38,7 @@ from banshee_v.send_rules import HEARD_FLOODS, OWN_PACKETS, SKIP_WINDOW_S, Direc
 from banshee_v.settings import Settings, load_settings
 from banshee_v.settings_file import SettingsFile
 from banshee_v.site_link import SiteLink
-from banshee_v.switch import PhysicalRadio, RadioSwitch
+from banshee_v.switch import PhysicalRadio, RadioSwitch, radio_lost
 from banshee_v.web.console import Console
 from banshee_v.web.server import start_admin
 
@@ -136,13 +136,19 @@ def build_radio(settings: Settings) -> PhysicalRadio:
 
         radio: PhysicalRadio = USBLoRaRadio(port=modem.device, **common)
         return radio
-    from openhop_core.hardware.tcp_radio import TCPLoRaRadio
+    from banshee_v.network_radio import NetworkRadio
 
     if modem.token_file is None:
         raise ValueError("a network modem needs a token file")
     token = modem.token_file.read_text(encoding="utf-8").strip()
-    radio = TCPLoRaRadio(host=modem.host, port=modem.port, token=token, **common)
-    return radio
+    network: PhysicalRadio = NetworkRadio(
+        host=modem.host,
+        port=modem.port,
+        token=token,
+        longest_packet_s=time_on_air_s(lora, MAX_PAYLOAD_BYTES),
+        **common,
+    )
+    return network
 
 
 async def run_service(
@@ -316,14 +322,17 @@ async def _run_radio(
             manager.chat_nodes,
             lambda size: time_on_air_s(settings.lora, size),
             manager.site_router,
+            lambda: not radio_lost(radio),
         )
     if control is not None:
         control.attach(manager, budget, settings)
     restart = control.restart if control is not None else asyncio.Event()
     try:
         await switch.start()
-        if settings.receive_amplifier is not None:
-            await set_receive_amplifier(radio, settings.receive_amplifier)
+        amplifier = settings.receive_amplifier
+        if not radio_lost(radio):
+            await set_receive_amplifier(radio, amplifier)
+            amplifier = None
         await manager.start_all()
         if settings.admin is not None and not admin:
             admin.extend(await start_admin(settings.admin, console))
@@ -331,22 +340,32 @@ async def _run_radio(
         log.info("started with roles %s", ", ".join(roles))
         while not stop.is_set() and not restart.is_set():
             modem_ok = await _modem_ok(radio)
-            console.modem = "ok" if modem_ok else "not answering"
+            lost = radio_lost(radio)
+            if modem_ok and not lost and amplifier is not None:  # It was away at the start.
+                try:
+                    await set_receive_amplifier(radio, amplifier)
+                    amplifier = None
+                except RuntimeError:
+                    if not radio_lost(radio):
+                        raise
+            modem = "not connected" if lost else "ok" if modem_ok else "not answering"
+            console.modem = modem
             write_health(
                 settings.health_file,
                 {
                     "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                    "modem": "ok" if modem_ok else "not answering",
+                    "modem": modem,
                     "airtime_used_s": budget.used_s(),
                     "airtime_limit_s": settings.total_fraction * settings.window_s,
                     "roles": manager.health(),
                 },
             )
-            if modem_ok and switch.sender_alive:
+            # A restart would not bring a network radio back, and would stop all else (L6).
+            if (modem_ok or lost) and switch.sender_alive:
                 notify("WATCHDOG=1")
             else:
                 log.error("unhealthy (modem ok: %s); watchdog not fed", modem_ok)
-            await _wait_any(stop, restart, settings.health_interval_s)
+            await _wait_change(radio, lost, stop, restart, settings.health_interval_s)
     finally:
         console.modem = "restarting"
         await manager.stop_all()
@@ -366,8 +385,21 @@ async def _wait_any(first: asyncio.Event, second: asyncio.Event, timeout_s: floa
             wait.cancel()
 
 
-async def set_receive_amplifier(radio: Any, enabled: bool) -> None:
+async def _wait_change(
+    radio: Any, lost: bool, stop: asyncio.Event, restart: asyncio.Event, timeout_s: float
+) -> None:
+    """Until stop, a restart, the next report, or a network radio is lost or back."""
+    until = time.monotonic() + timeout_s
+    while (left := until - time.monotonic()) > 0 and radio_lost(radio) is lost:
+        await _wait_any(stop, restart, min(left, 1.0))
+        if stop.is_set() or restart.is_set():
+            return
+
+
+async def set_receive_amplifier(radio: Any, enabled: bool | None) -> None:
     """Set the front-end receive amplifier and read it back; fail the start if it does not take."""
+    if enabled is None:
+        return
     # openHop only accepts RF control once the modem is listening (it needs the event loop).
     await asyncio.to_thread(getattr(radio, "get_rf_caps", lambda: 0))
     supported = getattr(radio, "supports_fem_rx_gain", None)

@@ -166,7 +166,7 @@ function showStrip(s) {
   const ok = s.modem === "ok";
   const mhz = (s.frequency_hz / 1e6).toFixed(3);
   setTile("radio", {
-    value: ok ? "On air" : s.modem,
+    value: ok ? "On air" : s.modem === "not connected" ? "Lost" : s.modem,
     caption: short ? `${mhz} MHz` : `${mhz} MHz · power ${s.tx_power_dbm}`,
     warn: !ok,
     bright: ok,
@@ -492,6 +492,7 @@ const linkStates = {
 const areaStates = {
   off: "No",
   no_repeater: "Needs a repeater here",
+  no_radio: "No radio here",
   waiting: "Waiting for the other site",
   on: "Yes",
 };
