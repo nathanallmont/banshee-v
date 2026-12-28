@@ -79,7 +79,7 @@ key_file = "keys/desk.key"
 state_file = "state/desk.json"
 node_name = "Desk"
 """
-FIRST_BYTES = {b"\x00", b"\xff"}  # In use, or refused by MeshCore.
+FIRST_BYTES = {b"\x00", b"\xff", b"\x22"}  # In use, refused by MeshCore, or Carol's.
 
 
 def make_key(path: Path) -> None:

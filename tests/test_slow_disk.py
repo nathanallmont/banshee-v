@@ -190,7 +190,7 @@ service.main()
         text=True,
         timeout=30,
         check=False,
-        env=dict(os.environ),
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, sys.path))},
     )
     assert done.returncode != 0
     assert "stuck_right_here" in done.stderr
