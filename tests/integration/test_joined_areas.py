@@ -325,6 +325,15 @@ class Both:
             air.spread(radio, data)
 
 
+def goes(frm: Person, to: Person, route: bytes) -> None:
+    """The route one person's radio has for the other: each repeater's first byte."""
+    from openhop_core.companion.models import Contact
+
+    frm.role._companion.add_update_contact(
+        Contact(public_key=to.key, name="them", adv_type=1, out_path=route, out_path_len=len(route))
+    )
+
+
 def test_a_repeater_that_reaches_both_areas_does_no_harm(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -337,8 +346,14 @@ def test_a_repeater_that_reaches_both_areas_does_no_harm(
         hill.radio.air = Both(world.here, world.there)  # type: ignore[assignment]
         await hill.start()
         try:
+            relay: Any = hill.manager.role("relay")
+            await wait(lambda: getattr(relay, "modem", None) and relay.modem.ready)
             await asyncio.sleep(2)
             bob, alice = world.bob, world.alice
+            # Alice kept the way by radio and Bob the way by the link, as either may come first.
+            goes(alice, bob, hill.key[:1])
+            goes(bob, alice, world.a.key[:1] + world.b.key[:1])
+            await exchange(world, alice, bob, "there by radio, confirmed by the link")
             for number in range(2):  # More, and hill's own 3.6 s a minute runs out.
                 bob.role._companion.reset_path(alice.key)
                 alice.role._companion.reset_path(bob.key)
@@ -346,7 +361,7 @@ def test_a_repeater_that_reaches_both_areas_does_no_harm(
                 await asyncio.sleep(3)
                 await exchange(world, alice, bob, f"answer {number}")
                 await asyncio.sleep(1)
-            assert len(alice.read) == len(bob.read) == 2
+            assert (len(alice.read), len(bob.read)) == (2, 3)
         finally:
             await hill.stop()
 

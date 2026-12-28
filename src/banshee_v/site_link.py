@@ -33,7 +33,16 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from banshee_v import tls
-from banshee_v.cells import CHAT_NODE, REPEATER, Crossing, Heard, Listed, Tally, may_cross
+from banshee_v.cells import (
+    ADDRESSED,
+    CHAT_NODE,
+    REPEATER,
+    Crossing,
+    Heard,
+    Listed,
+    Tally,
+    may_cross,
+)
 from banshee_v.cells import STAMP as STAMPED
 from banshee_v.files import write_atomic
 from banshee_v.link_sends import ACK, ADVERT, TXT, packet_of, read
@@ -969,7 +978,10 @@ class SiteLink:
         by = router_key if flood else peer.router
         if self._carried.is_ours(packet):
             return False
-        if not by.startswith(last_or_next) or not self.could_cross(packet):
+        crosses = self.could_cross(packet)
+        # The message it confirms may have come here by radio, so none is awaited over the link.
+        named = not flood and not crosses and self._confirms(packet)
+        if not by.startswith(last_or_next) or not (crosses or named):
             self._tally.note("kept")
             return False
         if not peer.write(frame(CARRY, STAMP.pack(self._clock()) + packet)):
@@ -977,7 +989,13 @@ class SiteLink:
             return False
         self._tally.note("over")
         self._carried.note(packet)
-        return not flood and not self._repeater_here(last_or_next, peer.router)
+        return crosses and not flood and not self._repeater_here(last_or_next, peer.router)
+
+    def _confirms(self, packet: bytes) -> bool:
+        """Whether this is a confirmation, and any node is listed there that could await it."""
+        kind, payload = read(packet)
+        listed = self._heard_there.nodes() or self._far
+        return bool(listed) and kind not in ADDRESSED and may_cross(kind, payload)
 
     def _repeater_here(self, prefix: bytes, other: bytes) -> bool:
         """A repeater our radio hears that the same bytes name."""
