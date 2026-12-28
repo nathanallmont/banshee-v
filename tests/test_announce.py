@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from banshee_v import site_link
+from banshee_v.files import on_disk
 from banshee_v.link_sends import packet_of, read
 from banshee_v.send_rules import OwnPackets, repeater_rule
 from banshee_v.site_link import LinkError, SiteLink
@@ -220,6 +221,7 @@ def test_ac9_a_file_changed_by_hand_is_read_with_care(tmp_path: Path) -> None:
         await until(lambda: len(pair.at_a.heard) == 1)
         on_air(pair.a, pair.at_a.heard[0])
         file = tmp_path / "a" / "site-link.json"
+        await on_disk(lambda: None)  # Written by now.
         good = json.loads(file.read_text("utf-8"))
         assert good["picked"] == {ME: "person"} and good["announced"][ME][1] == 100
         for name, bad in (

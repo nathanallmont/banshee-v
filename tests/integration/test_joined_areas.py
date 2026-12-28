@@ -12,7 +12,6 @@ from typing import Any
 
 import pytest
 from test_two_cells import (
-    FIRST_BYTES,
     REPEATER_PYTHON,
     SETTINGS,
     TEMPLATE,
@@ -291,7 +290,7 @@ def test_ac10_a_flood_from_the_other_area_leaves_room_for_this_ones_own(
     async def body(world: World) -> None:
         await world.join()
         carol, desk = Person(tmp_path, "Carol", 0x43, world.there), world.b.desk
-        assert carol.key[:1] not in FIRST_BYTES
+        assert carol.key[:1] == b"\x22"  # Kept for her: no node made here has it.
         await carol.start()
         try:
             await carol.meets(desk)
@@ -341,6 +340,7 @@ def test_a_repeater_that_reaches_both_areas_does_no_harm(
 
     async def body(world: World) -> None:
         await world.join()
+        monkeypatch.setattr("banshee_v.build.LOCAL_MINUTE_S", 60.0)  # Not what is tested here.
         hill = Site(tmp_path / "hill", world.here, monkeypatch)
         world.there.radios.append(hill.radio)
         hill.radio.air = Both(world.here, world.there)  # type: ignore[assignment]
@@ -354,7 +354,7 @@ def test_a_repeater_that_reaches_both_areas_does_no_harm(
             goes(alice, bob, hill.key[:1])
             goes(bob, alice, world.a.key[:1] + world.b.key[:1])
             await exchange(world, alice, bob, "there by radio, confirmed by the link")
-            for number in range(2):  # More, and hill's own 3.6 s a minute runs out.
+            for number in range(2):
                 bob.role._companion.reset_path(alice.key)
                 alice.role._companion.reset_path(bob.key)
                 await exchange(world, bob, alice, f"ask {number}")

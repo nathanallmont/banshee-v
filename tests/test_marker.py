@@ -13,6 +13,7 @@ from openhop_core.protocol.packet_builder import PacketBuilder
 
 from banshee_v import guest_config
 from banshee_v.advert import send_built_advert
+from banshee_v.files import in_background
 from banshee_v.marker import MARK, MarkedNodes, read_advert
 from banshee_v.send_rules import OwnPackets, repeater_rule
 from banshee_v.switch import TxResult
@@ -223,6 +224,7 @@ def test_marked_nodes_are_saved_and_read_back_after_a_restart(tmp_path: Path) ->
     first.heard(advert(NODE, MARK), None, None)
     first.heard(advert(STRANGER, MARK), None, None)
     first.heard(advert(STRANGER), None, None)  # Forgotten, and the file says so.
+    in_background(lambda: None).result()  # Written by now.
     second = MarkedNodes()
     second.keep_in(file)
     assert NODE.get_public_key() in second
@@ -235,6 +237,7 @@ def test_the_file_is_written_only_when_the_record_changes(tmp_path: Path) -> Non
     marked = MarkedNodes()
     marked.keep_in(file)
     marked.heard(advert(STRANGER), None, None)  # Unmarked and unknown: nothing to keep.
+    in_background(lambda: None).result()  # Written by now.
     assert not file.exists()
 
 
@@ -246,6 +249,7 @@ def test_a_damaged_file_starts_an_empty_record(tmp_path: Path) -> None:
         marked.keep_in(file)
         assert len(marked) == 0
         marked.heard(advert(NODE, MARK), None, None)  # And it is replaced by a good one.
+        in_background(lambda: None).result()  # Written by now.
         again = MarkedNodes()
         again.keep_in(file)
         assert NODE.get_public_key() in again
@@ -257,6 +261,7 @@ def test_the_saved_record_keeps_its_limit(tmp_path: Path) -> None:
     marked.keep_in(file)
     for n in range(5):
         marked.heard(advert(LocalIdentity(bytes([n + 60]) * 32), MARK), None, None)
+    in_background(lambda: None).result()  # Written by now.
     small = MarkedNodes(limit=2)
     small.keep_in(file)
     newest = LocalIdentity(bytes([64]) * 32).get_public_key()

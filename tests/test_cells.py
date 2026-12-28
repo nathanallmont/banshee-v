@@ -13,6 +13,7 @@ from openhop_core.protocol.identity import LocalIdentity
 
 from banshee_v import cells, site_link
 from banshee_v.cells import KEEP_S, Crossing, Heard
+from banshee_v.files import on_disk
 from banshee_v.link_sends import packet_of
 from test_app_role import until
 from test_site_link import Site, Two, quick, run
@@ -128,6 +129,7 @@ def test_ac2_the_list_and_the_choice_outlast_a_lost_link(tmp_path: Path) -> None
         two.b.task = asyncio.create_task(two.b.link.run())
         await two.up()
         assert len(there(two.b)) == 3
+        await on_disk(lambda: None)  # Written by now.
         saved = json.loads((tmp_path / "a" / "site-link.json").read_text("utf-8"))
         assert saved["share"] is True and "code" not in saved
         two.a.link.end()

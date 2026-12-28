@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from banshee_v.advert import refusal, wait_text
-from banshee_v.files import write_atomic
+from banshee_v.files import on_disk, write_atomic
 from banshee_v.listen import BULK_MAX_QUEUED_S
 from banshee_v.marker import ADVERT, read_advert
 from banshee_v.switch import TxResult
@@ -140,18 +140,22 @@ class RepeaterChecks:
             while True:
                 await self._names_changed.wait()
                 await asyncio.sleep(every_s)
-                self._save_names()
+                await self._save_names()
         finally:
             if self._names_changed.is_set():
-                self._save_names()
+                await self._save_names()
 
-    def _save_names(self) -> None:
+    async def _save_names(self) -> None:
         if self._names_file is None:
             return
+        self._names_changed.clear()
         try:
-            write_atomic(self._names_file, json.dumps(self._names, ensure_ascii=False) + "\n")
-            self._names_changed.clear()
-        except Exception:  # AC15: still marked as changed, so it is tried again.
+            text = json.dumps(self._names, ensure_ascii=False) + "\n"
+            await on_disk(write_atomic, self._names_file, text)
+        except BaseException as err:  # AC15: marked as changed again, so it is tried again.
+            self._names_changed.set()
+            if not isinstance(err, Exception):
+                raise
             log.exception("repeater names could not be saved")
 
     def _name(self, key: str) -> str | None:
