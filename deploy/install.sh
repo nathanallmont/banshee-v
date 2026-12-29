@@ -46,7 +46,8 @@ if [ -d /opt/banshee-v/room-venv ]; then
   fi
 fi
 
-# A USB modem belongs to banshee-v only (matched by serial number), and ModemManager keeps off it.
+# A USB modem belongs to banshee-v only (matched by serial number, or by the USB port it is in when
+# it has none), and ModemManager keeps off it.
 # Named to sort early, so a later rule for the same port (another program's) wins when it exists.
 device=$(python3 -c 'import sys, tomllib
 m = tomllib.load(open(sys.argv[1], "rb"))["modem"]
@@ -55,13 +56,19 @@ if [ -n "$device" ] && [ -e "$device" ]; then
   dev=$(readlink -f "$device")
   prop() { udevadm info -q property -n "$dev" | sed -n "s/^$1=//p"; }
   vendor=$(prop ID_VENDOR_ID); model=$(prop ID_MODEL_ID); serial=$(prop ID_SERIAL_SHORT)
+  which="ENV{ID_SERIAL_SHORT}==\"$serial\""
+  if [ -z "$serial" ]; then
+    serial=$(prop ID_PATH)
+    which="ENV{ID_PATH}==\"$serial\""
+    echo "the modem has no serial number: keep it in this USB port, or run this again if it moves" >&2
+  fi
   if [ -z "$vendor" ] || [ -z "$model" ] || [ -z "$serial" ]; then
     echo "cannot identify the modem at $device" >&2
     exit 1
   fi
   cat > /etc/udev/rules.d/99-banshee-v.rules <<RULE
 # Written by banshee-v's deploy/install.sh: the modem belongs to banshee-v only; ModemManager must not probe it.
-SUBSYSTEM=="tty", ENV{ID_VENDOR_ID}=="$vendor", ENV{ID_MODEL_ID}=="$model", ENV{ID_SERIAL_SHORT}=="$serial", GROUP="banshee-v", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="tty", ENV{ID_VENDOR_ID}=="$vendor", ENV{ID_MODEL_ID}=="$model", $which, GROUP="banshee-v", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"
 RULE
   udevadm control --reload
   udevadm trigger --action=change "$dev"

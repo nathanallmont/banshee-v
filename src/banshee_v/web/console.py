@@ -95,6 +95,7 @@ class Console:
         self.files = FileShare(self.data)  # Item 21.
         self.data.on_message(self.files.heard)
         self.modem = "starting"  # Set by the service's health loop.
+        self.no_amplifier = False  # The radio has said it has no receive amplifier.
 
     def attach(
         self,
@@ -264,6 +265,7 @@ class Console:
             "spreading_factor": settings.lora.spreading_factor,
             "coding_rate": settings.lora.coding_rate,
             "receive_amplifier": settings.receive_amplifier,
+            "no_amplifier": self.no_amplifier,
             "airtime_used_s": round(self._airtime_used_s(), 2),
             "airtime_limit_s": round(settings.total_fraction * settings.window_s, 2),
             "airtime_window_s": settings.window_s,

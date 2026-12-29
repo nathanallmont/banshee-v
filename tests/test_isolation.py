@@ -7,6 +7,7 @@ import configparser
 import os
 import re
 import stat
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -362,3 +363,27 @@ def test_the_installer_sets_up_isolation() -> None:
         "banshee_v.guest_move --needed",
     ]:
         assert step in script, step
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the installer is for Linux")
+@pytest.mark.parametrize(
+    ("known", "rule"),
+    [
+        ("ID_SERIAL_SHORT=S1\nID_PATH=P1", 'ENV{ID_SERIAL_SHORT}=="S1"'),
+        ("ID_PATH=P1", 'ENV{ID_PATH}=="P1"'),
+    ],
+)
+def test_the_installer_knows_a_modem_with_or_without_a_serial_number(
+    tmp_path: Path, known: str, rule: str
+) -> None:
+    script = (DEPLOY / "install.sh").read_text("utf-8")
+    part = script[script.index('if [ -n "$device" ]') :]
+    part = part.replace("/etc/udev/rules.d/99-banshee-v.rules", str(tmp_path / "rules"))
+    pretend = (
+        "set -euo pipefail\ndevice=/dev/null\n"
+        "udevadm() { [ $1 != info ] || printf 'ID_VENDOR_ID=1a86\\nID_MODEL_ID=7523\\n"
+        + known.replace("\n", "\\n")
+        + "\\n'; }\n"
+    )
+    subprocess.run(["bash", "-c", pretend + part], check=True)  # noqa: S603, S607
+    assert rule in (tmp_path / "rules").read_text("utf-8")

@@ -98,7 +98,7 @@ The board stops being a companion, repeater or room server until its own softwar
 
    Run `sudo bash deploy/install.sh` once more too, so that only banshee-v can use the port.
 
-`tx_power_dbm` is what the board's radio chip is told, 0 or more; some boards add an amplifier after it. banshee-v will not start if the radio does not take its settings, or is running other software; `journalctl -u banshee-v` says which. Unplugged, it shows as "Lost" and comes back by itself.
+`tx_power_dbm` is what the board's radio chip is told, 0 or more; some boards add an amplifier after it. banshee-v will not start if it can tell that the radio did not take its settings, or that it is running other software; `journalctl -u banshee-v` says which. The modem software does not report a frequency or power that the radio itself refused, so check once that other nodes hear you. Unplugged, also at the start, it shows as "Lost" and comes back by itself. A board without a receive amplifier control ignores `receive_amplifier`, and the radio settings say so.
 
 **To go back,** double-press reset again, copy on the companion file from step 1, and check its name, contacts and channels in the app.
 
