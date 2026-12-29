@@ -85,6 +85,7 @@ class TxResult:
 @dataclass
 class _Pending:
     role: str
+    port: VirtualRadio = field(repr=False)
     data: bytes
     done: asyncio.Future[TxResult] = field(repr=False)
     klass: Class = 2
@@ -368,7 +369,8 @@ class RadioSwitch:
             return TxResult("failed")  # Before it is charged: nothing waits for a lost radio.
         if klass is None:
             klass = classify(bytes(data))
-        limit = self._ports[role].max_queued
+        port = self._ports[role]
+        limit = port.max_queued
         if limit is not None and klass != URGENT and self._queue.count(role) >= limit:
             return TxResult("queue_full")
         if self._queue.full() and not self._queue.outranks_lowest(klass):
@@ -399,7 +401,7 @@ class RadioSwitch:
             if not evicted.done.done():
                 evicted.done.set_result(TxResult("queue_full"))
         done: asyncio.Future[TxResult] = asyncio.get_running_loop().create_future()
-        pending = _Pending(role, bytes(data), done, klass, wanted=wanted)
+        pending = _Pending(role, port, bytes(data), done, klass, wanted=wanted)
         if klass == BULK and (self._queue.holding() or self._holding):
             # It goes after the one held (item 25 AC4), so its role is let go now as well.
             pending.held = True
@@ -484,6 +486,10 @@ class RadioSwitch:
                 pending.done.set_result(TxResult("held"))
         return None
 
+    def _gone(self, pending: _Pending) -> bool:
+        """True once its role has stopped, or was started again: nothing it left is sent."""
+        return self._ports.get(pending.role) is not pending.port
+
     @staticmethod
     def _still_wanted(pending: _Pending) -> bool:
         if pending.wanted is None:
@@ -496,9 +502,13 @@ class RadioSwitch:
 
     async def _send_one(self, pending: _Pending, queue: _TxQueue) -> TxResult | None:
         """Send one packet; None when a Bulk packet went back in the queue (item 25 AC4)."""
+        if self._gone(pending):
+            return TxResult("stopped")
         if radio_lost(self._radio):
             return TxResult("failed")
         outcome, waited_s, busy = await self._wait_for_quiet(pending, queue)
+        if self._gone(pending):
+            return TxResult("stopped")
         if not self._still_wanted(pending):
             return TxResult("skipped")
         if outcome == "put_back" and self._listen is not None:

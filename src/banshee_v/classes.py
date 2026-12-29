@@ -20,9 +20,9 @@ NAMES: dict[Class, str] = {URGENT: "urgent", CHAT: "chat", BULK: "bulk"}
 
 # MeshCore payload types (openHop protocol constants).
 REQ, RESPONSE, TXT_MSG, ACK, GRP_TXT, ANON_REQ, PATH = 0x00, 0x01, 0x02, 0x03, 0x05, 0x07, 0x08
+MULTIPART = 0x0A
 
 _CLASSES: dict[int, Class] = {
-    ACK: URGENT,
     PATH: URGENT,
     TXT_MSG: CHAT,
     GRP_TXT: CHAT,
@@ -30,6 +30,11 @@ _CLASSES: dict[int, Class] = {
     RESPONSE: CHAT,
     ANON_REQ: CHAT,
 }
+
+
+def confirms(kind: int, payload: bytes) -> bool:
+    """An ACK, or the extra one a node may send ahead of it, which MeshCore wraps as a part."""
+    return kind == ACK or (kind == MULTIPART and payload[:1] != b"" and payload[0] & 0x0F == ACK)
 
 
 def classify(packet: bytes) -> Class:
@@ -40,6 +45,8 @@ def classify(packet: bytes) -> Class:
     try:
         parsed.read_from(packet)
         kind = int(parsed.get_payload_type())
+        if confirms(kind, bytes(parsed.get_payload())):
+            return URGENT
     except Exception:
         return BULK
     return _CLASSES.get(kind, BULK)

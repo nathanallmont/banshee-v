@@ -229,9 +229,10 @@ async def run_service(
         background.append(asyncio.create_task(routes.keep_written()))
     if watch is not None:
         background.append(asyncio.create_task(watch.keep_written()))
+    budget: AirtimeBudget | None = None
     try:
         while True:
-            await _run_radio(
+            budget = await _run_radio(
                 settings,
                 stop,
                 radio_factory,
@@ -243,6 +244,7 @@ async def run_service(
                 build,
                 apps.paths,
                 watch,
+                budget,
             )
             if stop.is_set() or control is None or not control.restart.is_set():
                 return
@@ -271,8 +273,10 @@ async def _run_radio(
     build: Callable[[Settings], Mapping[str, Role]],
     paths: KnownPaths | None = None,
     watch: RelayWatch | None = None,
-) -> None:
-    """One run of the radio and its roles, until stop or a restart."""
+    before: AirtimeBudget | None = None,
+) -> AirtimeBudget:
+    """One run of the radio and its roles, until stop or a restart; before is the last run's
+    budget, whose airtime still counts."""
     roles = build(settings)
     radio = radio_factory(settings)
     if not await asyncio.to_thread(radio.begin):
@@ -284,6 +288,8 @@ async def _run_radio(
         source_parts=settings.source_parts,
         ceilings=settings.ceilings,
     )
+    if before is not None:
+        budget.carry_on(before)
     echoes = console.echoes
     direct = DirectSends()
 
@@ -389,6 +395,7 @@ async def _run_radio(
         if cleanup is not None:
             await asyncio.to_thread(cleanup)
         log.info("radio and roles stopped")
+    return budget
 
 
 async def _wait_any(first: asyncio.Event, second: asyncio.Event, timeout_s: float) -> None:

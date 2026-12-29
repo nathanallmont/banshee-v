@@ -13,6 +13,7 @@ from collections import Counter, OrderedDict, deque
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from banshee_v.classes import confirms
 from banshee_v.link_sends import ADVERT, packet_of
 from banshee_v.marker import read_advert
 
@@ -23,7 +24,7 @@ STAMP = slice(32, 36)  # When the node says it made the advert, by its own clock
 MIN_ADVERT = 32 + 4 + 64 + 1
 MAX_PAYLOAD = 184  # MeshCore's.
 
-REQUEST, RESPONSE, TEXT, ACK, LOGIN, PATH, MULTIPART = 0, 1, 2, 3, 7, 8, 10
+REQUEST, RESPONSE, TEXT, ACK, LOGIN, PATH = 0, 1, 2, 3, 7, 8
 CHAT_NODE, REPEATER, ROOM = 1, 2, 3
 SERVERS = frozenset({REPEATER, ROOM})
 ADDRESSED = frozenset({REQUEST, RESPONSE, TEXT, LOGIN, PATH})
@@ -114,7 +115,7 @@ def may_cross(kind: int, payload: bytes) -> bool:
     """AC3: the kinds of packet that ever cross, whoever they are for."""
     if kind in ADDRESSED:
         return len(payload) >= 4
-    return kind == ACK or (kind == MULTIPART and payload[:1] != b"" and payload[0] & 0x0F == ACK)
+    return confirms(kind, payload)
 
 
 class Crossing:

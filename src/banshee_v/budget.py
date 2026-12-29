@@ -118,6 +118,11 @@ class AirtimeBudget:
             raise ValueError("the bulk ceiling must not be above the chat ceiling")
         self._ceilings = {k: ceilings[k] for k in (URGENT, CHAT, BULK)}
 
+    def carry_on(self, earlier: AirtimeBudget) -> None:
+        """Count what an earlier budget let go: a radio restart gives no airtime back."""
+        self._uses = deque(earlier._uses)
+        self._now = earlier._now
+
     def ceiling(self, klass: Class) -> float:
         return self._ceilings[klass]
 

@@ -9,6 +9,8 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any, Literal
 
+from banshee_v.classes import confirms
+
 log = logging.getLogger(__name__)
 
 # MeshCore payload types (openHop protocol constants).
@@ -41,7 +43,7 @@ def room_server_rule(room_public_key: bytes) -> Callable[[bytes], bool]:
             return payload[:PUBLIC_KEY_BYTES] == room_public_key
         if kind in (RESPONSE, TXT_MSG, PATH):
             return len(payload) >= 2 and payload[1] == source
-        return kind == ACK
+        return confirms(kind, payload)
 
     return allowed
 

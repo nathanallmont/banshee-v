@@ -115,6 +115,13 @@ class PersistentCompanion(LinkSends, CompanionRadio):  # type: ignore[misc]
                     entry["index"], Channel(entry["name"], bytes.fromhex(entry["secret"]))
                 )
         self._loading = False
+        # openHop's MeshCore server asks for these saves only once an app has connected.
+        for changed in (
+            self.on_advert_received,
+            self.on_contact_path_updated,
+            self.on_contact_deleted,
+        ):
+            changed(lambda *_: self.mark_changed())
 
     def _load_prefs(self) -> None:
         self.prefs.advert_feature2 = MARK  # Item 12: every advert says banshee-v; never saved.
