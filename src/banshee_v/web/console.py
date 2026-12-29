@@ -112,6 +112,10 @@ class Console:
         self._listen_stats = listen_stats
         self._floods_avoided = floods_avoided
 
+    def detach(self) -> None:
+        """The radio is stopping: nothing here may start a role on it again."""
+        self._manager = None
+
     def _split(self, role: str | None = None) -> dict[str, float]:
         try:
             return _named(self._airtime_by_class(role))
@@ -163,6 +167,11 @@ class Console:
         for name in self.role_names():
             known |= getattr(role_of(name), "nodes_known", dict)()
         return known
+
+    def _node_name(self, name: str, saved: str) -> str:
+        role = getattr(self._manager, "role", lambda _: None)(name)
+        shown: str = getattr(role, "shown_name", lambda: saved)()
+        return shown
 
     def _app(self, name: str) -> dict[str, Any] | None:
         """Item 27 AC8: an app's connection and last activity; None for other roles."""
@@ -228,7 +237,7 @@ class Console:
                     "name": role.name,
                     "kind": role.kind,
                     "send_rule": role.send_rule,
-                    "node_name": role.node_name,
+                    "node_name": self._node_name(role.name, role.node_name),
                     "port": role.port,
                     "share": role.share,
                     "state": figures.get("state", "stopped"),
@@ -256,8 +265,10 @@ class Console:
                     ),
                 }
             )
+        sent = manager.advert_sent.values() if manager is not None else ()
         return {
             "modem": self.modem,
+            "last_advert": _clock_time(max(sent, default=None)),
             "frequency_hz": settings.frequency_hz,
             "tx_power_dbm": settings.tx_power_dbm,
             "preset": settings.preset,

@@ -300,7 +300,10 @@ async def check_signal(request: web.Request) -> web.StreamResponse:
 async def live(request: web.Request) -> web.StreamResponse:
     if CONSOLE not in request.app:
         raise web.HTTPNotFound()
-    return await events.stream(request, request.app[CONSOLE], request.app[CLOSING])
+    sessions, token = request.app[SESSIONS], request.cookies.get(COOKIE, "")
+    return await events.stream(
+        request, request.app[CONSOLE], request.app[CLOSING], lambda: sessions.live(token)
+    )
 
 
 async def _closing(app: web.Application) -> None:

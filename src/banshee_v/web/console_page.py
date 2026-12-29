@@ -94,7 +94,8 @@ def _role_tile(role: dict[str, Any], csrf: str) -> str:
         f'aria-expanded="false" aria-label="{escape(name)} settings"></button>'
         f'<div class="device-top"><span class="device-icon">{icon(kind)}</span>'
         f"{_switch(name, running, csrf)}</div>"
-        f'<span class="device-name">{escape(str(role["node_name"] or name))}</span>'
+        '<span class="device-name" data-f="node_name">'
+        f"{escape(str(role['node_name'] or name))}</span>"
         f'<span class="device-sub" data-f="sub">{escape(name)}</span>'
         '<span class="level"><span data-f="level"></span></span>'
         '<span class="device-air" data-f="air"></span></div>'

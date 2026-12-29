@@ -284,6 +284,7 @@ class CompanionRole:
         self.listening: tuple[str, int] | None = None
         self._companion: Any = None
         self._radio: VirtualRadio | None = None
+        self._saved_name: str | None = None
 
     adverts = True
     check_rank = 1
@@ -304,6 +305,20 @@ class CompanionRole:
     def state(self) -> dict[str, Any] | None:
         """The running companion's contacts, channels and settings, as its state file holds them."""
         return None if self._companion is None else dict(self._companion.snapshot())
+
+    def shown_name(self) -> str:
+        """The node's name now: the MeshCore app may have changed it since the settings file."""
+        if self._companion is not None:
+            self._saved_name = str(self._companion.prefs.node_name)
+        elif self._saved_name is None:
+            from banshee_v.companion_state import read_state
+
+            try:
+                state = read_state(self._state_file) or {"prefs": {}}
+            except ValueError:  # Damaged: its start says so.
+                state = {"prefs": {}}
+            self._saved_name = str(state["prefs"].get("node_name", self._node_name))
+        return self._saved_name
 
     def contact_name(self, key: str) -> str | None:
         """Item 30 AC14: the running companion's contact of this key, by name."""

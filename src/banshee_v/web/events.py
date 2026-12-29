@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Callable
 
 from aiohttp import web
 
@@ -14,8 +15,9 @@ KEEPALIVE_S = 25.0  # A comment line now and then keeps idle proxies and phones 
 
 
 async def stream(
-    request: web.Request, console: Console, closing: asyncio.Event
+    request: web.Request, console: Console, closing: asyncio.Event, signed_in: Callable[[], bool]
 ) -> web.StreamResponse:
+    """Until the browser goes, the screen closes, or the session it belongs to ends."""
     response = web.StreamResponse(
         headers={
             "Content-Type": "text/event-stream",
@@ -26,7 +28,7 @@ async def stream(
     await response.prepare(request)
     last, quiet_s = "", 0.0
     try:
-        while not closing.is_set():
+        while not closing.is_set() and signed_in():
             text = json.dumps(console.snapshot(), sort_keys=True)
             if text != last:
                 await response.write(f"data: {text}\n\n".encode())

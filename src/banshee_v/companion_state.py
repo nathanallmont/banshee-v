@@ -76,11 +76,9 @@ def write_state(path: Path, state: dict[str, Any], *, exclusive: bool = False) -
 
 
 def set_prefs(path: Path, prefs: dict[str, Any]) -> None:
-    """Change saved settings of a stopped companion; a companion never run has nothing to change."""
-    state = read_state(path)
-    if state is None:
-        return
-    state.pop("version")
+    """Change saved settings of a stopped companion; one never run starts with them."""
+    state = read_state(path) or {"prefs": {}, "contacts": [], "channels": []}
+    state.pop("version", None)
     state["prefs"].update(prefs)
     write_state(path, state)
 

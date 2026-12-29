@@ -71,15 +71,18 @@ def _version(form: Form) -> str:
 async def edit_role(request: web.Request, control: Control, form: Form) -> str:
     name = request.match_info["name"]
     interval, hops = form.get("advert_interval_hours", ""), form.get("max_hops", "")
+    typed = form.get("node_name")
+    if typed == form.get("node_name_shown"):
+        typed = None  # Left as it was, so a name given in the MeshCore app since then stays.
     edit = edits.edit_role(
         name,
-        node_name=form.get("node_name"),
+        node_name=typed,
         share=edits.number(form.get("share", ""), "share") / 100 if form.get("share") else None,
         advert_interval_hours=edits.whole(interval, "advert interval") if interval else None,
         max_hops=edits.whole(hops, "hop limit") if hops else None,
         data_channels=form.get("data_channels"),
     )
-    return await control.change(_version(form), edit)
+    return await control.change(_version(form), edit, renamed="" if typed is None else name)
 
 
 async def set_location(request: web.Request, control: Control, form: Form) -> str:
@@ -119,10 +122,12 @@ async def remove_role(request: web.Request, control: Control, form: Form) -> str
     return f"{name} removed; its key and state files are kept."
 
 
-def _role_name(control: Control, form: Form, node_name: str, kind: str) -> str:
+def _role_name(
+    control: Control, form: Form, node_name: str, kind: str, *, unused: bool = False
+) -> str:
     """The role name from the form if sent, else made from the node name."""
     given = form.get("name", "").strip()
-    return given or edits.role_name_for(control.settings, node_name, kind)
+    return given or edits.role_name_for(control.settings, node_name, kind, unused=unused)
 
 
 async def add_role(request: web.Request, control: Control, form: Form) -> str:
@@ -451,6 +456,7 @@ async def import_companion(request: web.Request, control: Control, form: Form) -
             form,
             str(backup.get("name", "")) if isinstance(backup, dict) else "",
             "companion",
+            unused=True,
         ),
         edits.whole(form.get("port", ""), "port"),
         edits.number(form.get("share", ""), "share") / 100,
