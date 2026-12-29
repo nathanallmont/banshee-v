@@ -10,9 +10,10 @@ install -d -m 0755 /opt/banshee-v
 install -d -m 0700 -o banshee-v -g banshee-v /etc/banshee-v /var/lib/banshee-v
 # Inside its own folders banshee-v could leave a link, which root would follow: act as banshee-v there.
 runuser -u banshee-v -- install -d -m 0700 /etc/banshee-v/keys
-python3 -m venv /opt/banshee-v/venv
+python3 -I -m venv /opt/banshee-v/venv
 /opt/banshee-v/venv/bin/pip install --require-hashes --no-deps -r "$repo/requirements.lock"
-/opt/banshee-v/venv/bin/pip install --no-deps "$repo"
+/opt/banshee-v/venv/bin/pip install --require-hashes --no-deps -r "$repo/deploy/build.lock"
+/opt/banshee-v/venv/bin/pip install --no-deps --no-build-isolation "$repo"
 install -m 0644 "$repo/deploy/banshee-v.service" /etc/systemd/system/banshee-v.service
 # Guest isolation (review finding 11): room servers and repeaters run as banshee-v-guest, each in
 # its own unit, which banshee-v may start and stop through polkit and nothing more.
@@ -34,9 +35,9 @@ bash "$repo/deploy/install-guest.sh"
 runuser -u banshee-v -- /opt/banshee-v/venv/bin/python -I -m banshee_v.guest_install /etc/banshee-v/banshee-v.toml
 # Guest isolation AC4: each guest's database moves to /var/lib/banshee-v-guests, with banshee-v
 # (and so its guests) stopped while it moves.
-if /opt/banshee-v/venv/bin/python -m banshee_v.guest_move --needed /etc/banshee-v/banshee-v.toml; then
+if /opt/banshee-v/venv/bin/python -I -m banshee_v.guest_move --needed /etc/banshee-v/banshee-v.toml; then
   systemctl stop banshee-v 2>/dev/null || true
-  /opt/banshee-v/venv/bin/python -m banshee_v.guest_move /etc/banshee-v/banshee-v.toml
+  /opt/banshee-v/venv/bin/python -I -m banshee_v.guest_move /etc/banshee-v/banshee-v.toml
   echo "banshee-v was stopped to move the guests' databases; start it again: systemctl start banshee-v"
 fi
 if [ -d /opt/banshee-v/room-venv ]; then

@@ -44,14 +44,16 @@ def moves(
     roles = tomllib.loads(settings.read_text("utf-8")).get("roles", [])
     found = []
     for role in roles:
-        config = role.get("config_file")
-        if not config or not Path(config).is_file():
+        if not role.get("config_file"):
+            continue
+        config = settings.parent / role["config_file"]  # As banshee-v reads a relative one.
+        if not config.is_file():
             continue
         try:
             new = guests / check_role_name(role.get("name", ""))
         except ValueError:
             continue
-        old = _storage(Path(config))
+        old = _storage(config)
         if old is None or old == new or not old.is_dir() or os.path.lexists(new):
             continue
         if old.parent != state or old.name == ".." or old.is_symlink():

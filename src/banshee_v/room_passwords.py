@@ -39,9 +39,14 @@ def pending(path: Path) -> dict[str, str]:
     return {kind: str(data[kind]) for kind in KINDS if kind in kinds and kind in data}
 
 
+def quoted(text: str) -> str:
+    """Escaped to sit inside a config's double quotes, whatever it holds."""
+    return json.dumps(text, ensure_ascii=False)[1:-1]
+
+
 def for_config(path: Path) -> dict[str, str]:
-    """The saved passwords escaped to sit inside the config's double quotes, whatever they hold."""
-    return {k: json.dumps(v, ensure_ascii=False)[1:-1] for k, v in read(path).items()}
+    """The saved passwords, escaped for the config."""
+    return {k: quoted(v) for k, v in read(path).items()}
 
 
 def save(path: Path, admin: str | None, guest: str | None) -> None:

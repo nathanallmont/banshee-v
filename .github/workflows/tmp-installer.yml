@@ -1,0 +1,24 @@
+name: tmp-installer
+on: {push: {branches: [big-review-part-1-fixes]}}
+permissions: {contents: read}
+jobs:
+  install:
+    runs-on: ${{ matrix.os }}
+    strategy: {matrix: {os: [ubuntu-latest, ubuntu-24.04-arm]}}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with: {python-version: "3.13"}
+      - run: |
+          set -eu
+          command -v pkcheck || { sudo apt-get update -q; sudo apt-get install -yq polkitd; }
+          mkdir /tmp/unsafe && cd /tmp/unsafe
+          for m in venv tomllib yaml repeater banshee_v; do echo "open('/tmp/unsafe/RAN-$m', 'w')" > $m.py; done
+          sudo env "PATH=$PATH" bash "$GITHUB_WORKSPACE/deploy/install.sh"
+          ! ls /tmp/unsafe/RAN-* && echo "ok: nothing planted ran"
+          /opt/banshee-v/venv/bin/pip check && /opt/banshee-v/guest-venv/bin/pip check
+          /opt/banshee-v/venv/bin/pip list | grep -i banshee; /opt/banshee-v/guest-venv/bin/pip list | grep -i openhop
+          sudo env "PATH=$PATH" bash "$GITHUB_WORKSPACE/deploy/install.sh" | grep "already at"
+          echo ALL GOOD

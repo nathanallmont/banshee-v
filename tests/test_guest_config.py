@@ -206,3 +206,63 @@ def test_an_older_template_still_gets_quiet_metrics(tmp_path: Path) -> None:
     room_passwords.save(secrets, "adm", "gst")
     guest_config.prepare(old, out, VALUES, secrets, "repeater")
     assert load(out)["metrics"] == {"network_usage": False, "noise_floor_interval_s": 0}
+
+
+US = {
+    "frequency": 910_525_000,
+    "bandwidth": 250_000,
+    "spreading_factor": 10,
+    "coding_rate": 5,
+    "preamble_length": 16,
+    "sync_word": 0x12,
+}
+
+
+def _first(tmp_path: Path, rule: str) -> tuple[Path, Path, Path]:
+    """A role's files before its first start."""
+    room_passwords.save(tmp_path / "g.json", "adm", "gst")
+    name = "repeater" if rule == "repeater" else "room-server"
+    return DEPLOY / f"{name}.example.yaml.template", tmp_path / "g.yaml", tmp_path / "g.json"
+
+
+# The virtual modem refuses a guest that asks for other radio settings than the real radio's.
+@pytest.mark.parametrize("rule", ["repeater", "room_server"])
+def test_a_guest_follows_banshee_vs_radio_settings(tmp_path: Path, rule: str) -> None:
+    template, out, secrets = _first(tmp_path, rule)
+    for radio in (US, {**US, "spreading_factor": 8}):  # The first start, then a change.
+        guest_config.prepare(template, out, VALUES, secrets, rule, radio=radio)
+        kept = load(out)["radio"]
+        assert {k: kept[k] for k in radio} == radio
+
+
+@pytest.mark.parametrize("rule", ["repeater", "room_server"])
+@pytest.mark.parametrize(
+    "name", ["Book Club", 'The "Hill"', "Rpt\\1", "a\\tb", "{{token}}", "Banshee-RS💬", "it's: #1"]
+)
+def test_a_guest_has_the_name_set_on_the_screen(tmp_path: Path, rule: str, name: str) -> None:
+    template, out, secrets = _first(tmp_path, rule)
+    for named in (name, name, "Renamed"):
+        guest_config.prepare(template, out, {**VALUES, "node_name": named}, secrets, rule)
+        data = load(out)
+        room = data["identities"]["room_servers"][0]["settings"] if rule != "repeater" else {}
+        assert (room or data["repeater"])["node_name"] == named
+
+
+def test_a_room_with_no_name_on_the_screen_keeps_its_templates(tmp_path: Path) -> None:
+    template, out, secrets = _first(tmp_path, "room_server")
+    unnamed = {k: v for k, v in VALUES.items() if k != "node_name"}
+    for _ in range(2):
+        guest_config.prepare(template, out, unnamed, secrets, "room_server")
+        assert load(out)["identities"]["room_servers"][0]["settings"]["node_name"] == "My Room"
+
+
+@pytest.mark.parametrize("rule", ["repeater", "room_server"])
+def test_a_guest_waits_for_its_passwords_and_says_so(tmp_path: Path, rule: str) -> None:
+    template, out, secrets = _first(tmp_path, rule)
+    secrets.unlink()
+    with pytest.raises(ValueError, match="no admin and guest password yet: set it on the admin"):
+        guest_config.prepare(template, out, VALUES, secrets, rule)
+    room_passwords.save(secrets, "adm", None)
+    with pytest.raises(ValueError, match="no guest password yet"):
+        guest_config.prepare(template, out, VALUES, secrets, rule)
+    assert not out.exists()

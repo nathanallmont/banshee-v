@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import re
 from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 STOP_GRACE_S = 10.0
+_PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
 
 
 def guest_env() -> dict[str, str]:
@@ -29,14 +31,17 @@ def guest_env() -> dict[str, str]:
     return {**os.environ, "PYTHONUTF8": "1"}
 
 
+def fill(text: str, values: dict[str, str]) -> str:
+    """The text with its known {{name}} placeholders filled; one inside a value stays as it is."""
+    return _PLACEHOLDER.sub(lambda found: values.get(found[1], found[0]), text)
+
+
 def render_config(template: Path, out: Path, values: dict[str, str]) -> None:
     """Fill {{name}} placeholders and write the guest's config, readable by its owner only."""
     text = template.read_text(encoding="utf-8")
-    for name, value in values.items():
-        text = text.replace("{{" + name + "}}", value)
-    if "{{" in text:
+    if "{{" in fill(text, dict.fromkeys(values, "")):
         raise ValueError(f"{template} has a placeholder banshee-v does not fill")
-    write_atomic(out, text)
+    write_atomic(out, fill(text, values))
 
 
 class GuestRole:
