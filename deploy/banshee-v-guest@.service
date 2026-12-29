@@ -1,0 +1,43 @@
+# banshee-v: one room server or repeater (%i), as its own user (guest isolation, review finding 11).
+# banshee-v starts and stops it (polkit allows exactly these units); it stops with banshee-v.
+[Unit]
+Description=banshee-v guest %i (room server or repeater)
+After=banshee-v.service
+PartOf=banshee-v.service
+
+[Service]
+Type=simple
+User=banshee-v-guest
+Group=banshee-v-guest
+Environment=PYTHONUTF8=1
+# banshee-v hands the refreshed config over as %i.next.yaml; the guest's own copy is made here.
+ExecStartPre=/usr/bin/install -m 0640 /var/lib/banshee-v-guests/%i.next.yaml /var/lib/banshee-v-guests/%i.yaml
+ExecStart=/opt/banshee-v/guest-venv/bin/python -m repeater.main --config /var/lib/banshee-v-guests/%i.yaml
+Restart=no
+UMask=0077
+# Its own folder only; banshee-v's settings, keys and state are out of sight.
+ProtectSystem=strict
+ReadWritePaths=/var/lib/banshee-v-guests
+InaccessiblePaths=-/etc/banshee-v -/var/lib/banshee-v
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM

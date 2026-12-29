@@ -1,0 +1,97 @@
+# banshee-v settings. Keep this file on the host only (mode 600); never commit a real one.
+
+[radio]
+# Must match the mesh you join. Shown: the EU/UK narrow preset.
+spreading_factor = 8
+bandwidth_hz = 62500
+coding_rate = 8
+preamble_symbols = 16
+frequency_hz = 869618000
+# The modem's own power setting. Check what your board really radiates (some add an
+# amplifier) and stay within your legal limit.
+tx_power_dbm = 10
+# Heltec V4.3 only: its front-end receive amplifier. Leave it out to keep the modem's own setting.
+# Off suits Banshee: on, a strong node close by overloads the receiver. A modem without this control
+# stops the start.
+# receive_amplifier = false
+# Optional: how long a send waits for a quiet channel (seconds) and how often it checks again
+# (milliseconds). MeshCore's own values; Bulk is never sent on a busy channel, Urgent and Chat
+# are sent once the wait runs out.
+# lbt_max_wait_s = 4
+# lbt_retry_ms = 200
+# Optional: the MeshCore preset in use, or "custom"; power may be up to 22 (keep to your local
+# limit; the admin screen sets this). A preset's name must match the settings above; the older region = "eu-uk-868" reads
+# as preset "eu-uk-narrow".
+# preset = "eu-uk-narrow"
+
+[modem]
+# "usb" with device; "meshcore" with device, for a radio running MeshCore's own modem software
+# (README); or "tcp" with host, port and token_file.
+kind = "usb"
+device = "/dev/ttyACM0"
+
+[service]
+health_file = "/run/banshee-v/health.json"
+health_interval_s = 30
+# Echoes of each role's packets heard from repeaters, one line each, written once a minute.
+echo_log = "/var/lib/banshee-v/echoes.jsonl"
+# Keys of other banshee-v nodes heard (item 12), kept across restarts; without it, memory only.
+# Names of repeaters heard (item 30) are kept beside it, in repeater-names.json.
+marked_nodes_file = "/var/lib/banshee-v/marked-nodes.json"
+# A map of the mesh from the packets heard (item 18), for other programs to read; written once a
+# minute. Keep it under /run (memory), to spare the SD card.
+route_map = "/run/banshee-v/routes.json"
+# Off unless set: counts how often repeaters fail to pass direct messages on. It only listens.
+# relay_watch = "/run/banshee-v/relay-watch.json"
+
+[airtime]
+# Every role together stays under this fraction of any rolling window.
+total_fraction = 0.10
+window_s = 3600
+# Optional, set on the admin screen (Airtime tile): how far into the total Bulk and Chat
+# may go (ACKs and paths may use all of it), and the part of a repeater's share one source
+# node may use.
+# bulk_ceiling = 0.70
+# chat_ceiling = 0.90
+# node_part = 0.25
+
+[health]
+stale_after_s = 600
+
+[[roles]]
+name = "companion"
+kind = "companion"
+share = 0.04
+key_file = "/etc/banshee-v/keys/companion.key"
+# Contacts, channels, name and settings, kept across restarts (written at most once a minute).
+state_file = "/var/lib/banshee-v/companion.json"
+node_name = "my-companion"
+port = 5000
+# Phone access (off by default): listen on the home network for these addresses only, so the
+# MeshCore app can connect over Wi-Fi. A companion serves one app at a time.
+# bind = "0.0.0.0"
+# allow = ["192.168.1.23"]
+
+# An app (APP-INTERFACE.md): a program on this computer as its own node. Add it on the admin
+# screen, which fills this in.
+# [[roles]]
+# name = "bot"
+# kind = "app"
+# share = 0.01
+# key_file = "/etc/banshee-v/keys/bot.key"
+# token_file = "/etc/banshee-v/keys/bot.token"
+# state_file = "/var/lib/banshee-v/bot.json"
+# node_name = "My bot"
+# port = 5010
+# advert_interval_hours = 12  # 0 is off, or 3 to 168
+# data_channels = []
+
+# The admin screen (off unless this table is here). Home network only, over HTTPS with a
+# certificate made on this host at first start (browsers warn once; README). Open
+# https://<host>:8443/ (http://<host>:8080/ sends you there) and set the admin password with
+# the setup code from `journalctl -u banshee-v`.
+# [admin]
+# listen = "0.0.0.0"
+# port = 8080
+# https_port = 8443
+# admin_file = "/var/lib/banshee-v/admin.json"

@@ -1,0 +1,11 @@
+// banshee-v (guest isolation AC1): banshee-v may start, stop and restart its room server and
+// repeater units, banshee-v-guest@<role>.service, and nothing else. Installed by deploy/install.sh
+// as /etc/polkit-1/rules.d/50-banshee-v.rules.
+polkit.addRule(function (action, subject) {
+  if (action.id == "org.freedesktop.systemd1.manage-units" &&
+      subject.user == "banshee-v" &&
+      /^banshee-v-guest@[A-Za-z0-9_-]+\.service$/.test(action.lookup("unit") || "") &&
+      ["start", "stop", "restart"].indexOf(action.lookup("verb")) >= 0) {
+    return polkit.Result.YES;
+  }
+});
