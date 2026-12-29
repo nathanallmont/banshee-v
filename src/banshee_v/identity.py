@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from banshee_v.companion_state import read_state
-from banshee_v.edits import add_role
+from banshee_v.edits import add_role, files_kept
 from banshee_v.import_meshcore import export_backup, import_backup
 from banshee_v.keys import (
     MESHCORE_KEY_BYTES,
@@ -119,6 +119,8 @@ async def import_companion(
     if not isinstance(backup, dict) or not isinstance(backup.get("name"), str):
         raise ValueError("the backup is damaged, incomplete or not version 2")
     edit = add_role(control.settings, "companion", name, backup["name"], port, share)
+    if files_kept(control.settings, name):
+        raise ValueError(f"files of an earlier {name} are kept here; give it another name")
     raw, _ = control.file.read()
     trial = copy.deepcopy(raw)
     edit(trial)

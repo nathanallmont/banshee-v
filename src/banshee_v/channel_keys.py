@@ -62,6 +62,8 @@ class ChannelKeys:
         name, key_hex = name.strip(), key_hex.strip()
         if not 1 <= len(name) <= MAX_NAME or not name.isprintable():
             raise ValueError(f"the name must be 1 to {MAX_NAME} printable characters")
+        if "," in name:  # An app's channels are listed with commas between them.
+            raise ValueError("the name must not have a comma")
         if name.casefold() == "public":
             raise ValueError("the public channel has that name")
         if name.casefold() in (held.casefold() for held in self._keys):

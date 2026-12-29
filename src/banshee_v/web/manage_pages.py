@@ -29,6 +29,7 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
     base = f"/roles/{name}"
     main = (
         hidden(csrf, version)
+        + f'<input type="hidden" name="node_name_shown" value="{escape(str(role["node_name"]))}">'
         + field(
             "node_name",
             "Node name",
@@ -331,7 +332,7 @@ def radio_editor(snapshot: dict[str, Any], csrf: str, version: str | None) -> st
 
 def _passwords(scope: str, required: bool) -> str:
     """A room server's admin and guest passwords; on a tile, a blank one is kept."""
-    hint = "" if required else "Blank keeps it"
+    extra = {"required": ""} if required else {"placeholder": "Blank keeps it"}
     return "".join(
         field(
             name,
@@ -339,7 +340,7 @@ def _passwords(scope: str, required: bool) -> str:
             kind="password",
             scope=scope,
             autocomplete="new-password",
-            placeholder=hint,
+            **extra,
         )
         for name, label in (
             ("admin_password", "Admin password"),

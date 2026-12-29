@@ -235,6 +235,11 @@ class Sessions:
         self._live[token] = (csrf, now, created)
         return csrf
 
+    def live(self, token: str) -> bool:
+        """Whether the session still stands, its idle timer left alone."""
+        entry = self._live.get(token)
+        return entry is not None and self._clock() - entry[2] < MAX_SESSION_SECONDS
+
     def end(self, token: str) -> None:
         self._live.pop(token, None)
 

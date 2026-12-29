@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Admin screen: a change saved while the radio restarts is used; before, it waited for the next restart. After banshee-v restarts, an open page asks you to sign in instead of staying on "Reconnecting", and signing out everywhere stops the figures on other open pages. A new room server or repeater needs both passwords, and saving passwords no longer starts one that is off.
+- Admin screen: a companion you removed can be imported again from its backup, a companion renamed in the MeshCore app shows its new name, a location can be set on one that has never run, "last advert" is right after midnight, a save that gets no answer says so, and a private data channel's name can't have a comma, as apps list them with commas.
 - Room servers and repeaters follow the radio settings chosen on the admin screen; before, any but the EU preset kept them off the air. A room server advertises under the name set on the screen, a name may hold quotes and backslashes, and one with no password yet says so.
 - Installer: every package it fetches is checked against a hash, and a guest's settings file named beside banshee-v's own is found.
 - A room server's or repeater's own settings file can no longer hold up banshee-v, whatever is in it. Two keys imported in the same second both keep the key they replace.

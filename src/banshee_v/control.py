@@ -68,8 +68,16 @@ class Control:
 
     def attach(self, manager: RoleManager, budget: AirtimeBudget, settings: Settings) -> None:
         """Called by the service each time the radio (re)starts."""
-        self._manager, self._budget, self.settings = manager, budget, settings
-        self.restart.clear()
+        self._manager, self._budget = manager, budget
+        if self.settings == settings:
+            self.restart.clear()
+        else:  # Saved while it was starting: once more, with those.
+            self.restart.set()
+
+    async def detach(self) -> None:
+        """The radio is stopping: a change saved from now on is used at its next start."""
+        async with self._lock:
+            self._manager = None
 
     def role(self, name: str) -> Role | None:
         return self._manager.role(name) if self._manager is not None else None
@@ -95,11 +103,14 @@ class Control:
     def version(self) -> str:
         return self.file.read()[1]
 
-    async def change(self, version: str, edit: Edit) -> str:
-        """Save one change and apply it; ValueError names a refused field and nothing changes."""
+    async def change(self, version: str, edit: Edit, *, renamed: str = "") -> str:
+        """Save one change and apply it; ValueError names a refused field and nothing changes.
+
+        renamed: the role whose name was typed, which wins over one given in the MeshCore app.
+        """
         async with self._lock:
             new, roles = await self._save(version, edit)
-            return await self._apply(new, roles)
+            return await self._apply(new, roles, renamed)
 
     async def change_radio(self, version: str, edit: Edit, path_hash_size: int | None) -> str:
         """A radio change; AC17: a preset's path hash size goes to every companion first."""
@@ -179,13 +190,16 @@ class Control:
             raise ValueError("passwords are set here for room servers and repeaters only")
         if admin is None and guest is None:
             raise ValueError("type a new admin or guest password")
-        await asyncio.to_thread(
-            room_passwords.save, room_passwords.path_for(spec.key_file, name), admin, guest
-        )
-        if self._manager is not None:
-            await self._manager.restart(name)
-        log.info("admin changed the passwords of %s", name)
-        return f"Passwords saved; {name} restarted with them."
+        async with self._lock:
+            await asyncio.to_thread(
+                room_passwords.save, room_passwords.path_for(spec.key_file, name), admin, guest
+            )
+            log.info("admin changed the passwords of %s", name)
+            manager = self._manager
+            if manager is None or manager.health()[name]["state"] == "stopped":
+                return f"Passwords saved; {name} uses them from its next start."
+            await manager.restart(name)
+            return f"Passwords saved; {name} restarted with them."
 
     def save_new_room_passwords(self, name: str, admin: str, guest: str) -> Callable[[], None]:
         """Item 79: a new room's passwords, written before the room is added and first built.
@@ -195,6 +209,8 @@ class Control:
         """
         if any(r.name == name for r in self.settings.roles):
             raise ValueError(f"{name} is already a role")
+        if not admin or not guest:
+            raise ValueError("type an admin password and a guest password")
         keys = self.settings.roles[0].key_file.parent
         path = room_passwords.path_for(keys / f"{name}.key", name)
         before = path.read_bytes() if path.exists() else None
@@ -248,7 +264,7 @@ class Control:
         log.info("admin restarted the radio")
         self.restart.set()
 
-    async def _apply(self, new: Settings, roles: Mapping[str, Role]) -> str:
+    async def _apply(self, new: Settings, roles: Mapping[str, Role], renamed: str = "") -> str:
         old, manager, budget = self.settings, self._manager, self._budget
         self.settings = new
         if manager is None or budget is None or radio_level(new) != radio_level(old):
@@ -266,21 +282,22 @@ class Control:
             if name not in before:
                 await manager.replace(name, roles[name], start=True)
                 touched.append(name)
-            elif spec != before[name]:
-                await self._swap(manager, before[name], spec, roles[name])
+            elif spec != before[name] or name == renamed:
+                rename = spec.node_name != before[name].node_name or name == renamed
+                await self._swap(manager, spec, roles[name], rename)
                 touched.append(name)
         return f"Saved. Restarted {', '.join(touched)}." if touched else "Saved."
 
     async def _swap(
-        self, manager: RoleManager, old: RoleSettings, new: RoleSettings, role: Role
+        self, manager: RoleManager, new: RoleSettings, role: Role, rename: bool
     ) -> None:
         running = manager.running(new.name)
-        if new.kind in ("companion", "app") and new.node_name != old.node_name and new.state_file:
+        if new.kind in ("companion", "app") and rename and new.state_file:
             # A companion's saved name wins over the settings file, so rename it there too.
             await manager.stop(new.name)
             await asyncio.to_thread(set_prefs, new.state_file, {"node_name": new.node_name})
         await manager.replace(new.name, role, start=running)
-        if running and manager.adverts(new.name) and new.node_name != old.node_name:
+        if running and manager.adverts(new.name) and rename:
             task = asyncio.create_task(_advert_when_up(manager, new.name))
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)

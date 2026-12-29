@@ -380,6 +380,9 @@ async def _run_radio(
             await _wait_change(radio, lost, stop, restart, settings.health_interval_s)
     finally:
         console.modem = "restarting"
+        console.detach()
+        if control is not None:
+            await control.detach()
         await manager.stop_all()
         await switch.stop()
         cleanup = getattr(radio, "cleanup", None)

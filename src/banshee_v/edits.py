@@ -141,13 +141,29 @@ def remove_role(name: str) -> Edit:
     return edit
 
 
-def role_name_for(settings: Settings, node_name: str, kind: str) -> str:
-    """A role's internal name, made from its node name: plain letters and digits, never taken."""
+def _folders(settings: Settings) -> tuple[Path, Path]:
+    """Where new roles keep their keys and their state."""
+    keys = settings.roles[0].key_file.parent
+    states = [r.state_file.parent for r in settings.roles if r.state_file is not None]
+    return keys, states[0] if states else keys.parent / "state"
+
+
+def files_kept(settings: Settings, name: str) -> bool:
+    """Whether a role removed earlier left its key or state under this name."""
+    keys, state = _folders(settings)
+    return (keys / f"{name}.key").exists() or (state / f"{name}.json").exists()
+
+
+def role_name_for(settings: Settings, node_name: str, kind: str, *, unused: bool = False) -> str:
+    """A role's internal name, made from its node name: plain letters and digits, never taken.
+
+    With unused, nor is it one whose files a removed role left behind.
+    """
     words = "".join(ch.lower() if ch.isascii() and ch.isalnum() else "-" for ch in node_name)
     base = "-".join(part for part in words.split("-") if part)[:32] or kind.replace("_", "-")
     taken = {r.name for r in settings.roles}
     name, n = base, 2
-    while name in taken:
+    while name in taken or (unused and files_kept(settings, name)):
         name, n = f"{base}-{n}", n + 1
     return name
 
@@ -159,9 +175,7 @@ def add_role(
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {', '.join(KINDS)}")
     check_role_name(name)
-    keys = settings.roles[0].key_file.parent
-    states = [r.state_file.parent for r in settings.roles if r.state_file is not None]
-    state = states[0] if states else keys.parent / "state"
+    keys, state = _folders(settings)
     entry: dict[str, Any] = {"name": name, "share": share, "port": port, "node_name": node_name}
     entry["key_file"] = str(keys / f"{name}.key")
     if kind == "companion":

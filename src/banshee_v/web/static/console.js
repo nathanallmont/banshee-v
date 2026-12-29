@@ -4,7 +4,7 @@
 const fmt = {
   airtime_s: (r) => r.airtime_s.toFixed(2),
   share: (r) => (r.share * 100).toFixed(1) + "%",
-  node_name: (r) => r.node_name || "-",
+  node_name: (r) => r.node_name || r.name,
   advert_at: (r) => r.advert_at || "-",
   packets_in: (r) => String(r.packets_in),
   client: (r) => r.client || "none",
@@ -99,6 +99,7 @@ function showConnections(el, c) {
 function showRole(el, role, limit) {
   const running = role.state === "running";
   for (const key of [
+    "node_name",
     "port",
     "packets_in",
     "packets_out",
@@ -157,11 +158,7 @@ function showStrip(s) {
   const running = roles.filter((r) => r.state === "running").length;
   const heard = roles.reduce((sum, r) => sum + r.packets_in, 0);
   const sent = roles.reduce((sum, r) => sum + r.packets_out, 0);
-  const lastAdvert = roles
-    .map((r) => r.advert_at)
-    .filter(Boolean)
-    .sort()
-    .pop();
+  const lastAdvert = s.last_advert;
   const used = (100 * s.airtime_used_s) / Math.max(0.001, s.airtime_limit_s);
   const ok = s.modem === "ok";
   const mhz = (s.frequency_hz / 1e6).toFixed(3);
@@ -746,7 +743,7 @@ for (const picker of document.querySelectorAll('select[name="preset"]')) {
   sync();
 }
 
-// A room server's passwords show, and are required, only when Room server is the kind.
+// The passwords show, and are required, only for a room server or a repeater.
 for (const kind of document.querySelectorAll('select[name="kind"]')) {
   const room = kind.form.querySelector("[data-room]");
   const sync = () => {
@@ -759,16 +756,27 @@ for (const kind of document.querySelectorAll('select[name="kind"]')) {
   sync();
 }
 
-const source = new EventSource("/events");
-source.onmessage = (event) => {
-  show(JSON.parse(event.data));
-  live.textContent = "Live";
-  live.className = "live";
-};
-source.onerror = () => {
-  live.textContent = "Reconnecting";
-  live.className = "live lost";
-};
+let source;
+function listen() {
+  source = new EventSource("/events");
+  source.onmessage = (event) => {
+    show(JSON.parse(event.data));
+    live.textContent = "Live";
+    live.className = "live";
+  };
+  source.onerror = () => {
+    live.textContent = "Reconnecting";
+    live.className = "live lost";
+    // The browser tries again by itself, unless it was refused: then it gives up for good.
+    if (source.readyState === EventSource.CLOSED) setTimeout(relisten, 3000);
+  };
+}
+async function relisten() {
+  const home = await fetch("/", { redirect: "manual" }).catch(() => null);
+  if (home?.type === "opaqueredirect") window.location.reload(); // Signed out: to sign-in.
+  else listen();
+}
+listen();
 
 // Each form's reply is shown beside its own button.
 function noteFor(form) {
@@ -850,6 +858,11 @@ for (const form of document.querySelectorAll("form.act")) {
       if (shown && reply?.key) shown.textContent = reply.key;
       if (response.ok) settle(form);
       if (reply?.reload) setTimeout(() => window.location.reload(), 1200);
+    } catch {
+      if (note) {
+        note.textContent = "No answer from banshee-v. Reload to see if it was saved.";
+        note.className = "note bad";
+      }
     } finally {
       button.disabled = false;
     }
