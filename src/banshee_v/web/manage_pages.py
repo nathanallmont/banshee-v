@@ -314,7 +314,7 @@ def radio_editor(snapshot: dict[str, Any], csrf: str, version: str | None) -> st
         )
         + choice(
             "receive_amplifier",
-            "Receive amplifier",
+            "Receive amplifier" + (" (not fitted)" if snapshot.get("no_amplifier") else ""),
             [("on", "On"), ("off", "Off"), ("unset", "Leave as the modem has it")],
             amp,
             "radio",

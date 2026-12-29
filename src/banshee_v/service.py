@@ -342,7 +342,7 @@ async def _run_radio(
         await switch.start()
         amplifier = settings.receive_amplifier
         if not radio_lost(radio):
-            await set_receive_amplifier(radio, amplifier)
+            await _apply_amplifier(radio, amplifier)
             amplifier = None
         await manager.start_all()
         if settings.admin is not None and not admin:
@@ -354,13 +354,14 @@ async def _run_radio(
             lost = radio_lost(radio)
             if modem_ok and not lost and amplifier is not None:  # It was away at the start.
                 try:
-                    await set_receive_amplifier(radio, amplifier)
+                    await _apply_amplifier(radio, amplifier)
                     amplifier = None
                 except RuntimeError:
                     if not radio_lost(radio):
                         raise
             modem = "not connected" if lost else "ok" if modem_ok else "not answering"
             console.modem = modem
+            console.no_amplifier = getattr(radio, "lacks_amplifier", False)
             write_health(
                 settings.health_file,
                 {
@@ -405,6 +406,14 @@ async def _wait_change(
         await _wait_any(stop, restart, min(left, 1.0))
         if stop.is_set() or restart.is_set():
             return
+
+
+async def _apply_amplifier(radio: Any, enabled: bool | None) -> None:
+    """Set it, unless a MeshCore board says it has none: that is shown, and all else runs."""
+    if enabled is not None and getattr(radio, "lacks_amplifier", False):
+        log.warning("this radio has no receive amplifier to set; the setting is not used")
+        return
+    await set_receive_amplifier(radio, enabled)
 
 
 async def set_receive_amplifier(radio: Any, enabled: bool | None) -> None:
