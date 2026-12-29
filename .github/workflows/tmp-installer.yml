@@ -1,0 +1,11 @@
+name: tmp-installer
+on: {push: {branches: [big-security-installer-and-keys]}}
+permissions: {contents: read}
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: {persist-credentials: false}
+      - run: sudo bash .github/tmp-installer.sh

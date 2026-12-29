@@ -23,6 +23,7 @@ from banshee_v.web.app import home_only
 from test_guest_config import DEPLOY, VALUES
 
 GUEST_UID = 990
+ME = (getattr(os, "getuid", int)(), getattr(os, "getgid", int)())
 POSIX = pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes and links")
 
 
@@ -61,6 +62,27 @@ def test_the_guests_own_copy_comes_back(tmp_path: Path) -> None:
     theirs.write_text("app: changed\n")
     isolation.take_back(theirs, mine)
     assert mine.read_text() == "app: changed\n"
+
+
+# The guest's copy never says where banshee-v's working copy keeps its files, even for a moment.
+def test_the_guests_storage_folder_is_not_taken_back(tmp_path: Path) -> None:
+    theirs, mine = tmp_path / "theirs.yaml", tmp_path / "mine.yaml"
+    theirs.write_text(yaml.safe_dump({"storage": {"storage_dir": "/etc", "days": 3}, "http": 5}))
+    isolation.take_back(theirs, mine)
+    assert yaml.safe_load(mine.read_text()) == {"storage": {"days": 3}, "http": 5}
+    theirs.write_text(yaml.safe_dump({"storage": "/etc"}))
+    isolation.take_back(theirs, mine)
+    assert yaml.safe_load(mine.read_text()) == {}
+
+
+@pytest.mark.parametrize("text", ["a: [", "just words", "- a\n", ""])
+def test_a_damaged_guest_config_leaves_the_working_copy_alone(tmp_path: Path, text: str) -> None:
+    theirs, mine = tmp_path / "theirs.yaml", tmp_path / "mine.yaml"
+    mine.write_text("old: 1\n")
+    theirs.write_text(text)
+    with pytest.raises(ValueError, match="is damaged"):
+        isolation.take_back(theirs, mine)
+    assert mine.read_text() == "old: 1\n"
 
 
 # AC2: a guest cannot make banshee-v read its own files through a link.
@@ -276,18 +298,82 @@ def test_the_installer_moves_each_guests_database_once(tmp_path: Path) -> None:
     (old / "room.db").write_text("messages")
     guests.mkdir()
     settings = _settings(tmp_path, old)
-    assert guest_move.moves(settings, guests) == [(old, guests / "room")]
-    for source, target in guest_move.moves(settings, guests):
-        guest_move.move(source, target, getattr(os, "getuid", int)(), getattr(os, "getgid", int)())
+    assert guest_move.moves(settings, guests, tmp_path) == [(old, guests / "room")]
+    for source, target in guest_move.moves(settings, guests, tmp_path):
+        guest_move.move(source, target, *ME)
     assert (guests / "room" / "room.db").read_text() == "messages"
     assert not old.exists()
-    assert guest_move.moves(settings, guests) == []  # Done: never again.
+    assert guest_move.moves(settings, guests, tmp_path) == []  # Done: never again.
+
+
+def test_the_installer_moves_only_folders_directly_inside_banshee_vs_own(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    state, guests = tmp_path / "state", tmp_path / "guests"
+    outside, deep = tmp_path / "keys", state / "a" / "b"
+    for folder in (guests, outside, deep):
+        folder.mkdir(parents=True)
+    for folder in (outside, deep, state, state / "..", state / ".." / "keys"):
+        assert guest_move.moves(_settings(tmp_path, folder), guests, state) == [], folder
+        assert "left where it is" in capsys.readouterr().err
+
+
+@POSIX
+def test_the_installer_never_moves_through_a_link(tmp_path: Path) -> None:
+    state, guests, outside = tmp_path / "state", tmp_path / "guests", tmp_path / "keys"
+    for folder in (state, guests, outside):
+        folder.mkdir()
+    (state / "room").symlink_to(outside)
+    assert guest_move.moves(_settings(tmp_path, state / "room"), guests, state) == []
+    with pytest.raises(OSError):
+        guest_move.move(state / "room", guests / "room", *ME)
+    assert outside.is_dir() and not (guests / "room").exists()
+
+
+@pytest.mark.parametrize("name", ["../../etc/x", "/etc/x", "..", ""])
+def test_the_installer_refuses_a_role_name_that_is_a_path(tmp_path: Path, name: str) -> None:
+    old, guests = tmp_path / "room", tmp_path / "guests"
+    old.mkdir()
+    settings = _settings(tmp_path, old)
+    settings.write_text(settings.read_text().replace('name = "room"', f'name = "{name}"'))
+    assert guest_move.moves(settings, guests, tmp_path) == []
+
+
+@pytest.mark.parametrize("config", ["just words", "storage: 5", "storage: {storage_dir: [1]}"])
+def test_an_odd_guest_config_does_not_stop_the_installer(tmp_path: Path, config: str) -> None:
+    settings = _settings(tmp_path, tmp_path)
+    (tmp_path / "room.yaml").write_text(config)
+    assert guest_move.moves(settings, tmp_path / "guests", tmp_path) == []
+
+
+@POSIX
+def test_only_the_folders_own_files_change_hands(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old, target = tmp_path / "room", tmp_path / "secret"
+    (old / "sub").mkdir(parents=True)
+    target.write_text("keep")
+    (old / "room.db").write_text("messages")
+    (old / "sub" / "link").symlink_to(target)
+    changed: dict[str, bool] = {}
+
+    def chown(name: str, uid: int, gid: int, *, dir_fd: int, follow_symlinks: bool) -> None:
+        changed[name] = follow_symlinks
+
+    monkeypatch.setattr(os, "chown", chown)
+    guest_move.move(old, tmp_path / "new", *ME)
+    assert changed == {"room.db": False, "sub": False, "link": False}
+    changed.clear()
+    monkeypatch.setattr(guest_move, "_owner", lambda info: info.st_ino)  # All strangers' files.
+    guest_move.move(tmp_path / "new", tmp_path / "newer", *ME)
+    assert changed == {}
 
 
 def test_the_installer_asks_whether_anything_needs_moving(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(guest_move, "GUESTS_DIR", tmp_path / "guests")
+    monkeypatch.setattr(guest_move, "STATE_DIR", tmp_path)
     settings = _settings(tmp_path, tmp_path / "room")
     assert guest_move.main(["--needed", str(settings)]) == 1
     (tmp_path / "room").mkdir()
@@ -363,6 +449,16 @@ def test_the_installer_sets_up_isolation() -> None:
         "banshee_v.guest_move --needed",
     ]:
         assert step in script, step
+
+
+# Root follows links that banshee-v could leave in its own folders, so it never writes there.
+@pytest.mark.parametrize("name", ["install.sh", "install-guest.sh"])
+def test_the_installer_writes_in_banshee_vs_folders_only_as_banshee_v(name: str) -> None:
+    for line in (DEPLOY / name).read_text("utf-8").splitlines():
+        if re.search(r"(/etc/banshee-v/|\$dest|guest_install)", line) and re.search(
+            r"\b(install -|cat |python)", line
+        ):
+            assert re.search(r"runuser|as_owner|guest_move", line), line
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the installer is for Linux")

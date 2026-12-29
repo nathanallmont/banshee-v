@@ -1,13 +1,13 @@
 """Item 5: move room servers and repeaters from the hand-made room-venv to guest-venv.
 
-The installer runs this as root: `python -m banshee_v.guest_install /etc/banshee-v/banshee-v.toml`.
+The installer runs this as banshee-v, whose file and folder these are (root would follow a link
+left there): `python -m banshee_v.guest_install /etc/banshee-v/banshee-v.toml`.
 Only the exact old folder path in the settings changes; the file is otherwise left as it is, and
 the first copy before the move is kept beside it.
 """
 
 from __future__ import annotations
 
-import os
 import re
 import sys
 import tomllib
@@ -22,12 +22,6 @@ BACKUP_SUFFIX = ".before-guest-venv"
 _OLD_PATH = re.compile(re.escape(OLD) + r"(?=/)")
 
 
-def _chown(path: Path, uid: int, gid: int) -> None:
-    chown = getattr(os, "chown", None)
-    if chown is not None:
-        chown(path, uid, gid)
-
-
 def move_settings(path: Path) -> bool:
     """Point guest commands at guest-venv; True if the settings changed."""
     before = path.read_text("utf-8")
@@ -38,14 +32,11 @@ def move_settings(path: Path) -> bool:
         tomllib.loads(after)
     except tomllib.TOMLDecodeError as err:
         raise ValueError(f"{path} is not valid TOML ({err}); nothing changed") from None
-    stat = path.stat()
-    mode = stat.st_mode & 0o777
+    mode = path.stat().st_mode & 0o777
     backup = path.with_name(path.name + BACKUP_SUFFIX)
     if not backup.exists():
         write_atomic(backup, before, mode=mode)
-        _chown(backup, stat.st_uid, stat.st_gid)
     write_atomic(path, after, mode=mode)
-    _chown(path, stat.st_uid, stat.st_gid)
     return True
 
 

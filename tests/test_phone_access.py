@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import socket
 from pathlib import Path
 from typing import Any
 
@@ -157,3 +158,53 @@ def test_the_screen_names_the_app_and_where_it_is(
     )
     role._server = SimpleNamespace(current=App(address, name) if address else None)
     assert role.client() == shown
+
+
+# A companion's private key leaves only on this computer, or by the admin screen's password.
+@pytest.mark.parametrize(
+    ("address", "code", "length"),
+    [("127.0.0.1", 14, 65), ("192.168.1.50", 15, 1), ("::ffff:192.168.1.50", 15, 1)],
+)
+def test_the_private_key_is_not_given_to_another_machine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, address: str, code: int, length: int
+) -> None:
+    from banshee_v.roles import CompanionRole
+    from fake_radio import FakeRadio
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    whole = asyncio.StreamWriter.get_extra_info
+
+    def seen_from(self: Any, key: str, default: Any = None) -> Any:
+        return (address, 40_000) if key == "peername" else whole(self, key, default)
+
+    async def body() -> bytes:
+        role = CompanionRole(
+            seed=bytes(range(1, 33)),
+            node_name="n",
+            bind="127.0.0.1",
+            port=port,
+            state_file=tmp_path / "s.json",
+            radio_config={},
+            allow=("192.168.1.50",),
+        )
+        running = asyncio.create_task(
+            role.run(FakeRadio())  # type: ignore[arg-type]
+        )
+        try:
+            while not role.listening and not running.done():
+                await asyncio.sleep(0.01)
+            reader, writer = await asyncio.open_connection("127.0.0.1", port)
+            writer.write(b"<\x01\x00\x17")
+            head = await asyncio.wait_for(reader.readexactly(3), 5)
+            reply = await reader.readexactly(int.from_bytes(head[1:], "little"))
+            writer.close()
+            return reply
+        finally:
+            running.cancel()
+            await asyncio.gather(running, return_exceptions=True)
+
+    monkeypatch.setattr(asyncio.StreamWriter, "get_extra_info", seen_from)
+    reply = asyncio.run(body())
+    assert (reply[0], len(reply)) == (code, length)
