@@ -48,6 +48,7 @@ class _Sent:
     role: str
     at: float
     flood: bool
+    path: list[bytes]  # What a flood had come through when we sent it, our own repeater last.
     echoed: bool = False
 
 
@@ -89,7 +90,8 @@ class EchoTracker:
             return
         self._expire()
         key = bytes(parsed.calculate_packet_hash())
-        self._sent[key] = _Sent(role, self._clock(), bool(parsed.is_route_flood()))
+        flood = bool(parsed.is_route_flood())
+        self._sent[key] = _Sent(role, self._clock(), flood, parsed.get_path_hashes())
         self._roles.setdefault(role, RoleEchoes()).sent += 1
 
     def heard(self, packet: bytes, rssi: int | None, snr: float | None) -> None:
@@ -103,6 +105,10 @@ class EchoTracker:
         mine = self._sent.get(bytes(parsed.calculate_packet_hash()))
         if mine is None:
             return
+        if mine.flood and mine.path:  # Relayed for another node: only copies of our own count.
+            path = parsed.get_path_hashes()
+            if len(path) <= len(mine.path) or path[: len(mine.path)] != mine.path:
+                return
         stats = self._roles.setdefault(mine.role, RoleEchoes())
         if not mine.echoed:
             mine.echoed = True

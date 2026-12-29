@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import logging
 import time
+from collections import defaultdict
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Literal, Protocol
@@ -64,6 +65,8 @@ class RoleManager:
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._radios: dict[str, VirtualRadio] = {}
         self._crashed: set[str] = set()
+        # One start or stop of a role at a time: a stop takes a moment, and may be asked twice.
+        self._changing: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._advert_at: dict[str, float] = {}
         self._flood_at: dict[str, float] = {}
         self.advert_sent: dict[str, float] = {}  # Wall-clock time of each role's last advert.
@@ -161,6 +164,10 @@ class RoleManager:
             )
 
     async def start(self, name: str) -> None:
+        async with self._changing[name]:
+            self._start(name)
+
+    def _start(self, name: str) -> None:
         role = self._roles[name]
         if name in self._tasks:
             return
@@ -175,6 +182,10 @@ class RoleManager:
         log.info("role %s started", name)
 
     async def stop(self, name: str) -> None:
+        async with self._changing[name]:
+            await self._stop(name)
+
+    async def _stop(self, name: str) -> None:
         self._roles[name]
         task = self._tasks.pop(name, None)
         if task is not None:
@@ -186,22 +197,25 @@ class RoleManager:
             del self._radios[name]
 
     async def restart(self, name: str) -> None:
-        await self.stop(name)
-        await self.start(name)
+        async with self._changing[name]:
+            await self._stop(name)
+            self._start(name)
 
     async def replace(self, name: str, role: Role, *, start: bool = False) -> None:
         """Swap in a role built from changed settings; it runs again if it was running."""
-        running = name in self._tasks
-        if name in self._roles:
-            await self.stop(name)
-        self._roles[name] = role
-        if running or start:
-            await self.start(name)
+        async with self._changing[name]:
+            running = name in self._tasks
+            if name in self._roles:
+                await self._stop(name)
+            self._roles[name] = role
+            if running or start:
+                self._start(name)
 
     async def remove(self, name: str) -> None:
         """Stop a role and forget it; its key and state files stay where they are."""
-        await self.stop(name)
-        del self._roles[name]
+        async with self._changing[name]:
+            await self._stop(name)
+            del self._roles[name]
         self._crashed.discard(name)
         self._advert_at.pop(name, None)
         self._flood_at.pop(name, None)

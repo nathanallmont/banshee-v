@@ -251,13 +251,6 @@ class AppRole(CompanionRole):
         companion.on_message_sent(self._on_message_sent)
         companion.on_send_confirmed(self._on_confirmed)
         companion.on_advert_received(self._on_advert)
-        # A companion's MeshCore server does this; without it a restart would lose the contacts.
-        for changed in (
-            companion.on_advert_received,
-            companion.on_contact_path_updated,
-            companion.on_contact_deleted,
-        ):
-            changed(lambda *_: companion.mark_changed())
         await companion.start()
         tasks = [asyncio.create_task(companion.keep_saved())]
         leaves: list[Callable[[], None]] = []

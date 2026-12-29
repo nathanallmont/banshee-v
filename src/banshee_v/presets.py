@@ -21,7 +21,7 @@ from banshee_v.airtime import BANDWIDTHS_HZ
 
 MAX_TX_POWER_DBM = 22
 BAND_HZ = (863_000_000, 928_000_000)  # The Heltec V4's band.
-SPREADING_FACTORS = range(5, 13)
+SPREADING_FACTORS = range(7, 13)  # Airtime is counted by a formula for these.
 CODING_RATES = range(5, 9)
 # AC17: bytes per hop in a path; MeshCore's path hash mode is this less one.
 PATH_HASH_SIZES = range(1, 4)
@@ -61,7 +61,7 @@ def check_custom(frequency_hz: int, bandwidth_hz: float, sf: int, cr: int) -> No
     if low < BAND_HZ[0] or high > BAND_HZ[1]:
         raise ValueError("frequency must keep the channel within 863 to 928 MHz")
     if sf not in SPREADING_FACTORS:
-        raise ValueError("spreading factor must be 5 to 12")
+        raise ValueError("spreading factor must be 7 to 12")
     if cr not in CODING_RATES:
         raise ValueError("coding rate must be 5 to 8")
 

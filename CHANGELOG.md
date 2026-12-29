@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Sending: a radio restart no longer clears the hour's airtime used, so the limit holds across it (restarting banshee-v itself still clears it). A stopped role sends nothing it left waiting, and the extra confirmations a phone or room server can be set to send go first, as confirmations do.
+- Roles: pressing Restart twice, or Stop then Start, no longer leaves one running but deaf, and an idle connection can no longer hold up a room server's or repeater's stop. A companion keeps the contacts it hears even if no phone has connected since it started. "Heard repeated" on a repeater counts only copies of what it sent itself, and the custom radio settings offer only the spreading factors banshee-v can use, 7 to 12.
 - Admin screen: a change saved while the radio restarts is used; before, it waited for the next restart. After banshee-v restarts, an open page asks you to sign in instead of staying on "Reconnecting", and signing out everywhere stops the figures on other open pages. A new room server or repeater needs both passwords, and saving passwords no longer starts one that is off.
 - Admin screen: a companion you removed can be imported again from its backup, a companion renamed in the MeshCore app shows its new name, a location can be set on one that has never run, "last advert" is right after midnight, a save that gets no answer says so, and a private data channel's name can't have a comma, as apps list them with commas.
 - Room servers and repeaters follow the radio settings chosen on the admin screen; before, any but the EU preset kept them off the air. A room server advertises under the name set on the screen, a name may hold quotes and backslashes, and one with no password yet says so.

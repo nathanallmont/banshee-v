@@ -166,6 +166,8 @@ class VirtualModem:
         self._theirs = _Minute(VISITING_MINUTE_S, clock)
         self._server: asyncio.Server | None = None
         self._active: _Link | None = None
+        self._open: set[asyncio.StreamWriter] = set()  # Every connection, signed in or not.
+        self._stopped = False
         self._started = time.monotonic()
         self.refused = 0
         self.address: tuple[str, int] = ("127.0.0.1", port)
@@ -181,10 +183,12 @@ class VirtualModem:
 
     async def stop(self) -> None:
         self._radio.set_rx_callback(None)
-        if self._active is not None:
-            self._active.writer.close()
+        self._stopped = True
         if self._server is not None:
             self._server.close()
+            # The server waits for every connection to end: one nobody closes would hold it up.
+            for writer in list(self._open):
+                writer.transport.abort()
             await self._server.wait_closed()
         self._server, self._active = None, None
 
@@ -208,6 +212,10 @@ class VirtualModem:
             return False
 
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if self._stopped:  # It came in just as the modem stopped.
+            writer.transport.abort()
+            return
+        self._open.add(writer)
         link = _Link(writer)
         buffer = bytearray()
         try:
@@ -223,6 +231,7 @@ class VirtualModem:
         finally:
             if self._active is link:
                 self._active = None
+            self._open.discard(writer)
             writer.close()
             with contextlib.suppress(ConnectionError, OSError):
                 await writer.wait_closed()
