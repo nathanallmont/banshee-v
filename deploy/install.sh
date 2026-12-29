@@ -7,7 +7,9 @@ id banshee-v >/dev/null 2>&1 || useradd --system --home /var/lib/banshee-v --she
 # Other programs may read the health file and echo log as members of this group (README).
 getent group banshee-v-read >/dev/null || groupadd --system banshee-v-read
 install -d -m 0755 /opt/banshee-v
-install -d -m 0700 -o banshee-v -g banshee-v /etc/banshee-v /etc/banshee-v/keys /var/lib/banshee-v
+install -d -m 0700 -o banshee-v -g banshee-v /etc/banshee-v /var/lib/banshee-v
+# Inside its own folders banshee-v could leave a link, which root would follow: act as banshee-v there.
+runuser -u banshee-v -- install -d -m 0700 /etc/banshee-v/keys
 python3 -m venv /opt/banshee-v/venv
 /opt/banshee-v/venv/bin/pip install --require-hashes --no-deps -r "$repo/requirements.lock"
 /opt/banshee-v/venv/bin/pip install --no-deps "$repo"
@@ -21,7 +23,7 @@ install -m 0644 "$repo/deploy/banshee-v-guest@.service" "/etc/systemd/system/ban
 install -d -m 0755 /etc/polkit-1/rules.d
 install -m 0644 "$repo/deploy/banshee-v.polkit.rules" /etc/polkit-1/rules.d/50-banshee-v.rules
 if [ ! -f /etc/banshee-v/banshee-v.toml ]; then
-  install -m 0600 -o banshee-v -g banshee-v "$repo/deploy/banshee-v.example.toml" /etc/banshee-v/banshee-v.toml
+  runuser -u banshee-v -- sh -c 'umask 077; cat > /etc/banshee-v/banshee-v.toml' < "$repo/deploy/banshee-v.example.toml"
   echo "Edit /etc/banshee-v/banshee-v.toml (frequency, transmit power, modem, roles), then: systemctl enable --now banshee-v"
 fi
 systemctl daemon-reload
@@ -29,7 +31,7 @@ systemctl daemon-reload
 # Room servers and repeaters (item 5): their program and templates, then any settings still
 # pointing at the hand-made room-venv move to guest-venv. room-venv goes once nothing runs from it.
 bash "$repo/deploy/install-guest.sh"
-/opt/banshee-v/venv/bin/python -m banshee_v.guest_install /etc/banshee-v/banshee-v.toml
+runuser -u banshee-v -- /opt/banshee-v/venv/bin/python -I -m banshee_v.guest_install /etc/banshee-v/banshee-v.toml
 # Guest isolation AC4: each guest's database moves to /var/lib/banshee-v-guests, with banshee-v
 # (and so its guests) stopped while it moves.
 if /opt/banshee-v/venv/bin/python -m banshee_v.guest_move --needed /etc/banshee-v/banshee-v.toml; then
@@ -49,7 +51,7 @@ fi
 # A USB modem belongs to banshee-v only (matched by serial number, or by the USB port it is in when
 # it has none), and ModemManager keeps off it.
 # Named to sort early, so a later rule for the same port (another program's) wins when it exists.
-device=$(python3 -c 'import sys, tomllib
+device=$(runuser -u banshee-v -- python3 -I -c 'import sys, tomllib
 m = tomllib.load(open(sys.argv[1], "rb"))["modem"]
 print(m.get("device", ""))' /etc/banshee-v/banshee-v.toml)
 if [ -n "$device" ] && [ -e "$device" ]; then

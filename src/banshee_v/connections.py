@@ -43,12 +43,16 @@ class App:
     address: str
     name: str | None = None
 
+    @property
+    def here(self) -> bool:
+        """Whether it runs on this computer; no if its address is not known."""
+        address = plain(self.address)
+        return address is not None and ipaddress.ip_address(address).is_loopback
+
     def label(self) -> str:
         """The app by its own name, and its address if it is on another machine."""
         name = self.name or "An app"
-        address = plain(self.address)
-        here = address is not None and ipaddress.ip_address(address).is_loopback
-        return name if here else f"{name} · {self.address}"
+        return name if self.here else f"{name} · {self.address}"
 
 
 @dataclass

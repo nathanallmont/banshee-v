@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from openhop_core.companion.companion_radio import CompanionRadio
+from openhop_core.companion.constants import RESP_CODE_DISABLED
 from openhop_core.companion.frame_server.server import CompanionFrameServer
 from openhop_core.companion.models import Channel
 
@@ -264,6 +265,15 @@ class PersistentFrameServer(CompanionFrameServer):  # type: ignore[misc]
         if first and before is not None and before.address == app.address:
             self.connections.replaced(before, app)  # On one address, only names tell apps apart.
         await super()._cmd_app_start(data)
+
+    async def _cmd_export_private_key(self, data: bytes) -> None:
+        """Only to an app on this computer; elsewhere the admin screen gives it, for a password."""
+        app, _ = _MINE.get()
+        if app.here:
+            await super()._cmd_export_private_key(data)
+            return
+        log.warning("companion port %s: private key not given to %s", self.port, app.address)
+        self._write_frame(bytes([RESP_CODE_DISABLED]))
 
     # openHop leaves this push to the host; MeshCore sends it and the Live feed needs it.
     def _setup_push_callbacks(self) -> None:

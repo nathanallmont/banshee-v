@@ -42,16 +42,14 @@ else
   echo "guest program already at $(basename "$build")"
 fi
 
-# AC3: templates only when missing; an edited one is never replaced.
+# AC3: templates only when missing; an edited one is never replaced. Written as the owner, so a link
+# it left there gains it nothing.
+as_owner() { if [ -n "$owner" ]; then runuser -u "$owner" -- "$@"; else "$@"; fi; }
 install -d -m 0700 "$etc"
 for name in room-server repeater; do
   dest="$etc/$name.yaml.template"
   if [ ! -e "$dest" ]; then
-    if [ -n "$owner" ]; then
-      install -m 0600 -o "$owner" -g "$owner" "$repo/deploy/$name.example.yaml.template" "$dest"
-    else
-      install -m 0600 "$repo/deploy/$name.example.yaml.template" "$dest"
-    fi
+    as_owner sh -c 'umask 077; cat > "$1"' sh "$dest" < "$repo/deploy/$name.example.yaml.template"
     echo "added $dest"
   fi
 done

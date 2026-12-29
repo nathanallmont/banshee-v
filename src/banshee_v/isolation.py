@@ -22,6 +22,8 @@ from collections.abc import Awaitable, Callable, Iterable
 from pathlib import Path
 from typing import Any
 
+import yaml  # type: ignore[import-untyped]
+
 log = logging.getLogger(__name__)
 
 GUEST_USER = "banshee-v-guest"
@@ -85,8 +87,9 @@ def storage(name: str) -> Path:
 def take_back(theirs: Path, mine: Path) -> None:
     """The guest's own config, as it last saved it, becomes banshee-v's working copy.
 
-    Never through a link: a guest could point one at banshee-v's own files. Missing is fine
-    (a new role, or the first start since isolation): the working copy stays as it is.
+    Never through a link: a guest could point one at banshee-v's own files. Its storage folder is
+    left out: that is banshee-v's to set. Missing is fine (a new role, or the first start since
+    isolation): the working copy stays as it is.
     """
     try:
         fd = os.open(theirs, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
@@ -97,10 +100,20 @@ def take_back(theirs: Path, mine: Path) -> None:
     with os.fdopen(fd, "rb") as handle:
         if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
             raise ValueError(f"{theirs} is not a plain file; not read")
-        text = handle.read().decode("utf-8")
+        raw = handle.read()
+    try:
+        config = yaml.safe_load(raw.decode("utf-8"))
+    except (yaml.YAMLError, UnicodeDecodeError):
+        config = None
+    if not isinstance(config, dict):
+        raise ValueError(f"{theirs} is damaged; delete it to go back to {mine}")
+    if isinstance(config.get("storage"), dict):
+        config["storage"].pop("storage_dir", None)
+    else:
+        config.pop("storage", None)
     from banshee_v.files import write_atomic
 
-    write_atomic(mine, text)
+    write_atomic(mine, yaml.safe_dump(config, allow_unicode=True, sort_keys=False))
 
 
 def hand_over(mine: Path, handed: Path) -> None:
