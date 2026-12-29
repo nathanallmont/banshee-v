@@ -142,6 +142,7 @@ class FileShare:
                 raise FileError(f"{MAX_FILES} files are held already; remove one first")
             file = _File(ident, key, codec.clean_name(name), len(data), now)
             self._files[ref] = file
+        file.name = codec.clean_name(name)
         file.data, file.mine, file.role, file.at = data, True, role, now
         self._set(ref, file, "ready")
         self._stop_fetching(file)
@@ -240,8 +241,11 @@ class FileShare:
         if file is not None:
             if file.size == offer.size and not file.mine:
                 file.at = self._clock()
+                renamed, file.name = file.name != offer.name, offer.name
                 if file.state == "failed":
                     self._set(ref, file, "offered")
+                elif renamed:
+                    self._changed(ref, file)
             return
         if not self._make_room():
             return
@@ -288,6 +292,7 @@ class FileShare:
         if file.state != "getting" or piece.number in file.pieces:
             return
         file.pieces[piece.number] = piece.data
+        file.note = ""  # No longer paused.
         file.next_number = max(file.next_number, piece.number + 1)
         if file.deadline is not None:
             file.deadline = self._clock() + QUIET_S

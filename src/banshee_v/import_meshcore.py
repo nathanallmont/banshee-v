@@ -53,7 +53,7 @@ def _check(backup: Any) -> None:
             and _int(c.get("index"), 0, 255)
             and isinstance(c.get("name"), str)
             and bool(c["name"])
-            and _hex(c.get("secret"), 16)
+            and (_hex(c.get("secret"), 16) or _hex(c.get("secret"), 32))
             for c in backup["channels"]
         )
         and isinstance(backup.get("contacts"), list)
@@ -118,6 +118,11 @@ def companion_state(backup: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _short(secret: str) -> str:
+    """A channel's key as MeshCore's 16 bytes: openHop fills one set in the app up to 32."""
+    return secret[:32] if not secret[32:].strip("0") else secret
+
+
 def export_backup(key: bytes, state: dict[str, Any]) -> dict[str, Any]:
     """A role's identity and companion state as a version 2 backup: the inverse of the import."""
     from openhop_core.protocol.identity import LocalIdentity
@@ -162,7 +167,8 @@ def export_backup(key: bytes, state: dict[str, Any]) -> dict[str, Any]:
             "advertLocPolicy": prefs.get("advert_loc_policy", 0),
             "multiAcks": prefs.get("multi_acks", 0),
         },
-        "channels": [dict(c) for c in state["channels"]],
+        # A channel deleted in the app is left with no name.
+        "channels": [{**c, "secret": _short(c["secret"])} for c in state["channels"] if c["name"]],
         "contacts": contacts,
     }
     _check(backup)

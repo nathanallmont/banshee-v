@@ -227,7 +227,7 @@ def test_what_one_of_our_nodes_sent_is_given_to_the_others_here_once(tmp_path: P
 
     async def body(t: Link) -> None:
         own: list[Message] = []
-        t.link.on_message(lambda _, message, __: own.append(message), "role")
+        t.link.on_message(lambda _, message, __: own.append(message), "role".__eq__)
         await t.link.to_channel("role", TEST, b"x" * 400)
         for role in ("relay", "role", "role"):
             for raw in t.radio.sent:

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Mesh map: another person's repeater is no longer taken for yours after your repeater passes on its advert, so messages by way of it use the known route again instead of flooding.
+- Backups: a companion with a channel added or deleted in the MeshCore app can be backed up; before, the export said the backup was damaged.
+- Files: a file offered again under a new name shows it, "Paused" goes when pieces arrive again, and a request is no longer dropped when an earlier piece of ours goes out late.
 - Sending: a radio restart no longer clears the hour's airtime used, so the limit holds across it (restarting banshee-v itself still clears it). A stopped role sends nothing it left waiting, and the extra confirmations a phone or room server can be set to send go first, as confirmations do.
 - Roles: pressing Restart twice, or Stop then Start, no longer leaves one running but deaf, and an idle connection can no longer hold up a room server's or repeater's stop. A companion keeps the contacts it hears even if no phone has connected since it started. "Heard repeated" on a repeater counts only copies of what it sent itself, and the custom radio settings offer only the spreading factors banshee-v can use, 7 to 12.
 - Admin screen: a change saved while the radio restarts is used; before, it waited for the next restart. After banshee-v restarts, an open page asks you to sign in instead of staying on "Reconnecting", and signing out everywhere stops the figures on other open pages. A new room server or repeater needs both passwords, and saving passwords no longer starts one that is off.

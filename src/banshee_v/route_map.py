@@ -16,7 +16,7 @@ import json
 import logging
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TypeVar
@@ -72,16 +72,15 @@ class RouteMap:
         self,
         file: Path | None = None,
         *,
-        is_ours: Callable[[bytes], bool] = lambda packet: False,
+        own_keys: Callable[[], Iterable[bytes]] = tuple,
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
     ) -> None:
         self._file = file
-        self._is_ours = is_ours
+        self._own_keys = own_keys  # Not what we sent: our repeater sends others' adverts too.
         self._clock, self._wall = clock, wall
         self._nodes: OrderedDict[str, _Node] = OrderedDict()
         self._links: OrderedDict[tuple[str, str], _Seen] = OrderedDict()
-        self._ours: set[str] = set()  # Our own nodes, once an advert of theirs is heard back.
 
     def heard(self, packet: bytes, rssi: int | None, snr: float | None) -> None:
         """AC1: add what one packet heard on the radio shows."""
@@ -103,9 +102,7 @@ class RouteMap:
             if advert is None:
                 return  # Damaged or forged: its path is no better.
             key = advert.key.hex()
-            if self._is_ours(packet):
-                self._ours.add(key)
-            else:
+            if advert.key not in self._own_keys():
                 self._note_node(key, advert.name, path, snr)
                 stops.insert(0, key)
         if not stops:
@@ -132,11 +129,12 @@ class RouteMap:
         node = self._nodes.get(key)
         if node is None:
             return None
+        ours = [own.hex() for own in self._own_keys()]
         usable = [
             (len(path), -seen.at, path)
             for path, seen in node.paths.items()
             if (seen.snr is None or seen.snr >= least_snr)
-            and not any(own.startswith(hop) for own in self._ours for hop in path)
+            and not any(own.startswith(hop) for own in ours for hop in path)
         ]
         return tuple(reversed(min(usable)[2])) if usable else None
 

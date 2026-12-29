@@ -93,7 +93,7 @@ class Console:
         self.data.on_message(self._reports.heard)
         self.link = link  # Item 22: another banshee-v site.
         self.files = FileShare(self.data)  # Item 21.
-        self.data.on_message(self.files.heard)
+        self.data.on_message(self.files.heard, self._sends_files)
         self.modem = "starting"  # Set by the service's health loop.
         self.no_amplifier = False  # The radio has said it has no receive amplifier.
 
@@ -297,6 +297,9 @@ class Console:
             "link": self.link.snapshot() if self.link is not None else None,
             "roles": roles,
         }
+
+    def _sends_files(self, name: str) -> bool:
+        return any(role.name == name and role.kind == "companion" for role in self.settings.roles)
 
     def file_nodes(self) -> list[str]:
         """Item 21: the companions on the air now; files go in one's share, never an app's."""

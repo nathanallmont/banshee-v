@@ -339,13 +339,35 @@ def test_a_forged_piece_never_gives_a_file(mesh: Mesh) -> None:
     assert b.files.saved(ref)[1] == PHOTO
 
 
-def test_the_same_file_twice_is_one_entry_and_a_different_size_is_ignored(mesh: Mesh) -> None:
+def test_the_same_file_twice_is_one_entry_by_its_last_name_and_another_size_is_ignored(
+    mesh: Mesh,
+) -> None:
     a, b = mesh.add("a"), mesh.add("b")
     a.files.offer("node", "Family", "one.jpg", PHOTO)
     a.files.offer("node", "Family", "two.jpg", PHOTO)
     mesh.run()
     b.hear(Offer(codec.file_id(PHOTO), 30, "three.jpg"))
-    assert (a.row()["name"], b.row()["name"], b.row()["size"]) == ("one.jpg", "one.jpg", 2000)
+    assert (a.row()["name"], b.row()["name"], b.row()["size"]) == ("two.jpg", "two.jpg", 2000)
+
+
+def test_a_file_offered_again_under_another_name_is_renamed_everywhere(mesh: Mesh) -> None:
+    a, b = mesh.add("a"), mesh.add("b")
+    a.files.offer("node", "Family", "cat.jpg", PHOTO)
+    mesh.run()
+    a.files.offer("node", "Family", "dog.jpg", PHOTO)
+    mesh.run()
+    assert (a.row()["name"], b.row()["name"], b.seen[-1]["name"]) == ("dog.jpg",) * 3
+
+
+def test_a_file_no_longer_paused_stops_saying_so(mesh: Mesh) -> None:
+    a, b = mesh.add("a", share_s=8), mesh.add("b")
+    ref = a.files.offer("node", "Family", "cat.jpg", PHOTO)
+    mesh.run()
+    b.files.get(ref, "node")
+    mesh.run(9000)
+    notes = [row["note"] for row in b.seen]
+    paused = next(at for at, note in enumerate(notes) if note.startswith("Paused"))
+    assert b.row()["state"] == "ready" and not any(notes[paused + 1 :])
 
 
 def test_junk_offers_push_out_only_other_offers(mesh: Mesh) -> None:
@@ -474,8 +496,8 @@ def test_between_two_nodes_of_one_real_service(
         await manager.start_all()
         await settle()
         a, b = FileShare(link), FileShare(link)
-        link.on_message(a.heard, "a")
-        link.on_message(b.heard, "b")
+        link.on_message(a.heard, "a".__eq__)
+        link.on_message(b.heard, "b".__eq__)
         tasks = [asyncio.create_task(share.run()) for share in (a, b)]
         data = PHOTO[:700]
         ref = a.offer("a", "Family", "x.bin", data)

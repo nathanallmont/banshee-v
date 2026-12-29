@@ -14,17 +14,21 @@ from openhop_core.protocol.crypto import CryptoUtils
 from openhop_core.protocol.identity import Identity, LocalIdentity
 from openhop_core.protocol.packet import Packet
 
-from banshee_v import known_paths
+from banshee_v import known_paths, service
 from banshee_v.app_role import AppRole
 from banshee_v.classes import BULK
 from banshee_v.known_paths import KnownPaths
 from banshee_v.roles import CompanionRole
 from banshee_v.route_map import KEEP_S, RouteMap
+from banshee_v.send_rules import OWN_PACKETS
+from banshee_v.settings import load_settings
 from fake_radio import FakeRadio
 from test_app_role import FRIEND, FRIEND_KEY, SEEDS, Host, ack, advert_of, key_of, until
 from test_app_role import run as run_host
-from test_repeater_rule import COMPANION, STRANGER, advert
+from test_repeater_rule import COMPANION, REPEATER, STRANGER, advert
 from test_route_map import STRANGER_KEY, made
+from test_service import ServiceRadio
+from test_settings_keys import GOOD, write
 
 WEAK, OK = -8.0, 7.5  # At SF8, under -5 dB is weak.
 THEIRS = advert(STRANGER, "stranger")
@@ -110,13 +114,46 @@ def test_ac2_the_fewest_hops_then_the_latest_but_never_a_weak_one() -> None:
 
 def test_ac2_not_through_our_own_node() -> None:
     ours = advert(COMPANION, "ours")
-    _, routes = made(is_ours=lambda packet: packet[-20:] == ours[-20:])
+    _, routes = made(own_keys=lambda: [bytes(COMPANION.get_public_key())])
     routes.heard(came(ours, "ee"), -90, OK)
     mine = bytes(COMPANION.get_public_key()).hex()
     routes.heard(came(THEIRS, mine[:2], "ee"), -90, OK)
     assert routes.route_to(STRANGER_KEY, -5) is None
     routes.heard(came(THEIRS, "aa", "ff", "ee"), -90, OK)
     assert routes.route_to(STRANGER_KEY, -5) == ("ee", "ff", "aa")
+
+
+def test_ac2_a_repeater_whose_advert_ours_passed_on_is_not_ours(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made_maps: list[RouteMap] = []
+
+    class Kept(RouteMap):
+        def __init__(self, *args: Any, **more: Any) -> None:
+            super().__init__(*args, **more)
+            made_maps.append(self)
+
+    monkeypatch.setattr(service, "RouteMap", Kept)
+    text = GOOD.replace("[service]\n", '[service]\nroute_map = "r.json"\n')
+    text = text.replace('bind = "192.0.2.1"\n', "")
+    settings = load_settings(write(tmp_path, text))
+    theirs = advert(REPEATER, "hill")
+    hop = bytes(REPEATER.get_public_key()).hex()[:2]
+
+    async def main() -> None:
+        stop = asyncio.Event()
+        task = asyncio.create_task(
+            service.run_service(settings, radio_factory=lambda _: ServiceRadio(), stop=stop)
+        )
+        await until(lambda: bool(made_maps))
+        OWN_PACKETS.note(came(theirs, "aa"))  # As our repeater does, passing it on.
+        made_maps[0].heard(came(theirs, "5b"), -90, OK)
+        made_maps[0].heard(came(THEIRS, hop), -90, OK)
+        assert made_maps[0].route_to(STRANGER_KEY, -5) == (hop,)
+        stop.set()
+        await task
+
+    asyncio.run(main())
 
 
 def test_ac2_an_old_route_is_not_used() -> None:

@@ -10,8 +10,9 @@ import aiohttp
 
 from banshee_v import carriers
 from banshee_v import file_codec as codec
+from banshee_v.data_link import _Outgoing
 from banshee_v.envelope import FILE
-from banshee_v.file_codec import Offer, Piece
+from banshee_v.file_codec import Offer, Piece, Want
 from banshee_v.web.keys import CONSOLE
 from test_web_manage import post, run
 
@@ -82,6 +83,26 @@ def test_a_heard_file_is_fetched_and_cancelled(tmp_path: Path) -> None:
         hear(console, *(Piece(ident, n, codec.encode(data, n)) for n in (5, 1)))
         saved = await client.post("/files/save", data=asked)
         assert await saved.read() == data
+
+    run(tmp_path, body)
+
+
+def test_a_piece_of_our_own_going_out_late_does_not_drop_a_request(tmp_path: Path) -> None:
+    async def body(client: Any, form: dict[str, str], control: Any) -> None:
+        console, data = console_of(client), bytes(range(200))
+        console.data.channels.add("Us", KEY)
+        others: list[bytes] = []
+        console.data.on_message(lambda _, message, __: others.append(message.data))
+        console.offer_file("companion", "Us", "a.bin", data)
+        ident = codec.file_id(data)
+        hear(console, Want(ident, 2, 0))
+        assert console.snapshot()["files"]["list"][0]["to_send"] == 3
+        late = codec.pack(Piece(ident, 1, codec.encode(data, 1)))
+        (raw,) = carriers.to_channel(FILE, late, 900, bytes.fromhex(KEY))
+        console.data._mark_ours("companion", raw, _Outgoing(FILE, [raw], 1))
+        console.data.sent("companion", raw)
+        assert late in others
+        assert console.snapshot()["files"]["list"][0]["to_send"] == 3
 
     run(tmp_path, body)
 
