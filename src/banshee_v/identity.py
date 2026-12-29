@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import itertools
 import logging
 import re
 import time
@@ -82,13 +83,21 @@ def export_role_backup(control: Control, name: str, remote: str) -> dict[str, An
     return backup
 
 
+def _unused(name: str) -> Path:
+    """The name, numbered if it is taken: a rename would replace what is there."""
+    names = itertools.chain([name], (f"{name}-{n}" for n in itertools.count(2)))
+    return next(path for path in map(Path, names) if not path.exists())
+
+
 async def import_key(control: Control, name: str, text: str) -> str:
     """Give a role a new identity; the old key file is moved aside, not deleted."""
     key = parse_key(text)
     spec = _spec(control, name)
-    aside = spec.key_file.with_name(f"{spec.key_file.name}.replaced-{int(time.time())}")
+    aside = spec.key_file
 
     def swap(manager_running: bool) -> None:
+        nonlocal aside
+        aside = _unused(f"{spec.key_file}.replaced-{int(time.time())}")
         spec.key_file.rename(aside)
         try:
             write_key_file(spec.key_file, key)

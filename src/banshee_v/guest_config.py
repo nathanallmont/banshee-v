@@ -16,7 +16,7 @@ import yaml  # type: ignore[import-untyped]
 from banshee_v import room_passwords
 from banshee_v.companion_state import DEVICE_MODEL, device_version
 from banshee_v.files import write_atomic
-from banshee_v.guest import render_config
+from banshee_v.guest import fill, render_config
 from banshee_v.marker import MARK
 
 Path_ = tuple[str | int, ...]
@@ -72,6 +72,11 @@ SHARED: dict[str, list[Path_]] = {
         *LOCATION["room_server"],
     ],
 }
+# The name the owner typed on the admin screen.
+NAME: dict[str, Path_] = {
+    "repeater": ("repeater", "node_name"),
+    "room_server": (*_ROOM, "settings", "node_name"),
+}
 PASSWORDS: dict[str, dict[str, Path_]] = {
     "repeater": {
         "admin_password": ("repeater", "security", "admin_password"),
@@ -120,12 +125,10 @@ def _load(path: Path) -> dict[str, Any]:
     return data
 
 
-def _fresh(template: Path, values: dict[str, str], secrets: Path) -> dict[str, Any]:
-    text = template.read_text("utf-8")
-    filled = {**{kind: "" for kind in room_passwords.KINDS}, **room_passwords.for_config(secrets)}
-    for name, value in {**values, **filled}.items():
-        text = text.replace("{{" + name + "}}", value)
-    return yaml.safe_load(text)  # type: ignore[no-any-return]
+def _filling(values: dict[str, str], secrets: Path) -> dict[str, str]:
+    """What fills a template, safe inside its double quotes; a password not set yet is empty."""
+    safe = {name: room_passwords.quoted(value) for name, value in values.items()}
+    return {**safe, **dict.fromkeys(room_passwords.KINDS, ""), **room_passwords.for_config(secrets)}
 
 
 def software_name() -> str:
@@ -209,29 +212,42 @@ def prepare(
     rule: str,
     location: tuple[float, float] | None = None,
     storage: Path | None = None,
+    radio: dict[str, int] | None = None,
 ) -> None:
     """Write or refresh the guest's config before it starts; keep a copy of its passwords.
 
     A location from the screen is shared like the advert interval: it goes in when it changes.
-    A storage folder given here (guest isolation) wins over the template's, like the rest it owns.
+    A storage folder (guest isolation), radio settings and node name given here win over the
+    template's, like the rest banshee-v owns.
     """
     rule = rule if rule in OWNED else "room_server"
-    fresh = _fresh(template, values, secrets)
+    filling = _filling(values, secrets)
+    text = template.read_text("utf-8")
+    fresh = yaml.safe_load(fill(text, filling))
+    given: dict[Path_, Any] = {("radio", key): value for key, value in (radio or {}).items()}
     if storage is not None:
-        _set(fresh, STORAGE, str(storage))
+        given[STORAGE] = str(storage)
+    if values.get("node_name") and _get(fresh, NAME[rule]) is not _MISSING:
+        given[NAME[rule]] = values["node_name"]
+    for path, value in given.items():
+        _set(fresh, path, value)
     if location is not None:
         for path, coordinate in zip(LOCATION[rule], location, strict=True):
             _set(fresh, path, coordinate)
     if not out.exists() or any(_get(fresh, p) is _MISSING for p in PASSWORDS[rule].values()):
         # First start, or a hand-made template laid out differently: write it whole.
-        render_config(template, out, {**values, **room_passwords.for_config(secrets)})
+        saved = room_passwords.read(secrets)
+        lacking = [k for k in room_passwords.KINDS if "{{" + k + "}}" in text and k not in saved]
+        if lacking:  # Never start with an empty password nobody chose.
+            kinds = " and ".join(kind.split("_")[0] for kind in lacking)
+            raise ValueError(f"no {kinds} password yet: set it on the admin screen, then start it")
+        render_config(template, out, filling)
         written = _load(out)
         _apply_shared(written, fresh, rule, _screen_file(out))  # Records the screen's values.
-        if storage is not None:
-            _set(written, STORAGE, str(storage))
-        if location is not None or storage is not None:
-            for path, coordinate in zip(LOCATION[rule], location or (), strict=False):
-                _set(written, path, coordinate)
+        given |= dict(zip(LOCATION[rule], location or (), strict=False))
+        if any(_get(written, path) != value for path, value in given.items()):
+            for path, value in given.items():
+                _set(written, path, value)
             write_atomic(out, yaml.safe_dump(written, allow_unicode=True, sort_keys=False))
         _section_written(out, QUIET)
         if rule == "repeater":

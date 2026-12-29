@@ -29,6 +29,7 @@ log = logging.getLogger(__name__)
 GUEST_USER = "banshee-v-guest"
 GUESTS_DIR = Path("/var/lib/banshee-v-guests")
 UNIT_TEMPLATE = Path("/etc/systemd/system/banshee-v-guest@.service")
+MAX_CONFIG_BYTES = 256 * 1024  # A guest's config is a few kB; reading one holds up other saves.
 HANDED_MODE = 0o640  # The guest reads it through its group; nobody else.
 POLL_S = 2.0
 OUR_UNIT = "banshee-v.service"
@@ -92,7 +93,9 @@ def take_back(theirs: Path, mine: Path) -> None:
     isolation): the working copy stays as it is.
     """
     try:
-        fd = os.open(theirs, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        # Without O_NONBLOCK, opening a pipe would wait for a writer for ever.
+        flags = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        fd = os.open(theirs, os.O_RDONLY | flags)
     except FileNotFoundError:
         return
     except OSError as err:
@@ -100,10 +103,12 @@ def take_back(theirs: Path, mine: Path) -> None:
     with os.fdopen(fd, "rb") as handle:
         if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
             raise ValueError(f"{theirs} is not a plain file; not read")
-        raw = handle.read()
+        raw = handle.read(MAX_CONFIG_BYTES + 1)
+    if len(raw) > MAX_CONFIG_BYTES:
+        raise ValueError(f"{theirs} is too large; delete it to go back to {mine}")
     try:
         config = yaml.safe_load(raw.decode("utf-8"))
-    except (yaml.YAMLError, UnicodeDecodeError):
+    except (yaml.YAMLError, UnicodeDecodeError, RecursionError):
         config = None
     if not isinstance(config, dict):
         raise ValueError(f"{theirs} is damaged; delete it to go back to {mine}")

@@ -19,19 +19,24 @@ done
 
 # AC5: check first, so nothing changes on a host that cannot finish.
 command -v git >/dev/null || { echo "install git first (sudo apt install git): the guest program comes from GitHub" >&2; exit 1; }
-python3 -c "import venv, ensurepip" 2>/dev/null || { echo "install python3-venv first (sudo apt install python3-venv)" >&2; exit 1; }
+python3 -I -c "import venv, ensurepip" 2>/dev/null || { echo "install python3-venv first (sudo apt install python3-venv)" >&2; exit 1; }
 
 # AC1, AC2: one folder per lock, guest-venv pointing at the current one, switched only once the
 # new one starts. The previous folder stays (guests still running may use it); older ones go.
 lock="$repo/deploy/guest.lock"
-id=$(sha256sum "$lock" | cut -c1-12)
+tools="$repo/deploy/build.lock"
+id=$(cat "$lock" "$tools" | sha256sum | cut -c1-12)
 build="$prefix/guest-venv-$id"
 link="$prefix/guest-venv"
 if [ "$(readlink "$link" 2>/dev/null)" != "$build" ]; then
   rm -rf "$build"
-  python3 -m venv "$build"
-  "$build/bin/pip" install --quiet --disable-pip-version-check --no-deps -r "$lock"
-  "$build/bin/python" -m repeater.main --help >/dev/null
+  python3 -I -m venv "$build"
+  # Each package is checked against its hash. A git source has none: its commit pins it, and it is
+  # built with the checked tools.
+  grep -v '^openhop_repeater @' "$lock" > "$build/packages.txt"
+  "$build/bin/pip" install --quiet --disable-pip-version-check --require-hashes --no-deps -r "$tools" -r "$build/packages.txt"
+  "$build/bin/pip" install --quiet --disable-pip-version-check --no-deps --no-build-isolation "$(grep '^openhop_repeater @' "$lock")"
+  "$build/bin/python" -I -m repeater.main --help >/dev/null
   previous=$(readlink "$link" 2>/dev/null || true)
   ln -sfn "$build" "$link.new" && mv -T "$link.new" "$link"
   for old in "$prefix"/guest-venv-*; do

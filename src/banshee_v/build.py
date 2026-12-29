@@ -175,6 +175,15 @@ def _guest(
     command = [part.replace("{{config_file}}", str(out)) for part in spec.command]
     public = _public_key(seed)
     rule, location = spec.send_rule, spec.location
+    # What the guest asks of its virtual modem, which refuses any but the real radio's.
+    radio = {
+        "frequency": settings.frequency_hz,
+        "bandwidth": int(settings.lora.bandwidth_hz),
+        "spreading_factor": settings.lora.spreading_factor,
+        "coding_rate": settings.lora.coding_rate,
+        "preamble_length": settings.lora.preamble_symbols,
+        "sync_word": SYNC_WORD,
+    }
     isolated = isolation.enabled()
     if isolated:
         # Guest isolation: banshee-v's working copy stays in its own folder (config_file); the
@@ -185,14 +194,14 @@ def _guest(
         def prepare() -> None:
             isolation.take_back(isolation.guest_config(name), out)
             guest_config.prepare(
-                template, out, values, secrets, rule, location, isolation.storage(name)
+                template, out, values, secrets, rule, location, isolation.storage(name), radio
             )
             isolation.hand_over(out, isolation.handed_config(name))
     else:
         isolation.warn_shared()
 
         def prepare() -> None:
-            guest_config.prepare(template, out, values, secrets, rule, location)
+            guest_config.prepare(template, out, values, secrets, rule, location, radio=radio)
 
     role = GuestRole(
         command=command,

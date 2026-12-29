@@ -6,6 +6,7 @@ import asyncio
 from pathlib import Path
 
 import pytest
+import yaml  # type: ignore[import-untyped]
 
 from banshee_v import room_passwords
 from banshee_v.build import build_roles
@@ -22,8 +23,6 @@ TEMPLATE = 'admin: "{{admin_password}}"\nguest: "{{guest_password}}"\nport: {{po
     ["", "x" * 64, 'say"hi', r"back\slash", "it's", "tab	here", "café", "🦊 room"],
 )
 def test_any_password_is_kept_and_reaches_the_config_exactly(tmp_path: Path, password: str) -> None:
-    import yaml  # type: ignore[import-untyped]
-
     path = room_passwords.path_for(tmp_path / "room.key", "room")
     room_passwords.save(path, password, password)
     assert room_passwords.read(path)["admin_password"] == password
@@ -54,16 +53,17 @@ def test_the_room_starts_with_the_passwords_saved_now(tmp_path: Path) -> None:
     settings = load_settings(setup(tmp_path))
     room = build_roles(settings)["room"]
     prepare = room._prepare  # type: ignore[attr-defined]
-    with pytest.raises(ValueError, match="placeholder"):
+    with pytest.raises(ValueError, match="no admin and guest password yet"):
         prepare()  # No passwords saved: fails closed, never starts with an empty one.
     path = room_passwords.path_for(tmp_path / "keys" / "room.key", "room")
     room_passwords.save(path, "first", "g1")
     prepare()
-    assert 'admin: "first"' in (tmp_path / "state" / "room.yaml").read_text("utf-8")
+    config = tmp_path / "state" / "room.yaml"
+    assert yaml.safe_load(config.read_text("utf-8"))["admin"] == "first"
     room_passwords.save(path, "second", None)
     prepare()  # A restart re-reads them.
-    config = (tmp_path / "state" / "room.yaml").read_text("utf-8")
-    assert 'admin: "second"' in config and 'guest: "g1"' in config
+    data = yaml.safe_load(config.read_text("utf-8"))
+    assert (data["admin"], data["guest"]) == ("second", "g1")
 
 
 def test_control_sets_room_passwords_only_for_rooms(tmp_path: Path) -> None:

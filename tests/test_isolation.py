@@ -9,6 +9,7 @@ import re
 import stat
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
@@ -83,6 +84,33 @@ def test_a_damaged_guest_config_leaves_the_working_copy_alone(tmp_path: Path, te
     with pytest.raises(ValueError, match="is damaged"):
         isolation.take_back(theirs, mine)
     assert mine.read_text() == "old: 1\n"
+
+
+def test_a_huge_guest_config_is_not_read(tmp_path: Path) -> None:
+    theirs, mine = tmp_path / "theirs.yaml", tmp_path / "mine.yaml"
+    theirs.write_text("a: " + "x" * isolation.MAX_CONFIG_BYTES)
+    with pytest.raises(ValueError, match="too large"):
+        isolation.take_back(theirs, mine)
+    theirs.write_text("[" * 50_000)
+    with pytest.raises(ValueError, match="is damaged"):
+        isolation.take_back(theirs, mine)
+    assert not mine.exists()
+
+
+# A pipe with nobody writing would hold up every save banshee-v makes.
+@POSIX
+def test_a_pipe_left_by_a_guest_is_refused_at_once(tmp_path: Path) -> None:
+    theirs = tmp_path / "theirs.yaml"
+    os.mkfifo(theirs)  # type: ignore[attr-defined,unused-ignore]
+    reading = threading.Thread(target=_refused, args=(theirs, tmp_path / "mine.yaml"), daemon=True)
+    reading.start()
+    reading.join(5)
+    assert not reading.is_alive()
+
+
+def _refused(theirs: Path, mine: Path) -> None:
+    with pytest.raises(ValueError, match="not a plain file"):
+        isolation.take_back(theirs, mine)
 
 
 # AC2: a guest cannot make banshee-v read its own files through a link.
@@ -449,6 +477,36 @@ def test_the_installer_sets_up_isolation() -> None:
         "banshee_v.guest_move --needed",
     ]:
         assert step in script, step
+
+
+def test_the_installer_finds_a_config_named_beside_the_settings(tmp_path: Path) -> None:
+    old = tmp_path / "room"
+    old.mkdir()
+    settings = _settings(tmp_path, old)
+    text = settings.read_text()
+    settings.write_text(text.replace((tmp_path / "room.yaml").as_posix(), "room.yaml"))
+    guests = tmp_path / "guests"
+    assert guest_move.moves(settings, guests, tmp_path) == [(old, guests / "room")]
+
+
+# Without -I, Python runs what it finds in the folder the installer was started from.
+@pytest.mark.parametrize("name", ["install.sh", "install-guest.sh"])
+def test_the_installer_never_runs_python_from_the_current_folder(name: str) -> None:
+    for line in (DEPLOY / name).read_text("utf-8").splitlines():
+        for call in re.findall(r"python3?\"? +(-\S+)", line.split("#")[0]):
+            assert call == "-I", line
+
+
+def test_every_package_the_installer_fetches_is_checked() -> None:
+    for name in ("deploy/guest.lock", "deploy/build.lock"):
+        text = (DEPLOY.parent / name).read_text("utf-8").replace("\\\n", "")
+        for line in text.splitlines():
+            if line and not line.startswith(("#", "openhop_repeater @")):
+                assert "--hash=sha256:" in line, line
+    for name in ("install.sh", "install-guest.sh"):
+        for line in (DEPLOY / name).read_text("utf-8").splitlines():
+            if "/pip" in line and " install " in line:
+                assert "--require-hashes" in line or "--no-build-isolation" in line, line
 
 
 # Root follows links that banshee-v could leave in its own folders, so it never writes there.

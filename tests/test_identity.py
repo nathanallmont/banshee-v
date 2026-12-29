@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -105,6 +106,29 @@ def test_import_a_key_keeps_the_old_one_aside(tmp_path: Path) -> None:
     assert (tmp_path / "keys" / "second.key").read_bytes() == bytes.fromhex(new)
     aside = list((tmp_path / "keys").glob("second.key.replaced-*"))
     assert len(aside) == 1 and aside[0].read_bytes() == old
+
+
+def test_two_imports_in_one_second_keep_both_old_keys(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keys_for(tmp_path)
+    old = (tmp_path / "keys" / "second.key").read_bytes()
+    first, second = (meshcore_private_key(bytes([n]) * 32) for n in (5, 6))
+    monkeypatch.setattr("banshee_v.identity.time.time", lambda: 1_800_000_000.5)
+
+    async def body(client: Any, form: dict[str, str], control: Any) -> None:
+        replies = await asyncio.gather(
+            *(
+                client.post("/roles/second/key/import", data={**form, "key": key.hex()})
+                for key in (first, second)
+            )
+        )
+        assert [reply.status for reply in replies] == [200, 200]
+
+    run(tmp_path, body)
+    aside = {p.read_bytes() for p in (tmp_path / "keys").glob("second.key.replaced-*")}
+    now = (tmp_path / "keys" / "second.key").read_bytes()
+    assert aside | {now} == {old, first, second}
 
 
 def test_import_a_backup_as_a_new_companion(tmp_path: Path) -> None:
