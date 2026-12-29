@@ -260,7 +260,7 @@ class AppRole(CompanionRole):
             )
             tasks.append(asyncio.create_task(self._files.run()))
             for listener in (self._on_data, self._files.heard):
-                leaves.append(self.host.data.on_message(listener, self.name))
+                leaves.append(self.host.data.on_message(listener, self.name.__eq__))
         try:
             async with serve(self, self._port) as address:
                 self._companion, self._radio, self.listening = companion, radio, address

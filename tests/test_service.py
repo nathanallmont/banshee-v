@@ -341,7 +341,7 @@ def test_the_service_hands_data_one_role_sends_to_the_others_here(
             )
         )
         await asyncio.wait_for(ready.wait(), 10)
-        links[0].on_message(lambda _, message, __: got.append(message.data), "second")
+        links[0].on_message(lambda _, message, __: got.append(message.data), "second".__eq__)
         assert (await links[0].to_channel("companion", TEST, b"hi")).accepted
         stop.set()
         await task

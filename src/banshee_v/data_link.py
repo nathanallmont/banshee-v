@@ -127,7 +127,7 @@ class DataLink:
         self._ours: OrderedDict[bytes, tuple[str, _Outgoing]] = OrderedDict()
         self._ids = MessageIds()
         self._seen: OrderedDict[bytes, None] = OrderedDict()
-        self._listeners: list[tuple[Listener, str | None]] = []
+        self._listeners: list[tuple[Listener, Callable[[str], bool]]] = []
         self._send: Send | None = None
         self._flood_hash_size = 1
         self._airtime_s: Callable[[int], float] = _unknown
@@ -181,10 +181,12 @@ class DataLink:
         if not self.is_ours(sender):
             self.savings.heard(CHAT)
 
-    def on_message(self, listener: Listener, role: str | None = None) -> Callable[[], None]:
-        """Give each message to a listener, until the function returned is called; not those the
-        role it listens for sent itself."""
-        entry = (listener, role)
+    def on_message(
+        self, listener: Listener, skip: Callable[[str], bool] = lambda role: False
+    ) -> Callable[[], None]:
+        """Give each message to a listener, until the function returned is called; not those from
+        a role of ours that skip is true for: the listener's own."""
+        entry = (listener, skip)
         self._listeners.append(entry)
         return lambda: self._listeners.remove(entry)
 
@@ -237,8 +239,8 @@ class DataLink:
             self._give(found, message, sender=role)
 
     def _give(self, found: carriers.Received, message: Message, sender: str | None) -> None:
-        for listener, role in list(self._listeners):
-            if sender is not None and role == sender:
+        for listener, skip in list(self._listeners):
+            if sender is not None and skip(sender):
                 continue
             try:
                 listener(found.source, message, found.to)

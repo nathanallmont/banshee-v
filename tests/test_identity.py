@@ -55,6 +55,20 @@ def test_a_backup_round_trips_through_the_import_form() -> None:
     assert again["channels"] == STATE["channels"]
 
 
+def test_a_companion_with_channels_set_and_deleted_in_the_app_can_be_backed_up() -> None:
+    long = "5c" * 32
+    channels = [
+        {"index": 0, "name": "Public", "secret": "8b" * 16 + "00" * 16},  # As openHop keeps one.
+        {"index": 1, "name": "", "secret": "00" * 32},
+        {"index": 2, "name": "Long", "secret": long},
+    ]
+    again = companion_state(export_backup(SEED, {**STATE, "channels": channels}))
+    assert again["channels"] == [
+        {"index": 0, "name": "Public", "secret": "8b" * 16},
+        {"index": 2, "name": "Long", "secret": long},
+    ]
+
+
 def test_keys_are_parsed_as_meshcore_shows_them() -> None:
     full = meshcore_private_key(SEED).hex()
     assert parse_key(full) == bytes.fromhex(full)

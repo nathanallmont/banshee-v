@@ -129,7 +129,7 @@ def test_ac1_a_direct_packets_path_is_not_a_route_taken() -> None:
 
 
 def test_ac1_our_own_packets_heard_back_show_links_but_no_node() -> None:
-    _, routes = made(is_ours=lambda packet: True)
+    _, routes = made(own_keys=lambda: [bytes(COMPANION.get_public_key())])
     routes.heard(via(advert(COMPANION, "companion"), "5a", "6b"), -90, 4.0)
     report = routes.report()
     assert report["nodes"] == []

@@ -183,7 +183,7 @@ async def run_service(
         MARKED_NODES.keep_in(settings.marked_nodes_file)  # Item 12: kept across restarts.
     routes = None  # Item 18: kept across radio restarts.
     if settings.route_map is not None:
-        routes = RouteMap(settings.route_map, is_ours=OWN_PACKETS.is_ours)
+        routes = RouteMap(settings.route_map, own_keys=lambda: console.data.own_keys())
     checks = RepeaterChecks(  # Item 30: kept across radio restarts, so its limits hold.
         held_s=settings.listen_rules.bulk_max_queued_s,
         on_neighbour=routes.neighbour if routes is not None else None,
