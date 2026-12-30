@@ -95,3 +95,16 @@ port = 5000
 # port = 8080
 # https_port = 8443
 # admin_file = "/var/lib/banshee-v/admin.json"
+
+# When the home page shows an alert (needs the admin screen, where these can be changed too).
+# These are the values used without this table; 0 or false turns a rule off. README has them all.
+# [alerts]
+# share_percent = 95
+# total_percent = 90
+# quiet_minutes = 10
+# hot_c = 75
+# disk_free_percent = 10
+# radio = true
+# crash = true
+# restart = true
+# power = true

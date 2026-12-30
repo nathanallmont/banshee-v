@@ -11,6 +11,7 @@ from typing import Any
 
 from banshee_v.advert import check_node_name
 from banshee_v.airtime import LoraSettings, meshcore_preamble
+from banshee_v.alerts import AlertRules
 from banshee_v.budget import AirtimeBudget
 from banshee_v.classes import BULK, CHAT, URGENT, Class
 from banshee_v.listen import MAX_WAIT_S, RETRY_MS, ListenRules
@@ -26,6 +27,16 @@ SOURCE_PART = 0.25
 LIMIT_DEFAULTS = {"bulk_ceiling": 0.70, "chat_ceiling": 0.90, "node_part": SOURCE_PART}
 LIMIT_KEYS = frozenset(LIMIT_DEFAULTS)
 MODEM_KINDS = frozenset({"usb", "tcp", "meshcore"})
+# Item 24 AC9: each alert number's least and most; 0 turns its rule off.
+ALERT_NUMBERS = {
+    "share_percent": (50, 100),
+    "total_percent": (50, 100),
+    "quiet_minutes": (5, 1440),
+    "hot_c": (40, 100),
+    "disk_free_percent": (1, 50),
+}
+ALERT_DEFAULTS = AlertRules()
+ALERT_SWITCHES = ("radio", "crash", "restart", "power")
 LOOPBACK = "127.0.0.1"
 # The SX1262's own range; the legal limit is the deployment's to set within it.
 TX_POWER_DBM = (-9, 22)
@@ -122,10 +133,16 @@ class Settings:
     # MeshCore's own values by default. Settings file only, not on the admin screen.
     lbt_max_wait_s: float = MAX_WAIT_S
     lbt_retry_ms: int = RETRY_MS
+    alerts: AlertRules = ALERT_DEFAULTS
 
     @property
     def listen_rules(self) -> ListenRules:
         return ListenRules(max_wait_s=self.lbt_max_wait_s, retry_s=self.lbt_retry_ms / 1000)
+
+    @property
+    def history_file(self) -> Path | None:
+        """Item 24: beside the admin screen's own file; with no screen there is none."""
+        return None if self.admin is None else self.admin.admin_file.with_name("history.db")
 
     @property
     def shares(self) -> dict[str, float]:
@@ -169,7 +186,12 @@ def load_settings(path: Path) -> Settings:
 
 def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
     """The one set of rules for the file and the admin screen alike (AC4)."""
-    _table(data, "settings", {"radio", "modem", "service", "airtime", "health", "roles"}, {"admin"})
+    _table(
+        data,
+        "settings",
+        {"radio", "modem", "service", "airtime", "health", "roles"},
+        {"admin", "alerts"},
+    )
     radio, airtime, health = data["radio"], data["airtime"], data["health"]
     _table(
         radio,
@@ -259,6 +281,7 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
         receive_amplifier=receive_amplifier,
         preset=preset,
         admin=_admin(data["admin"], base, roles) if "admin" in data else None,
+        alerts=_alerts(data.get("alerts", {}), default_alerts(stale_after_s)),
         lbt_max_wait_s=_above_zero(radio, "lbt_max_wait_s", MAX_WAIT_S, whole=False),
         lbt_retry_ms=int(_above_zero(radio, "lbt_retry_ms", RETRY_MS, whole=True)),
         **limits,
@@ -305,6 +328,26 @@ def _limit(airtime: Mapping[str, Any], key: str) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or not 0 < value <= 1:
         raise ValueError(f"airtime.{key} must be a fraction above 0 and at most 1")
     return float(value)
+
+
+def default_alerts(stale_after_s: float) -> AlertRules:
+    """A role is quiet, until set otherwise, when its card says stale."""
+    least, most = ALERT_NUMBERS["quiet_minutes"]
+    return AlertRules(quiet_minutes=min(most, max(least, round(stale_after_s / 60))))
+
+
+def _alerts(data: Any, default: AlertRules) -> AlertRules:
+    """Item 24 AC9: any of the rules; those left out keep their defaults."""
+    if not isinstance(data, dict):
+        raise ValueError("alerts must be a table")
+    _table(data, "alerts", set(), ALERT_NUMBERS.keys() | set(ALERT_SWITCHES))
+    for key, value in data.items():
+        if key in ALERT_SWITCHES:
+            if not isinstance(value, bool):
+                raise ValueError(f"alerts.{key} must be true or false")
+        elif _get(data, key, int, "alerts") != 0:
+            _in_range(data, key, ALERT_NUMBERS[key], "alerts")
+    return replace(default, **data)
 
 
 def _role(entry: Any, index: int, base: Path) -> RoleSettings:

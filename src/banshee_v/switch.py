@@ -265,6 +265,7 @@ class RadioSwitch:
         on_sent_by: Callable[[str, bytes], None] | None = None,
         on_heard: Callable[[bytes, int | None, float | None], None] | None = None,
         listen: ListenRules | None = None,
+        on_refused: Callable[[str, str, Class], None] | None = None,
     ) -> None:
         if max_queue < 1:
             raise ValueError("the queue must hold at least one packet")
@@ -276,6 +277,7 @@ class RadioSwitch:
         self._on_sent = on_sent
         self._on_sent_by = on_sent_by  # Item 6: which role sent it, for echo tracking.
         self._on_heard = on_heard
+        self._on_refused = on_refused  # Item 24 AC4: the role, the reason and the class.
         # Item 25: the switch listens before each send, so the class decides the give-up (AC3).
         # None, or a radio with no channel scan, sends straight away as before.
         self._listen = listen
@@ -372,9 +374,11 @@ class RadioSwitch:
         port = self._ports[role]
         limit = port.max_queued
         if limit is not None and klass != URGENT and self._queue.count(role) >= limit:
+            self._note_refused(role, "queue_full", klass)
             return TxResult("queue_full")
         if self._queue.full() and not self._queue.outranks_lowest(klass):
             log.warning("transmit queue full; refused packet from %s", role)
+            self._note_refused(role, "queue_full", klass)
             return TxResult("queue_full")
         source = source_node(bytes(data)) if self.budget.caps_sources(role) else None
         decision = self.budget.request(
@@ -392,12 +396,14 @@ class RadioSwitch:
                 decision.reason,
                 decision.wait_s,
             )
+            self._note_refused(role, decision.reason, klass)
             reason: TxReason = "never_fits" if decision.reason == "never_fits" else "over_budget"
             return TxResult(reason, wait_s=decision.wait_s)
         if self._queue.full():
             # A full queue gives way to a higher class; the packet put out keeps its charge.
             evicted = self._queue.evict_lowest()
             log.warning("transmit queue full; dropped a queued packet from %s", evicted.role)
+            self._note_refused(evicted.role, "queue_full", evicted.klass)
             if not evicted.done.done():
                 evicted.done.set_result(TxResult("queue_full"))
         done: asyncio.Future[TxResult] = asyncio.get_running_loop().create_future()
@@ -409,6 +415,13 @@ class RadioSwitch:
             done.set_result(TxResult("held"))
         self._queue.put(pending)
         return await done
+
+    def _note_refused(self, role: str, why: str, klass: Class) -> None:
+        if self._on_refused is not None:
+            try:
+                self._on_refused(role, why, klass)
+            except Exception:
+                log.exception("recording a refused packet failed")
 
     async def _send_loop(self, queue: _TxQueue) -> None:
         while (pending := await queue.get()) is not None:
@@ -470,10 +483,12 @@ class RadioSwitch:
         if time.monotonic() - pending.queued_at >= rules.bulk_max_queued_s:
             self._stats.note("dropped")
             log.warning("channel busy; dropped a Bulk packet from %s", pending.role)
+            self._note_refused(pending.role, "channel_busy", pending.klass)
             return TxResult("channel_busy")
         if queue.full():
             self._stats.note("dropped")
             log.warning("channel busy and queue full; dropped a Bulk packet from %s", pending.role)
+            self._note_refused(pending.role, "queue_full", pending.klass)
             return TxResult("queue_full")
         queue.put(pending)
         if not pending.held:

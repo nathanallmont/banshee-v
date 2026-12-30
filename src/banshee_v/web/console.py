@@ -21,6 +21,7 @@ from banshee_v.switch import TxResult
 if TYPE_CHECKING:
     from banshee_v.control import Control
     from banshee_v.echoes import EchoTracker
+    from banshee_v.monitor import Monitor
 
 
 Split = Callable[..., dict[Class, float]]
@@ -94,6 +95,7 @@ class Console:
         self.link = link  # Item 22: another banshee-v site.
         self.files = FileShare(self.data)  # Item 21.
         self.data.on_message(self.files.heard, self._sends_files)
+        self.monitor: Monitor | None = None  # Item 24: alerts, history and this computer.
         self.modem = "starting"  # Set by the service's health loop.
         self.no_amplifier = False  # The radio has said it has no receive amplifier.
 
@@ -167,6 +169,11 @@ class Console:
         for name in self.role_names():
             known |= getattr(role_of(name), "nodes_known", dict)()
         return known
+
+    def node_name(self, name: str) -> str:
+        """A role as people know it: its node's name, else its own."""
+        spec = next((r for r in self.settings.roles if r.name == name), None)
+        return (self._node_name(name, spec.node_name) if spec is not None else "") or name
 
     def _node_name(self, name: str, saved: str) -> str:
         role = getattr(self._manager, "role", lambda _: None)(name)
@@ -246,6 +253,8 @@ class Console:
                     "airtime_s": round(figures.get("airtime_s", 0.0), 2),
                     "airtime_share_s": round(role.share * settings.window_s, 2),
                     "airtime_by_class": self._split(role.name),
+                    # Item 24 AC4.
+                    "refused_hour": self.monitor.refused_hour(role.name) if self.monitor else None,
                     "stale": bool(figures.get("stale", False)),
                     "advert_interval_hours": role.advert_interval_hours,
                     "max_hops": role.max_hops,
@@ -296,6 +305,8 @@ class Console:
             "files": self._files(),
             "link": self.link.snapshot() if self.link is not None else None,
             "roles": roles,
+            "alerts": self.monitor.snapshot() if self.monitor is not None else None,
+            "host": self.monitor.host_now() if self.monitor is not None else None,
         }
 
     def _sends_files(self, name: str) -> bool:

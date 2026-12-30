@@ -6,6 +6,7 @@ import ipaddress
 from html import escape
 from typing import Any
 
+from banshee_v.alerts import AlertRules
 from banshee_v.channel_keys import MAX_NAME
 from banshee_v.site_link import PORT
 from banshee_v.web.forms import choice, field, form, hidden
@@ -15,6 +16,13 @@ from banshee_v.web.manage_pages import (
     airtime_editor,
     radio_editor,
     role_editor,
+)
+from banshee_v.web.monitor_pages import (
+    alert_list,
+    host_charts,
+    host_tiles,
+    role_charts,
+    rules_form,
 )
 from banshee_v.web.pages import block
 
@@ -33,6 +41,8 @@ ICONS = {
     "link": '<path d="M9.5 14.5l5-5M8 11l-2.5 2.5a3.5 3.5 0 0 0 5 5L13 16"/>'
     '<path d="M16 13l2.5-2.5a3.5 3.5 0 0 0-5-5L11 8"/>',
     "files": '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M12 17v-6M9.5 13.5 12 11l2.5 2.5"/>',
+    "alerts": '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21h4M12 3v2"/>',
+    "history": '<path d="M4 4v16h16"/><path d="m7.5 15 3.5-4.5 3 2.5 4.5-6"/>',
     "add": '<path d="M12 6v12M6 12h12"/>',
     "admin": '<rect x="5" y="10" width="14" height="10" rx="2"/>'
     '<path d="M8.5 10V7a3.5 3.5 0 0 1 7 0v3"/>',
@@ -98,7 +108,8 @@ def _role_tile(role: dict[str, Any], csrf: str) -> str:
         f"{escape(str(role['node_name'] or name))}</span>"
         f'<span class="device-sub" data-f="sub">{escape(name)}</span>'
         '<span class="level"><span data-f="level"></span></span>'
-        '<span class="device-air" data-f="air"></span></div>'
+        '<span class="device-air"><span data-f="air"></span>'
+        '<span class="refusals" data-f="refused" hidden></span></span></div>'
     )
 
 
@@ -150,6 +161,7 @@ def _role_panel(
             '<option value="flood">Flood (across the mesh)</option></select>'
             '<button type="submit">Send advert</button></form>'
         )
+    kept = role_charts(name) if role.get("refused_hour") is not None else ""
     facts = (
         '<dl class="facts">'
         + _app_address(role, host)
@@ -175,11 +187,13 @@ def _role_panel(
             if role["kind"] == "app"
             else ""
         )
+        + '<div class="wide"><dt>Sends refused, last hour</dt>'
+        '<dd data-f="refused_hour">-</dd></div>'
         + '<div class="wide"><dt>Airtime by class</dt><dd data-f="airtime_by_class">-</dd></div>'
         + '<div class="wide"><dt>Repeaters</dt><dd data-f="repeaters">-</dd></div>'
         + "</dl>"
     )
-    inner = _connections(role, csrf) + facts + advert + role_editor(role, csrf, version)
+    inner = _connections(role, csrf) + facts + kept + advert + role_editor(role, csrf, version)
     return _panel(f"role-{name}", name, inner, tag=str(role["kind"]), role=name)
 
 
@@ -473,6 +487,31 @@ def _link(csrf: str, host: str | None) -> str:
     )
 
 
+def _alerts(rules: AlertRules, csrf: str, version: str | None) -> str:
+    """Item 24: what is wrong now, in sight at the top; the rest on opening."""
+    return (
+        '<ul class="alerts-now" data-list="alerts-now" role="status" aria-live="polite" hidden>'
+        "</ul>"
+        '<button type="button" class="fold" data-opens="alerts" aria-expanded="false">'
+        f'<span class="fold-icon">{icon("alerts")}</span><span class="fold-title">Alerts</span>'
+        '<span class="fold-note always" data-f="alerts-note">none now</span></button>'
+        + _panel("alerts", "Alerts", alert_list() + rules_form(rules, csrf, version))
+    )
+
+
+def _host() -> str:
+    """Item 24 AC11, AC12."""
+    return (
+        '<div class="section-head"><h2>This computer</h2></div>'
+        + host_tiles()
+        + '<button type="button" class="fold" data-opens="host" aria-expanded="false">'
+        f'<span class="fold-icon">{icon("history")}</span>'
+        '<span class="fold-title">This computer over time</span>'
+        '<span class="fold-note">up to 30 days</span></button>'
+        + _panel("host", "This computer", host_charts())
+    )
+
+
 def _panel(key: str, title: str, inner: str, *, tag: str = "", role: str = "") -> str:
     owner = f' data-role="{escape(role)}"' if role else ""
     return (
@@ -490,6 +529,7 @@ def console_body(
     has_guest: bool = False,
     free_ports: list[int] | None = None,
     host: str | None = None,
+    rules: AlertRules | None = None,
 ) -> str:
     """host: this computer's address as the browser reached it, for the app's connect line."""
     if snapshot is None:
@@ -525,11 +565,20 @@ def console_body(
         if editable
         else ""
     )
+    alerts = (
+        _alerts(rules or AlertRules(), csrf, version if editable else None)
+        if snapshot.get("alerts") is not None
+        else ""
+    )
     return (
-        strip + radio + '<section class="section"><div class="section-head"><h2>Roles</h2>'
+        strip
+        + radio
+        + (f'<section class="section">{alerts}</section>' if alerts else "")
+        + '<section class="section"><div class="section-head"><h2>Roles</h2>'
         '<span class="section-note" data-f="roles-note">tap a role for its settings</span></div>'
         f'<div class="device-grid">{tiles}</div>{panels}</section>'
         + f'<section class="section">{_savings()}</section>'
+        + (f'<section class="section">{_host()}</section>' if alerts else "")
         + f'<section class="section">{_checks(csrf)}</section>'
         + (f'<section class="section">{_data(snapshot, csrf)}</section>' if editable else "")
         + (f'<section class="section">{_files(snapshot, csrf)}</section>' if editable else "")

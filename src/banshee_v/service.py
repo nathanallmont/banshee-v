@@ -28,8 +28,11 @@ from banshee_v.control import Control
 from banshee_v.data_link import DataLink
 from banshee_v.echoes import EchoTracker
 from banshee_v.files import write_atomic
+from banshee_v.history import History
+from banshee_v.host import Host
 from banshee_v.known_paths import KnownPaths
 from banshee_v.marker import MARKED_NODES
+from banshee_v.monitor import Monitor
 from banshee_v.packed_chat import PackedPeers
 from banshee_v.relay_watch import RelayWatch
 from banshee_v.repeater_checks import RepeaterChecks, signal_levels
@@ -218,6 +221,15 @@ async def run_service(
             own_keys=data.own_keys,
             we_sent=OWN_PACKETS.is_ours,
         )
+    if settings.history_file is not None:  # Item 24: kept across radio restarts.
+        console.monitor = Monitor(
+            History(settings.history_file),
+            rules=lambda: console.settings.alerts,
+            modem=lambda: console.modem,
+            name_of=console.node_name,
+            clean=stop.is_set,
+            read_host=Host(settings.history_file.parent).read,
+        )
     admin: list[Any] = []  # The admin screen's runner, once started; it outlives radio restarts.
     background = [
         asyncio.create_task(echoes.keep_flushed()),
@@ -225,6 +237,8 @@ async def run_service(
         asyncio.create_task(console.files.run()),
         *([asyncio.create_task(console.link.run())] if console.link is not None else []),
     ]
+    if console.monitor is not None:
+        background.append(asyncio.create_task(console.monitor.run()))
     if routes is not None:
         background.append(asyncio.create_task(routes.keep_written()))
     if watch is not None:
@@ -317,6 +331,7 @@ async def _run_radio(
         ),
         on_heard=on_heard(echoes, routes, console.checks, console.data, watch, console.link),
         listen=settings.listen_rules,
+        on_refused=console.monitor.refused if console.monitor is not None else None,
     )
     manager = RoleManager(switch, roles, stale_after_s=settings.stale_after_s)
     console.attach(
@@ -327,6 +342,8 @@ async def _run_radio(
         switch.listen_stats,
         floods_avoided,
     )
+    if console.monitor is not None:
+        console.monitor.attach(manager.health, budget)
     hash_mode = path_hash_mode(settings)
     console.data.attach(
         manager.send_as,
@@ -387,6 +404,8 @@ async def _run_radio(
     finally:
         console.modem = "restarting"
         console.detach()
+        if console.monitor is not None:
+            console.monitor.detach()
         if control is not None:
             await control.detach()
         await manager.stop_all()

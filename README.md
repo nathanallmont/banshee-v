@@ -23,6 +23,7 @@ A hypervisor for MeshCore: run several MeshCore nodes (companions, room servers,
 | App settings | Settings changed from the MeshCore app on a room server or repeater are kept across restarts                     |
 | Repeater checks | Find the repeaters in direct range and see how good the signal is both ways                                    |
 | Radio savings | The home page shows the bytes, airtime and floods saved in the last 24 hours                                     |
+| Alerts and history | The home page says when something is wrong (a share used up, a silent node, a lost radio, a hot or underpowered computer) and keeps 30 days of charts per node and for the computer: [Alerts and history](#alerts-and-history) |
 | Files         | Small files and shrunken photos between banshee-v systems, sent only when someone asks for them                  |
 | Site link    | Two banshee-v sites joined over the internet: direct messages between their nodes use no airtime, and go by radio when the link is down: [Site link](#site-link) |
 | Apps         | A program on the same computer can be its own node, with its own token: [APP-INTERFACE.md](APP-INTERFACE.md). Two to try: [MeshNameBot](https://github.com/nathanallmont/MeshNameBot) puts names to nodes, [MeshMailBot](https://github.com/nathanallmont/MeshMailBot) keeps messages for people whose node is off |
@@ -160,6 +161,26 @@ With an `[admin]` table in the settings, open `https://<host>:8443/` from a brow
 | Signing in | Five wrong passwords from one address lock that address out for 15 minutes; the host itself (`https://localhost:8443/`) is never locked out |
 | Keys and backups | Showing or downloading a private key, or a companion's backup, asks for the admin password again. The MeshCore app can't copy a companion's private key over the network, only from this computer |
 | Sessions | Changing the password signs out every other browser; any session ends after 12 hours unused or 7 days at most |
+
+### Alerts and history
+
+With the admin screen on, banshee-v keeps a record of every minute for 30 days in `history.db` beside the admin file: what each node heard, sent and had refused, its airtime, and the computer's CPU, memory, temperature and free storage. Tap a node, or "This computer over time", for the charts. It is saved every 10 minutes, so a power cut can lose up to the last 10 minutes.
+
+Alerts show at the top of the home page, once when the trouble starts, and clear once it has been gone for 5 minutes. They are shown only there; nothing is sent. Change the rules under Alerts, or in the settings file:
+
+| `[alerts]` setting | Alerts when | Unless set |
+| ------------------ | ----------- | ---------- |
+| `share_percent` | a node has used this much of its own airtime share | 95 |
+| `total_percent` | the whole radio has used this much of its hourly airtime | 90 |
+| `quiet_minutes` | a node has heard and sent nothing for this long | the `[health]` table's `stale_after_s` |
+| `hot_c` | the computer is this hot, in °C | 75 |
+| `disk_free_percent` | less than this much storage is free | 10 |
+| `radio` | the radio is lost or not answering | true |
+| `crash` | a node stops by itself | true |
+| `restart` | banshee-v restarts | true |
+| `power` | the power supply is too weak, or the computer is slowed down (Raspberry Pi) | true |
+
+0 or false turns a rule off. banshee-v 0.5.0 and earlier won't start with an `[alerts]` table in the settings: take it out before going back to one of those.
 
 ## Reading banshee-v's figures from another program
 
