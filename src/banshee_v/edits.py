@@ -20,6 +20,9 @@ Edit = Callable[[Raw], None]
 KINDS = ("companion", "room_server", "repeater", "app")
 ADVERT_HOURS = 12  # A new repeater's or app's flood advert, twice a day until changed.
 REPEATER_TEMPLATE = "repeater.yaml.template"
+ROOM_TEMPLATE = "room-server.yaml.template"
+# Where the installer puts the program that runs room servers and repeaters.
+GUEST_PYTHON = "/opt/banshee-v/guest-venv/bin/python"
 
 
 def role_entry(raw: Raw, name: str) -> dict[str, Any]:
@@ -148,6 +151,40 @@ def _folders(settings: Settings) -> tuple[Path, Path]:
     return keys, states[0] if states else keys.parent / "state"
 
 
+def guests_ready(settings: Settings) -> bool:
+    """Whether a room server or repeater can be added: there is one to copy, or the installer's."""
+    if any(r.kind == "guest" for r in settings.roles):
+        return True
+    folder = _folders(settings)[0].parent
+    needed = (Path(GUEST_PYTHON), folder / ROOM_TEMPLATE, folder / REPEATER_TEMPLATE)
+    return all(path.exists() for path in needed)
+
+
+def _guest_files(settings: Settings, kind: str, name: str) -> tuple[list[str], Path, Path]:
+    """A new guest's command, template and config: like the first guest's, or the installer's."""
+    model = next((r for r in settings.roles if r.kind == "guest"), None)
+    if model is None:
+        if not guests_ready(settings):
+            raise ValueError(
+                "the program for room servers and repeaters is not installed;"
+                " run deploy/install.sh again and look for an error"
+            )
+        folder = _folders(settings)[0].parent
+        command = [GUEST_PYTHON, "-m", "repeater.main", "--config", "{{config_file}}"]
+        template = folder / (REPEATER_TEMPLATE if kind == "repeater" else ROOM_TEMPLATE)
+        return command, template, folder / f"{name}.yaml"
+    if model.config_template is None:
+        raise ValueError("the room server or repeater to copy has no template")
+    template = model.config_template
+    if kind == "repeater":
+        template = template.with_name(REPEATER_TEMPLATE)
+    elif model.send_rule == "repeater":
+        template = template.with_name(ROOM_TEMPLATE)
+    if template != model.config_template and not template.exists():
+        raise ValueError(f"the {kind.replace('_', ' ')} needs {template} on this host")
+    return list(model.command), template, _config_file(model.config_file, name)
+
+
 def files_kept(settings: Settings, name: str) -> bool:
     """Whether a role removed earlier left its key or state under this name."""
     keys, state = _folders(settings)
@@ -188,21 +225,14 @@ def add_role(
             advert_interval_hours=ADVERT_HOURS,
         )
     else:
-        model = next((r for r in settings.roles if r.kind == "guest"), None)
-        if model is None or model.config_template is None:
-            raise ValueError("a room server is added by copying one already set up by hand")
-        template = model.config_template
-        if kind == "repeater":
-            template = template.with_name(REPEATER_TEMPLATE)
-            if not template.exists():
-                raise ValueError(f"the repeater needs {template} on this host (see the runbook)")
+        command, template, config = _guest_files(settings, kind, name)
         entry.update(
             kind="guest",
             host_key_file=str(keys / f"{name}-host.key"),
             token_file=str(keys / f"{name}.token"),
-            command=list(model.command),
+            command=command,
             config_template=str(template),
-            config_file=str(_config_file(model.config_file, name)),
+            config_file=str(config),
             send_rule="repeater" if kind == "repeater" else "room_server",
         )
         if kind == "repeater":
