@@ -75,7 +75,7 @@ def test_ac5_a_radio_that_is_gone_is_one_alert_and_leaves_quiet_roles_undecided(
 def test_while_the_radio_restarts_only_the_host_is_judged() -> None:
     hot = HostReading(temperature=80.0, disk_free=40.0, low_power=False)
     found, unknown = conditions(RULES, view(modem="restarting", roles=None, host=hot))
-    assert found == {("hot", ""): "This computer is hot: 80 °C"}
+    assert found == {("hot", ""): "The host computer is hot: 80 °C"}
     assert unknown == {"share", "quiet", "crash", "radio", "total"}
 
 
