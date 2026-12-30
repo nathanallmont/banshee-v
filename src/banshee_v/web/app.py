@@ -12,7 +12,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from banshee_v import isolation, ports
+from banshee_v import edits, isolation, ports
 from banshee_v.network import home_network
 from banshee_v.repeater_checks import CheckRefusedError
 from banshee_v.roles import AdvertRefusedError
@@ -213,7 +213,9 @@ async def console_page(request: web.Request) -> web.StreamResponse:
     control = console.control if console is not None else None
     version = None
     free: list[int] = []
+    has_guest = False
     if control is not None:
+        has_guest = await asyncio.to_thread(edits.guests_ready, control.settings)
         free = await asyncio.to_thread(ports.suggest, control.settings)
         try:
             version = await asyncio.to_thread(control.version)
@@ -224,7 +226,7 @@ async def console_page(request: web.Request) -> web.StreamResponse:
         request[CSRF],
         version,
         editable=control is not None,
-        has_guest=control is not None and any(r.kind == "guest" for r in control.settings.roles),
+        has_guest=has_guest,
         free_ports=free,
         host=_reached_at(request),
     )

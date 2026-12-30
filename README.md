@@ -80,9 +80,11 @@ You need a Raspberry Pi or other computer running Debian 12 or later, Raspberry 
 
 If it doesn't start, `sudo journalctl -u banshee-v -n 30` says why. "The modem did not start" means it can't reach the board: check the cable and `device`.
 
-### The first room server or repeater
+### Room servers and repeaters
 
-The admin screen can add a room server or repeater only once there is one to copy, so the first room server goes in the settings file. Add this at the end, then `sudo systemctl restart banshee-v`:
+Add them with "Add role" on the admin screen.
+
+**In 0.4.0 only,** the screen offers them once there is one to copy, so the first room server goes in the settings file. Add this at the end, then `sudo systemctl restart banshee-v`:
 
 ```toml
 [[roles]]

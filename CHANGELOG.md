@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Admin screen: the first room server or repeater can be added there on a new install; before, one had to be set up by hand first. A room server added when only a repeater exists no longer gets the repeater's settings.
 - Mesh map: another person's repeater is no longer taken for yours after your repeater passes on its advert, so messages by way of it use the known route again instead of flooding.
 - Backups: a companion with a channel added or deleted in the MeshCore app can be backed up; before, the export said the backup was damaged.
 - Files: a file offered again under a new name shows it, "Paused" goes when pieces arrive again, and a request is no longer dropped when an earlier piece of ours goes out late.
