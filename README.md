@@ -33,32 +33,95 @@ Status: live on one home radio, a Heltec V4 on a Raspberry Pi. To run it yoursel
 
 ## Install and update
 
-On a Debian or Raspberry Pi OS host with `git`, `python3-venv` and `polkitd`, take a release from [Releases](https://github.com/nathanallmont/banshee-v/releases) and check it before installing (replace `X.Y.Z`; the last check needs the GitHub CLI `gh`):
+You need a Raspberry Pi or other computer running Debian 12 or later, Raspberry Pi OS or Ubuntu 24.04, always on, and a LoRa board on a USB cable. Attach the board's antenna before you power it.
 
-```
-curl -LO https://github.com/nathanallmont/banshee-v/releases/download/vX.Y.Z/banshee-v-X.Y.Z.tar.gz
-curl -LO https://github.com/nathanallmont/banshee-v/releases/download/vX.Y.Z/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS
-gh attestation verify banshee-v-X.Y.Z.tar.gz --repo nathanallmont/banshee-v
-tar -xzf banshee-v-X.Y.Z.tar.gz && cd banshee-v-X.Y.Z
+1. **Put the modem software on the board.** Use openHop's [browser flasher](https://flasher.openhop.dev/); its [guide](https://github.com/openhop-dev/openhop_modem) lists the boards. This replaces what is on the board. On a board with Wi-Fi, this software opens a setup network with no password (`openHop-Modem-...`); for a Heltec V4, `firmware/build-usb-only.sh` here builds it with Wi-Fi off. For a board running MeshCore's own modem software, see [Use a MeshCore radio](#use-a-meshcore-radio).
+2. **Install what banshee-v needs**, on the computer:
+
+   ```
+   sudo apt update
+   sudo apt install curl git python3-venv python3-dev build-essential polkitd
+   ```
+
+3. **Download the latest [release](https://github.com/nathanallmont/banshee-v/releases)** and check it (change the version if there is a newer one):
+
+   ```
+   V=0.4.0
+   curl -LO https://github.com/nathanallmont/banshee-v/releases/download/v$V/banshee-v-$V.tar.gz
+   curl -LO https://github.com/nathanallmont/banshee-v/releases/download/v$V/SHA256SUMS
+   sha256sum -c --ignore-missing SHA256SUMS
+   tar -xzf banshee-v-$V.tar.gz && cd banshee-v-$V
+   ```
+
+   It should say `OK`. That proves the download is whole. To prove too that GitHub built it from that version's tag, sign in to the GitHub CLI and run `gh attestation verify banshee-v-$V.tar.gz --repo nathanallmont/banshee-v` in the folder you downloaded it to.
+4. **Plug the board in and install:**
+
+   ```
+   sudo bash deploy/install.sh
+   ```
+
+   If it stops with an error, put that right and run it again.
+5. **Edit the settings** with `sudo nano /etc/banshee-v/banshee-v.toml`:
+
+   | Setting | What to do |
+   | ------- | ---------- |
+   | `[radio]` | Must match the mesh near you and your local limits **before the first start**. It comes set for the UK and EU narrow preset |
+   | `device` under `[modem]` | The board's port. `ls /dev/serial/by-id/` shows it; put `/dev/serial/by-id/` in front of the name. If it isn't `/dev/ttyACM0`, run step 4 again after saving |
+   | `[admin]`, at the end | Take the `# ` off the start of `[admin]` and the four lines below it, to turn the admin screen on |
+
+6. **Start it**, now and whenever the computer starts:
+
+   ```
+   sudo systemctl enable --now banshee-v
+   ```
+
+7. **Open the admin screen.** Get the setup code with `sudo journalctl -u banshee-v | grep "setup code"`, open `https://<the computer's address>:8443/` on your home network, accept the certificate warning ([check it first](#the-admin-screen)) and choose a password.
+8. **Connect the MeshCore app.** On the companion's tile, turn on phone access and add your phone's IP address. In the app, connect over Wi-Fi to the address and port the tile shows.
+
+If it doesn't start, `sudo journalctl -u banshee-v -n 30` says why. "The modem did not start" means it can't reach the board: check the cable and `device`.
+
+### The first room server or repeater
+
+The admin screen can add a room server or repeater only once there is one to copy, so the first room server goes in the settings file. Add this at the end, then `sudo systemctl restart banshee-v`:
+
+```toml
+[[roles]]
+name = "room"
+kind = "guest"
+send_rule = "room_server"
+share = 0.02
+port = 5020
+node_name = "My room"
+key_file = "/etc/banshee-v/keys/room.key"
+host_key_file = "/etc/banshee-v/keys/room-host.key"
+token_file = "/etc/banshee-v/keys/room.token"
+command = ["/opt/banshee-v/guest-venv/bin/python", "-m", "repeater.main", "--config", "{{config_file}}"]
+config_template = "/etc/banshee-v/room-server.yaml.template"
+config_file = "/etc/banshee-v/room.yaml"
 ```
 
-`sha256sum` proves the download is whole; `gh attestation verify` proves GitHub's CI built it from that version's tag. Each release also carries the Python package (`banshee_v-X.Y.Z-py3-none-any.whl`) for anyone building on banshee-v. Then, in the unpacked folder (or a copy of this repository), as root:
+It stops with an error until it has passwords: set both on its tile, and it starts. After that, "Add role" on the admin screen offers room servers and repeaters.
+
+### Updating
+
+Download and check the new release (step 3), then in its folder:
 
 ```
 sudo bash deploy/install.sh
 sudo systemctl restart banshee-v
 ```
 
-The same two commands install banshee-v the first time and update it later. The installer:
+Your settings, keys and nodes are kept. [CHANGELOG.md](CHANGELOG.md) says what is new and anything to do first.
+
+### What the installer does
 
 | Step | What |
 | ---- | ---- |
 | banshee-v | Into `/opt/banshee-v/venv`, every package hash-checked (`requirements.lock`) |
 | Room servers and repeaters | Their program, openhop_repeater, into `/opt/banshee-v/guest-venv` at the versions in `deploy/guest.lock`; reinstalled only when that file changes |
 | Templates | `room-server.yaml.template` and `repeater.yaml.template` in `/etc/banshee-v`, only when missing |
-| Settings | `/etc/banshee-v/banshee-v.toml` from the example, only when missing; edit it, then `systemctl enable --now banshee-v` |
-| Modem | A udev rule so only banshee-v uses the USB modem |
+| Settings | `/etc/banshee-v/banshee-v.toml` from the example, only when missing |
+| Modem | A udev rule so only banshee-v uses the USB modem, when the board is plugged in |
 | Room servers and repeaters, kept apart | The user `banshee-v-guest`, the folder `/var/lib/banshee-v-guests`, the unit `banshee-v-guest@.service` and a polkit rule that lets banshee-v start and stop those units only (below) |
 
 **Room servers and repeaters run as their own user.** They run openhop_repeater, which reads packets from anyone on the mesh, so each runs as `banshee-v-guest` in its own unit (`systemctl status banshee-v-guest@<role>`, `journalctl -u banshee-v-guest@<role>`). It sees only its own config and database in `/var/lib/banshee-v-guests`; banshee-v's keys, settings and admin password are out of its reach, and the companion and admin screen refuse its connections. banshee-v keeps its own copy of each guest's config (the role's `config_file`), hands it over before each start and takes back what the MeshCore app changed. In this mode a guest's `command` setting is not used: the unit runs `/opt/banshee-v/guest-venv`. The first install with this moves each guest's database to `/var/lib/banshee-v-guests/<role>`, stopping banshee-v while it does. Without the installer (development, other systems) guests run as banshee-v's own user, and banshee-v says so in its log.
@@ -116,7 +179,7 @@ With an `[admin]` table in the settings, open `https://<host>:8443/` from a brow
 
 ## Reading banshee-v's figures from another program
 
-Another program on the same host may read three files, read-only, once its user is in the group `banshee-v-read` (the installer makes the group; add a reader with `sudo usermod -aG banshee-v-read <user>`, then restart that program). Every other banshee-v file stays banshee-v's alone.
+Another program on the same host may read four files, read-only, once its user is in the group `banshee-v-read` (the installer makes the group; add a reader with `sudo usermod -aG banshee-v-read <user>`, then restart that program). Every other banshee-v file stays banshee-v's alone.
 
 | File | What it holds | Stable fields |
 | ---- | ------------- | ------------- |
