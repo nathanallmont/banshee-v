@@ -46,7 +46,7 @@ You need a Raspberry Pi or other computer running Debian 12 or later, Raspberry 
 3. **Download the latest [release](https://github.com/nathanallmont/banshee-v/releases)** and check it (change the version if there is a newer one):
 
    ```
-   V=0.4.0
+   V=0.5.0
    curl -LO https://github.com/nathanallmont/banshee-v/releases/download/v$V/banshee-v-$V.tar.gz
    curl -LO https://github.com/nathanallmont/banshee-v/releases/download/v$V/SHA256SUMS
    sha256sum -c --ignore-missing SHA256SUMS
@@ -84,25 +84,7 @@ If it doesn't start, `sudo journalctl -u banshee-v -n 30` says why. "The modem d
 
 Add them with "Add role" on the admin screen.
 
-**In 0.4.0 only,** the screen offers them once there is one to copy, so the first room server goes in the settings file. Add this at the end, then `sudo systemctl restart banshee-v`:
-
-```toml
-[[roles]]
-name = "room"
-kind = "guest"
-send_rule = "room_server"
-share = 0.02
-port = 5020
-node_name = "My room"
-key_file = "/etc/banshee-v/keys/room.key"
-host_key_file = "/etc/banshee-v/keys/room-host.key"
-token_file = "/etc/banshee-v/keys/room.token"
-command = ["/opt/banshee-v/guest-venv/bin/python", "-m", "repeater.main", "--config", "{{config_file}}"]
-config_template = "/etc/banshee-v/room-server.yaml.template"
-config_file = "/etc/banshee-v/room.yaml"
-```
-
-It stops with an error until it has passwords: set both on its tile, and it starts. After that, "Add role" on the admin screen offers room servers and repeaters.
+A new one starts once both its passwords are set.
 
 ### Updating
 
