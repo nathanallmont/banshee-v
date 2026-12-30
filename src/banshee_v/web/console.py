@@ -13,6 +13,7 @@ from banshee_v.file_codec import MAX_FILE_BYTES, PIECE_ROOM, FileError
 from banshee_v.file_share import FileShare
 from banshee_v.repeater_checks import CheckRefusedError, RepeaterChecks, signal_levels
 from banshee_v.reports import Reports
+from banshee_v.roles_off import RolesOff
 from banshee_v.savings import DAY_S, HOUR_S
 from banshee_v.settings import Settings
 from banshee_v.site_link import SiteLink
@@ -96,6 +97,7 @@ class Console:
         self.files = FileShare(self.data)  # Item 21.
         self.data.on_message(self.files.heard, self._sends_files)
         self.monitor: Monitor | None = None  # Item 24: alerts, history and this computer.
+        self.roles_off = RolesOff()  # Kept across restarts; the service gives it its file.
         self.modem = "starting"  # Set by the service's health loop.
         self.no_amplifier = False  # The radio has said it has no receive amplifier.
 
@@ -350,7 +352,10 @@ class Console:
         """Start, stop or restart one role; KeyError for an unknown role or action."""
         if action not in ACTIONS or name not in self.role_names():
             raise KeyError(name)
-        await getattr(self._manager_now(), action)(name)
+        manager = self._manager_now()
+        # Noted first, so a start of all roles now under way leaves it as asked.
+        await self.roles_off.note(name, off=action == "stop")
+        await getattr(manager, action)(name)
 
     async def advert(self, name: str, route: str) -> None:
         """AC13: zero-hop or flood; KeyError if unknown, AdvertRefusedError with the reason."""

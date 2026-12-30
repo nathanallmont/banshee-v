@@ -38,6 +38,7 @@ from banshee_v.radio_ok import RadioOk
 from banshee_v.relay_watch import RelayWatch
 from banshee_v.repeater_checks import RepeaterChecks, signal_levels
 from banshee_v.roles import Role, RoleManager
+from banshee_v.roles_off import RolesOff
 from banshee_v.route_map import RouteMap
 from banshee_v.send_rules import HEARD_FLOODS, OWN_PACKETS, SKIP_WINDOW_S, DirectSends
 from banshee_v.settings import Settings, load_settings
@@ -203,6 +204,7 @@ async def run_service(
         checks=checks,
         link=SiteLink(file_for(settings).parent, software=device_version()),
     )
+    console.roles_off = RolesOff(settings.roles_off_file)
     apps.link = console.link
     apps.data, apps.figures = console.data, console.snapshot
     apps.mesh_map = routes.report if routes is not None else None
@@ -337,7 +339,9 @@ async def _run_radio(
         listen=settings.listen_rules,
         on_refused=console.monitor.refused if console.monitor is not None else None,
     )
-    manager = RoleManager(switch, roles, stale_after_s=settings.stale_after_s)
+    manager = RoleManager(
+        switch, roles, stale_after_s=settings.stale_after_s, off=console.roles_off
+    )
     console.attach(
         manager,
         settings,
@@ -375,7 +379,8 @@ async def _run_radio(
         if settings.admin is not None and not admin:
             admin.extend(await start_admin(settings.admin, console))
         notify("READY=1")
-        log.info("started with roles %s", ", ".join(roles))
+        on = [name for name in roles if name not in console.roles_off]
+        log.info("started with roles %s", ", ".join(on) or "none, all are off")
         while not stop.is_set() and not restart.is_set():
             modem_ok = await _modem_ok(radio)
             lost = radio_lost(radio)
