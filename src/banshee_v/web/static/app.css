@@ -1313,3 +1313,26 @@ button.tile:hover {
     display: block;
   }
 }
+
+/* The copyright line: level with the page's content, at the foot of even a short page. */
+body {
+  display: flex;
+  flex-direction: column;
+}
+main,
+footer {
+  box-sizing: border-box;
+  width: 100%;
+}
+footer {
+  max-width: 1152px;
+  margin: auto auto 0;
+  padding: 0 20px 28px;
+  font-size: 13px;
+  color: var(--hi-text-dim);
+}
+@media (max-width: 520px) {
+  footer {
+    padding: 0 14px 20px;
+  }
+}

@@ -17,6 +17,7 @@ from banshee_v.connections import App, Connections
 from banshee_v.known_paths import KnownPaths
 from banshee_v.link_sends import Link
 from banshee_v.packed_chat import PackedPeers
+from banshee_v.roles_off import RolesOff
 from banshee_v.switch import RadioSwitch, TxResult, VirtualRadio
 
 log = logging.getLogger(__name__)
@@ -57,11 +58,14 @@ class RoleManager:
         *,
         stale_after_s: float,
         clock: Callable[[], float] = time.monotonic,
+        off: RolesOff | None = None,
     ) -> None:
+        """off: the roles their owner switched off, which start_all leaves off."""
         self._switch = switch
         self._roles = dict(roles)
         self._stale_after_s = stale_after_s
         self._clock = clock
+        self._off = off or RolesOff()
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._radios: dict[str, VirtualRadio] = {}
         self._crashed: set[str] = set()
@@ -210,6 +214,8 @@ class RoleManager:
             self._roles[name] = role
             if running or start:
                 self._start(name)
+        if start:
+            await self._off.note(name, off=False)
 
     async def remove(self, name: str) -> None:
         """Stop a role and forget it; its key and state files stay where they are."""
@@ -220,10 +226,16 @@ class RoleManager:
         self._advert_at.pop(name, None)
         self._flood_at.pop(name, None)
         self.advert_sent.pop(name, None)
+        await self._off.note(name, off=False)
 
     async def start_all(self) -> None:
-        for name in self._roles:
-            await self.start(name)
+        """Every role but those their owner switched off, also while this runs."""
+        await self._off.only(self._roles)
+        for name in list(self._roles):
+            if name in self._off:
+                log.info("role %s stays off", name)
+            else:
+                await self.start(name)
 
     async def stop_all(self) -> None:
         for name in list(self._roles):

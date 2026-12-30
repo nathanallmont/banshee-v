@@ -16,6 +16,7 @@ from banshee_v.web import auth
 from banshee_v.web.app import build_app, home_only
 from banshee_v.web.auth import MAX_FAILURES, AdminStore, Lockout, Sessions
 from banshee_v.web.keys import COOKIE
+from banshee_v.web.pages import layout, setup_page, sign_in_page
 
 GOOD = "correct horse battery"
 Body = Callable[[TestClient[web.Request, web.Application], AdminStore], Awaitable[None]]
@@ -145,6 +146,12 @@ def test_the_pi_itself_signs_in_whatever_others_tried(tmp_path: Path) -> None:
         assert (await sign_in(client)).status == 303
 
     run(tmp_path, body)
+
+
+def test_every_screen_ends_with_the_copyright_line() -> None:
+    line = "<footer>© 2026 banshee-v</footer></body></html>"
+    for page in (setup_page("c"), sign_in_page("c"), layout("Console", "", wide=True)):
+        assert page.endswith(line)
 
 
 def test_pages_carry_strict_headers_and_no_internet_assets(tmp_path: Path) -> None:

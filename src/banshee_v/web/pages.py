@@ -59,7 +59,7 @@ def layout(title: str, body: str, *, wide: bool = False, script: str | None = No
         f'<link rel="stylesheet" href="{asset("harbour-ink.css")}">'
         f'<link rel="stylesheet" href="{asset("app.css")}">'
         f'{tail}</head><body><main class="{"wide" if wide else "narrow"}">'
-        f"{body}</main></body></html>"
+        f"{body}</main><footer>© 2026 banshee-v</footer></body></html>"
     )
 
 
