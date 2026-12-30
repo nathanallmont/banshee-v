@@ -136,6 +136,15 @@ function showRole(el, role, limit) {
   if (level) level.style.width = `${Math.min(100, used)}%`;
   const shown = used > 0 && used < 1 ? "<1" : Math.round(used);
   setText(el, "air", `airtime ${shown}%`);
+  // Item 24 AC4: sends refused in the last hour, on the tile only when there are any.
+  if (role.refused_hour !== null) {
+    setText(el, "refused_hour", String(role.refused_hour));
+    const refusals = el.querySelector('[data-f="refused"]');
+    if (refusals) {
+      setText(el, "refused", ` · ${role.refused_hour} refused`);
+      refusals.hidden = !role.refused_hour;
+    }
+  }
   if (el.classList.contains("device")) el.classList.toggle("lit", running);
   for (const button of el.querySelectorAll("[data-show]")) {
     const wanted = button.dataset.show === "running" ? running : !running;
@@ -697,6 +706,235 @@ function showSavings(savings) {
   put("busy", count(day.busy), count(hour.busy), "waited first");
 }
 
+// Item 24: alerts, this computer, and the charts. Names in alerts are set as text only.
+const when = (seconds) =>
+  new Date(seconds * 1000).toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "UTC",
+  });
+const times = (n) => (n > 1 ? ` · ${n} times` : "");
+function alertRow(a) {
+  const item = document.createElement("li");
+  const text = document.createElement("b");
+  text.textContent = a.text;
+  const at = document.createElement("span");
+  at.textContent =
+    a.cleared === null
+      ? `since ${when(a.started)}`
+      : a.cleared - a.started < 60
+        ? when(a.started) + times(a.count)
+        : `${when(a.started)} to ${when(a.cleared)}${times(a.count)}`;
+  item.append(text, at);
+  item.classList.toggle("on", a.cleared === null);
+  return item;
+}
+let alertsRevision = null;
+let alertsListed = null;
+function showAlerts(alerts) {
+  if (!alerts) return;
+  if (alerts.revision !== alertsRevision) {
+    alertsRevision = alerts.revision;
+    const now = document.querySelector('[data-list="alerts-now"]');
+    now.replaceChildren(...alerts.active.map(alertRow));
+    now.hidden = !alerts.active.length;
+    setText(document, "alerts-note", alerts.active.length ? `${alerts.active.length} now` : "none now");
+  }
+  listAlerts();
+}
+async function listAlerts() {
+  const panel = document.querySelector('[data-panel="alerts"]');
+  if (!panel || panel.hidden || alertsListed === alertsRevision) return;
+  const asked = (alertsListed = alertsRevision);
+  const list = panel.querySelector('[data-list="alerts"]');
+  try {
+    const response = await fetch("/alerts");
+    const { alerts } = await response.json();
+    if (asked !== alertsListed) return;
+    const none = document.createElement("li");
+    none.textContent = "None yet.";
+    list.replaceChildren(...(alerts.length ? alerts.map(alertRow) : [none]));
+  } catch {
+    if (asked === alertsListed) alertsListed = null; // Tried again with the next figures.
+  }
+}
+
+const gigabytes = (n) => (n / 1e9).toFixed(n < 1e10 ? 1 : 0);
+function duration(seconds) {
+  const hours = Math.floor(seconds / 3600);
+  if (hours >= 48) return `${Math.floor(hours / 24)} days`;
+  return hours ? `${hours} h` : `${Math.floor(seconds / 60)} min`;
+}
+function showHost(h) {
+  if (!h) return;
+  const put = (key, value, more, warn = false) => {
+    setText(document, `host-${key}`, value);
+    setText(document, `host-${key}-more`, more);
+    document.querySelector(`[data-host="${key}"]`)?.classList.toggle("warn", warn);
+  };
+  const figure = (n, unit) => (n === null ? "-" : `${Math.round(n)}${unit}`);
+  const missing = "not reported";
+  put("cpu", figure(h.cpu, "%"), "last minute");
+  put(
+    "memory",
+    figure(h.memory, "%"),
+    h.memory_total ? `of ${gigabytes(h.memory_total)} GB` : missing,
+  );
+  put("temperature", figure(h.temperature, " °C"), h.temperature === null ? missing : "processor");
+  const known = h.low_power !== null || h.throttled !== null;
+  put(
+    "power",
+    h.low_power ? "Weak" : h.throttled ? "Slowed" : known ? "OK" : "-",
+    h.low_power ? "supply too weak" : h.throttled ? "by heat or power" : known ? "full speed" : missing,
+    Boolean(h.low_power || h.throttled),
+  );
+  put("disk", figure(h.disk_free, "%"), h.disk_free_bytes === null ? missing : `${gigabytes(h.disk_free_bytes)} GB`);
+  put("uptime", h.uptime_s === null ? "-" : duration(h.uptime_s), h.uptime_s === null ? missing : "since it started");
+}
+
+const SVG = "http://www.w3.org/2000/svg";
+const PLOT = { width: 480, height: 120, left: 4, right: 476, top: 8, bottom: 112 };
+function draw(tag, attributes, parent) {
+  const el = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
+  parent.append(el);
+  return el;
+}
+const units = {
+  heard: (n) => n.toLocaleString("en-GB"),
+  sent: (n) => n.toLocaleString("en-GB"),
+  refused: (n) => n.toLocaleString("en-GB"),
+  airtime_s: (n) => `${n.toFixed(1)} s`,
+  cpu: (n) => `${n.toFixed(0)}%`,
+  memory: (n) => `${n.toFixed(0)}%`,
+  disk_free: (n) => `${n.toFixed(1)}%`,
+  temperature: (n) => `${n.toFixed(0)} °C`,
+};
+const counted = ["heard", "sent", "airtime_s", "refused"]; // Added up; the rest are readings.
+const perStep = { 5: "5 min", 60: "hour", 180: "3 hours" };
+function chart(figure, data, down) {
+  const key = figure.dataset.chart;
+  const values = data[key];
+  const say = units[key];
+  const known = values.filter((n) => n !== null);
+  const readout = figure.querySelector("[data-readout]");
+  const box = figure.querySelector("[data-plot]");
+  const label = figure.querySelector("figcaption span").textContent;
+  if (!known.length) {
+    readout.textContent = "nothing kept yet";
+    box.replaceChildren();
+    return;
+  }
+  const adds = counted.includes(key);
+  const most = Math.max(...known);
+  const least = Math.min(...known);
+  const total = known.reduce((sum, n) => sum + n, 0);
+  const summary = adds
+    ? `${say(total)} in all · most ${say(most)} in ${perStep[data.step_min]}`
+    : `${say(least)} to ${say(most)}`;
+  readout.textContent = summary;
+  // Counts start at 0; percentages run 0 to 100; heat gets a fixed span wide enough for any board.
+  const top = adds ? Math.max(most, 1) : key === "temperature" ? Math.max(100, most) : 100;
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", `0 0 ${PLOT.width} ${PLOT.height}`);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("tabindex", "0");
+  svg.setAttribute("aria-label", `${label}: ${summary}. Left and right arrows read each point.`);
+  const step = (PLOT.right - PLOT.left) / values.length;
+  const x = (i) => PLOT.left + (i + 0.5) * step;
+  const y = (n) => PLOT.bottom - (n / top) * (PLOT.bottom - PLOT.top);
+  data.down.forEach((off, i) => {
+    if (off)
+      draw("rect", { class: "off", x: PLOT.left + i * step, y: PLOT.top, width: step, height: PLOT.bottom - PLOT.top }, svg);
+  });
+  for (const part of [0, 0.5, 1]) {
+    const at = PLOT.bottom - part * (PLOT.bottom - PLOT.top);
+    draw("line", { class: part ? "grid" : "base", x1: PLOT.left, x2: PLOT.right, y1: at, y2: at }, svg);
+  }
+  // One line for each run of points, so a gap in the record stays a gap.
+  for (let i = 0; i < values.length; i++) {
+    if (values[i] === null) continue;
+    const from = i;
+    let line = "";
+    for (; i < values.length && values[i] !== null; i++)
+      line += `${line ? "L" : "M"}${x(i).toFixed(1)} ${y(values[i]).toFixed(1)}`;
+    if (i - from === 1) line += `h${Math.max(step, 2).toFixed(1)}`;
+    if (adds)
+      draw("path", { class: "area", d: `${line}L${x(i - 1).toFixed(1)} ${PLOT.bottom}L${x(from).toFixed(1)} ${PLOT.bottom}Z` }, svg);
+    draw("path", { class: "line", d: line }, svg);
+  }
+  const cursor = draw("line", { class: "cursor", y1: PLOT.top, y2: PLOT.bottom, visibility: "hidden" }, svg);
+  let at = null;
+  const read = (i) => {
+    at = i === null ? null : Math.max(0, Math.min(values.length - 1, i));
+    if (at === null) {
+      cursor.setAttribute("visibility", "hidden");
+      readout.textContent = summary;
+      return;
+    }
+    cursor.setAttribute("x1", x(at));
+    cursor.setAttribute("x2", x(at));
+    cursor.setAttribute("visibility", "visible");
+    const value = values[at] === null ? "nothing kept" : say(values[at]);
+    const off = data.down[at] ? ` · ${down}` : "";
+    readout.textContent = `${when(data.start + at * data.step_min * 60)} · ${value}${off}`;
+  };
+  svg.addEventListener("pointermove", (event) => {
+    const place = svg.getBoundingClientRect();
+    const across = ((event.clientX - place.left) / place.width) * PLOT.width;
+    read(Math.floor((across - PLOT.left) / step));
+  });
+  svg.addEventListener("pointerleave", () => read(null));
+  svg.addEventListener("blur", () => read(null));
+  svg.addEventListener("keydown", (event) => {
+    const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!move) return;
+    event.preventDefault();
+    read(at === null ? values.length - 1 : at + move);
+  });
+  const axis = document.createElement("div");
+  axis.className = "axis";
+  for (const seconds of [data.start, data.start + values.length * data.step_min * 60]) {
+    const end = document.createElement("span");
+    end.textContent = when(seconds);
+    axis.append(end);
+  }
+  const scale = document.createElement("span");
+  scale.className = "top";
+  scale.textContent = say(top).replace(".0", "");
+  box.replaceChildren(scale, svg, axis);
+}
+async function loadHistory(box, span) {
+  box.dataset.span = span;
+  for (const pick of box.querySelectorAll("[data-span]"))
+    pick.setAttribute("aria-pressed", String(pick.dataset.span === span));
+  const says = box.querySelector('[data-f="history-says"]');
+  let failed = "The history can't be read just now.";
+  try {
+    const response = await fetch(`${box.dataset.history}?span=${span}`);
+    const data = await response.json();
+    if (box.dataset.span !== span) return; // Another span was picked meanwhile.
+    if (response.ok) {
+      failed = "";
+      for (const figure of box.querySelectorAll("[data-chart]"))
+        chart(figure, data, box.dataset.down);
+      box.querySelector("[data-shaded]").hidden = !data.down.includes(true);
+    } else failed = data.message || failed;
+  } catch {
+    if (box.dataset.span !== span) return;
+  }
+  says.textContent = failed;
+  says.hidden = !failed;
+}
+for (const box of document.querySelectorAll("[data-history]"))
+  box.addEventListener("click", (event) => {
+    const pick = event.target.closest("[data-span]");
+    if (pick && pick !== box) loadHistory(box, pick.dataset.span);
+  });
+
 function show(snapshot) {
   showActivity(snapshot);
   showStrip(snapshot);
@@ -705,6 +943,8 @@ function show(snapshot) {
   showSavings(snapshot.savings);
   showFiles(snapshot.files);
   showLink(snapshot.link);
+  showAlerts(snapshot.alerts);
+  showHost(snapshot.host);
   for (const role of snapshot.roles) {
     for (const el of document.querySelectorAll(
       `[data-role="${CSS.escape(role.name)}"]`,
@@ -718,7 +958,11 @@ function openPanel(key) {
   for (const panel of document.querySelectorAll("[data-panel]")) {
     const open = panel.dataset.panel === key && panel.hidden;
     panel.hidden = !open;
-    if (open) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (!open) continue;
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    const history = panel.querySelector("[data-history]");
+    if (history) loadHistory(history, history.dataset.span || "day");
+    if (key === "alerts") listAlerts();
   }
   for (const opener of document.querySelectorAll("[data-opens]")) {
     const open = !document.querySelector(

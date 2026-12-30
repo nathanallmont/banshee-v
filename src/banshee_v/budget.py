@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import math
 import time
-from collections import deque
+from collections import defaultdict, deque
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Literal
@@ -84,6 +84,7 @@ class AirtimeBudget:
         self._clock = clock
         self._now = -math.inf
         self._uses: deque[_Use] = deque()
+        self._charged: defaultdict[str, float] = defaultdict(float)
 
     def set_shares(
         self, shares: Mapping[str, float], *, source_parts: Mapping[str, float] | None = None
@@ -122,6 +123,7 @@ class AirtimeBudget:
         """Count what an earlier budget let go: a radio restart gives no airtime back."""
         self._uses = deque(earlier._uses)
         self._now = earlier._now
+        self._charged = earlier._charged.copy()
 
     def ceiling(self, klass: Class) -> float:
         return self._ceilings[klass]
@@ -176,6 +178,7 @@ class AirtimeBudget:
         own = [u for u in self._uses if u.role == role and not u.borrowed]
         own_wait = self._fit_wait(own, share_s, airtime_s, now)
         if own_wait <= 0 and total_wait <= 0:
+            self._charged[role] += airtime_s
             self._uses.append(
                 _Use(now, role, airtime_s, source=source, klass=counted, visiting=visiting)
             )
@@ -183,6 +186,7 @@ class AirtimeBudget:
         lent = [u for u in self._uses if u.borrowed]
         pool_wait = self._fit_wait(lent, pool_s, airtime_s, now)
         if pool_wait <= 0 and total_wait <= 0:
+            self._charged[role] += airtime_s
             self._uses.append(
                 _Use(now, role, airtime_s, borrowed=True, source=source, klass=counted)
             )
@@ -201,6 +205,19 @@ class AirtimeBudget:
     def pool_s(self) -> float:
         """Airtime per window that no role is given: what a busy role may borrow."""
         return max(0.0, self._total_s - sum(self._share_s.values()))
+
+    def share_s(self, role: str) -> float:
+        """A role's own airtime per window."""
+        return self._share_s[role]
+
+    @property
+    def limit_s(self) -> float:
+        """Every role's airtime together, per window."""
+        return self._total_s
+
+    def charged_s(self, role: str) -> float:
+        """Item 24 AC1: all the airtime a role has used since banshee-v started."""
+        return self._charged.get(role, 0.0)
 
     def used_s(self, role: str | None = None) -> float:
         """Airtime used in the current window, by one role or by all."""

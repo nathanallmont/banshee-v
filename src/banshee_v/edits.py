@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from banshee_v.alerts import AlertRules
 from banshee_v.presets import CUSTOM, PRESETS
-from banshee_v.settings import Settings, check_role_name
+from banshee_v.settings import Settings, check_role_name, default_alerts
 
 Raw = dict[str, Any]
 Edit = Callable[[Raw], None]
@@ -85,6 +86,17 @@ def airtime_limits(bulk_ceiling: float, chat_ceiling: float, node_part: float) -
         raw["airtime"].update(
             bulk_ceiling=bulk_ceiling, chat_ceiling=chat_ceiling, node_part=node_part
         )
+
+    return edit
+
+
+def alert_rules(rules: AlertRules) -> Edit:
+    """Item 24 AC9. All at their defaults leaves no table, so an older version still starts."""
+
+    def edit(raw: Raw) -> None:
+        raw.pop("alerts", None)
+        if rules != default_alerts(raw["health"]["stale_after_s"]):
+            raw["alerts"] = asdict(rules)
 
     return edit
 

@@ -13,6 +13,7 @@ from dataclasses import replace
 from typing import Any
 
 from banshee_v import room_passwords
+from banshee_v.alerts import AlertRules
 from banshee_v.budget import AirtimeBudget
 from banshee_v.companion_state import read_state, set_prefs
 from banshee_v.connections import Connections
@@ -36,8 +37,8 @@ def location_prefs(at: tuple[float, float] | None) -> dict[str, Any]:
 
 
 def radio_level(settings: Settings) -> Settings:
-    """Everything but the roles, the admin screen and the airtime limits (item 17 AC6, applied
-    in place): a change here restarts the radio."""
+    """Everything but the roles, the admin screen, the airtime limits (item 17 AC6) and the alert
+    rules (item 24 AC9), applied in place: a change here restarts the radio."""
     return replace(
         settings,
         roles=(),
@@ -45,6 +46,7 @@ def radio_level(settings: Settings) -> Settings:
         bulk_ceiling=LIMIT_DEFAULTS["bulk_ceiling"],
         chat_ceiling=LIMIT_DEFAULTS["chat_ceiling"],
         node_part=LIMIT_DEFAULTS["node_part"],
+        alerts=AlertRules(),
     )
 
 

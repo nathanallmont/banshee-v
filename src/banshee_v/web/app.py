@@ -17,7 +17,7 @@ from banshee_v.network import home_network
 from banshee_v.repeater_checks import CheckRefusedError
 from banshee_v.roles import AdvertRefusedError
 from banshee_v.settings_file import SettingsDamagedError
-from banshee_v.web import events, file_routes, manage, pages
+from banshee_v.web import events, file_routes, manage, monitor_routes, pages
 from banshee_v.web.auth import (
     AdminStore,
     AuthError,
@@ -229,6 +229,7 @@ async def console_page(request: web.Request) -> web.StreamResponse:
         has_guest=has_guest,
         free_ports=free,
         host=_reached_at(request),
+        rules=console.settings.alerts if console is not None else None,
     )
     return _html(pages.layout("Console", body, wide=True, script="console.js"))
 
@@ -340,6 +341,7 @@ def build_app(
     app.router.add_post("/admin/sign-out-all", sign_out_all)
     manage.routes(app)
     file_routes.routes(app)
+    monitor_routes.routes(app)
     app.router.add_post("/checks/find", find_repeaters)
     app.router.add_post("/checks/signal", check_signal)
     app.router.add_post("/roles/{name}/advert", send_advert)

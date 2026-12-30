@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Alerts and history (item 24): the home page says when a node uses up its airtime share, goes quiet or stops by itself, when the radio is lost or nearly out of airtime, when banshee-v restarts, and when the computer is hot, short of power or low on storage. Each alert shows once with its start and clear times, and the rules can be changed on the page. It also keeps 30 days of charts for each node and for the computer, and a node's tile shows its sends refused in the last hour. All of it needs the admin screen. Once you change a rule, the settings file has an `[alerts]` table, which 0.5.0 and earlier refuse: take it out before going back.
+
 ## 0.5.0 (2026-12-30)
 
 Before updating from 0.4.0:
