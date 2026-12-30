@@ -502,13 +502,13 @@ def _alerts(rules: AlertRules, csrf: str, version: str | None) -> str:
 def _host() -> str:
     """Item 24 AC11, AC12."""
     return (
-        '<div class="section-head"><h2>This computer</h2></div>'
+        '<div class="section-head"><h2>Host computer</h2></div>'
         + host_tiles()
         + '<button type="button" class="fold" data-opens="host" aria-expanded="false">'
         f'<span class="fold-icon">{icon("history")}</span>'
-        '<span class="fold-title">This computer over time</span>'
+        '<span class="fold-title">Host computer over time</span>'
         '<span class="fold-note">up to 30 days</span></button>'
-        + _panel("host", "This computer", host_charts())
+        + _panel("host", "Host computer", host_charts())
     )
 
 

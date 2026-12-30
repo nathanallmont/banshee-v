@@ -135,13 +135,13 @@ def _host_conditions(
     if host.temperature is None:
         unknown.add("hot")
     elif rules.hot_c and host.temperature >= rules.hot_c:
-        found["hot", ""] = f"This computer is hot: {host.temperature:.0f} °C"
+        found["hot", ""] = f"The host computer is hot: {host.temperature:.0f} °C"
     if host.low_power is None and host.throttled is None:
         unknown.add("power")
     if rules.power and host.low_power:
-        found["power", "voltage"] = "This computer's power supply is too weak"
+        found["power", "voltage"] = "The host computer's power supply is too weak"
     if rules.power and host.throttled:
-        found["power", "throttled"] = "This computer has slowed itself down"
+        found["power", "throttled"] = "The host computer has slowed itself down"
     if host.disk_free is None:
         unknown.add("disk")
     elif host.disk_free < rules.disk_free_percent:

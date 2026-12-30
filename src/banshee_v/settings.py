@@ -145,6 +145,11 @@ class Settings:
         return None if self.admin is None else self.admin.admin_file.with_name("history.db")
 
     @property
+    def radio_ok_file(self) -> Path | None:
+        """The link told that the radio works, if its owner put one there (radio_ok.py)."""
+        return None if self.admin is None else self.admin.admin_file.with_name("radio-ok-link.txt")
+
+    @property
     def shares(self) -> dict[str, float]:
         return {role.name: role.share for role in self.roles}
 

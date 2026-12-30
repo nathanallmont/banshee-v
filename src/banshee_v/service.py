@@ -34,6 +34,7 @@ from banshee_v.known_paths import KnownPaths
 from banshee_v.marker import MARKED_NODES
 from banshee_v.monitor import Monitor
 from banshee_v.packed_chat import PackedPeers
+from banshee_v.radio_ok import RadioOk
 from banshee_v.relay_watch import RelayWatch
 from banshee_v.repeater_checks import RepeaterChecks, signal_levels
 from banshee_v.roles import Role, RoleManager
@@ -239,6 +240,9 @@ async def run_service(
     ]
     if console.monitor is not None:
         background.append(asyncio.create_task(console.monitor.run()))
+    if settings.radio_ok_file is not None:
+        radio_ok = RadioOk(settings.radio_ok_file, modem=lambda: console.modem)
+        background.append(asyncio.create_task(radio_ok.run()))
     if routes is not None:
         background.append(asyncio.create_task(routes.keep_written()))
     if watch is not None:

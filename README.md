@@ -164,9 +164,9 @@ With an `[admin]` table in the settings, open `https://<host>:8443/` from a brow
 
 ### Alerts and history
 
-With the admin screen on, banshee-v keeps a record of every minute for 30 days in `history.db` beside the admin file: what each node heard, sent and had refused, its airtime, and the computer's CPU, memory, temperature and free storage. Tap a node, or "This computer over time", for the charts. It is saved every 10 minutes, so a power cut can lose up to the last 10 minutes.
+With the admin screen on, banshee-v keeps a record of every minute for 30 days in `history.db` beside the admin file: what each node heard, sent and had refused, its airtime, and the computer's CPU, memory, temperature and free storage. Tap a node, or "Host computer over time", for the charts. It is saved every 10 minutes, so a power cut can lose up to the last 10 minutes.
 
-Alerts show at the top of the home page, once when the trouble starts, and clear once it has been gone for 5 minutes. They are shown only there; nothing is sent. Change the rules under Alerts, or in the settings file:
+Alerts show at the top of the home page, once when the trouble starts, and clear once it has been gone for 5 minutes. They are shown only there; for an email when the radio is off, see [below](#an-email-when-the-radio-is-off). Change the rules under Alerts, or in the settings file:
 
 | `[alerts]` setting | Alerts when | Unless set |
 | ------------------ | ----------- | ---------- |
@@ -181,6 +181,19 @@ Alerts show at the top of the home page, once when the trouble starts, and clear
 | `power` | the power supply is too weak, or the computer is slowed down (Raspberry Pi) | true |
 
 0 or false turns a rule off. banshee-v 0.5.0 and earlier won't start with an `[alerts]` table in the settings: take it out before going back to one of those.
+
+### An email when the radio is off
+
+If the computer loses power or its internet, it can't send an email about it. So banshee-v tells a watching service "the radio is OK" once a minute, and the service emails you when that stops: the radio is off, banshee-v has stopped, or the computer or its internet is down.
+
+Any service that gives you an `https://` link to call will do, such as Healthchecks.io: set it to expect a call every minute and to wait 5 minutes. Then, with the admin screen on, put the link in a file named `radio-ok-link.txt` beside the admin file, readable by banshee-v only:
+
+```sh
+sudo install -m 600 -o banshee-v -g banshee-v /dev/null /var/lib/banshee-v/radio-ok-link.txt
+sudo nano /var/lib/banshee-v/radio-ok-link.txt
+```
+
+It is used within a minute, with no restart; take the file away to stop. The call is empty: the service learns only your internet address and that the radio works.
 
 ## Reading banshee-v's figures from another program
 

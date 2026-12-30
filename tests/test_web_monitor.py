@@ -130,7 +130,7 @@ def test_ac9_the_rules_are_saved_from_the_screen(tmp_path: Path) -> None:
 
 def test_a_console_with_no_monitor_shows_none_of_it(tmp_path: Path) -> None:
     async def body(client: Any, csrf: str, home: str) -> None:
-        for part in ("data-history", 'data-panel="alerts"', "This computer over time"):
+        for part in ("data-history", 'data-panel="alerts"', "Host computer over time"):
             assert part not in home
         assert (await client.get("/alerts")).status == 404
 
