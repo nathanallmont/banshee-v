@@ -43,6 +43,9 @@ marked_nodes_file = "/var/lib/banshee-v/marked-nodes.json"
 route_map = "/run/banshee-v/routes.json"
 # Off unless set: counts how often repeaters fail to pass direct messages on. It only listens.
 # relay_watch = "/run/banshee-v/relay-watch.json"
+# Off unless set: counts the packets that arrive damaged, and how often nothing good came with them.
+# It only listens. Take the line out before going back to 0.5.0 or earlier, which refuse it.
+# damage_watch = "/run/banshee-v/damage-watch.json"
 
 [airtime]
 # Every role together stays under this fraction of any rolling window.

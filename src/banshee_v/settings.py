@@ -122,6 +122,8 @@ class Settings:
     route_map: Path | None = None
     # The safety net's listening test: where its counts go; None leaves it off.
     relay_watch: Path | None = None
+    # Item 39's listening test: where its counts go; None leaves it off.
+    damage_watch: Path | None = None
     # AC5: the preset chosen on the admin screen (or "custom"); None leaves the file's own values.
     preset: str | None = None
     # Item 17 AC6: Bulk's and Chat's ceilings as parts of the total, and a repeater's part per
@@ -243,7 +245,7 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
         service,
         "service",
         {"health_file", "health_interval_s"},
-        {"echo_log", "marked_nodes_file", "route_map", "relay_watch"},
+        {"echo_log", "marked_nodes_file", "route_map", "relay_watch", "damage_watch"},
     )
     health_interval_s = float(_get(service, "health_interval_s", (int, float), "service"))
     if health_interval_s <= 0:
@@ -286,6 +288,11 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
         relay_watch=(
             _path(_get(service, "relay_watch", str, "service"), base)
             if "relay_watch" in service
+            else None
+        ),
+        damage_watch=(
+            _path(_get(service, "damage_watch", str, "service"), base)
+            if "damage_watch" in service
             else None
         ),
         receive_amplifier=receive_amplifier,

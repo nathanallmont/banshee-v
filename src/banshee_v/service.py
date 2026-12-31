@@ -25,6 +25,7 @@ from banshee_v.build import SYNC_WORD, build_roles, path_hash_mode
 from banshee_v.channel_keys import file_for
 from banshee_v.companion_state import device_version
 from banshee_v.control import Control
+from banshee_v.damage_watch import DamageWatch
 from banshee_v.data_link import DataLink
 from banshee_v.echoes import EchoTracker
 from banshee_v.files import write_atomic
@@ -58,11 +59,12 @@ def on_heard(
     data: DataLink | None = None,
     watch: RelayWatch | None = None,
     link: SiteLink | None = None,
+    damage: DamageWatch | None = None,
 ) -> Callable[[bytes, int | None, float | None], None]:
     """Every packet heard goes to the records of floods heard (item 18) and marked nodes (item 12),
     the echo tracker (item 6), the route map (item 18), the repeater checks (item 30), banshee-v
-    data (item 26), the relay watch and the site link (item 34), in that order so a failure in a
-    later one costs the others nothing."""
+    data (item 26), the relay watch, the site link (item 34) and the damage watch (item 39), in
+    that order so a failure in a later one costs the others nothing."""
 
     def heard(packet: bytes, rssi: int | None, snr: float | None) -> None:
         HEARD_FLOODS.heard(packet)
@@ -79,6 +81,8 @@ def on_heard(
             watch.heard(packet, rssi, snr)
         if link is not None:
             link.heard(packet, rssi, snr)
+        if damage is not None:
+            damage.heard(packet, rssi, snr)
 
     return heard
 
@@ -224,6 +228,7 @@ async def run_service(
             own_keys=data.own_keys,
             we_sent=OWN_PACKETS.is_ours,
         )
+    damage = DamageWatch(settings.damage_watch) if settings.damage_watch is not None else None
     if settings.history_file is not None:  # Item 24: kept across radio restarts.
         console.monitor = Monitor(
             History(settings.history_file),
@@ -249,6 +254,8 @@ async def run_service(
         background.append(asyncio.create_task(routes.keep_written()))
     if watch is not None:
         background.append(asyncio.create_task(watch.keep_written()))
+    if damage is not None:
+        background.append(asyncio.create_task(damage.run()))
     budget: AirtimeBudget | None = None
     try:
         while True:
@@ -265,6 +272,7 @@ async def run_service(
                 apps.paths,
                 watch,
                 budget,
+                damage,
             )
             if stop.is_set() or control is None or not control.restart.is_set():
                 return
@@ -294,6 +302,7 @@ async def _run_radio(
     paths: KnownPaths | None = None,
     watch: RelayWatch | None = None,
     before: AirtimeBudget | None = None,
+    damage: DamageWatch | None = None,
 ) -> AirtimeBudget:
     """One run of the radio and its roles, until stop or a restart; before is the last run's
     budget, whose airtime still counts."""
@@ -335,7 +344,9 @@ async def _run_radio(
         on_sent_by=on_sent_by(
             echoes.sent if echoes else None, direct, is_repeater, console.data.sent
         ),
-        on_heard=on_heard(echoes, routes, console.checks, console.data, watch, console.link),
+        on_heard=on_heard(
+            echoes, routes, console.checks, console.data, watch, console.link, damage
+        ),
         listen=settings.listen_rules,
         on_refused=console.monitor.refused if console.monitor is not None else None,
     )
@@ -375,6 +386,8 @@ async def _run_radio(
         if not radio_lost(radio):
             await _apply_amplifier(radio, amplifier)
             amplifier = None
+        if damage is not None:
+            damage.attach(radio)
         await manager.start_all()
         if settings.admin is not None and not admin:
             admin.extend(await start_admin(settings.admin, console))
@@ -412,6 +425,8 @@ async def _run_radio(
             await _wait_change(radio, lost, stop, restart, settings.health_interval_s)
     finally:
         console.modem = "restarting"
+        if damage is not None:
+            damage.attach(None)
         console.detach()
         if console.monitor is not None:
             console.monitor.detach()
