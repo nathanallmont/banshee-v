@@ -34,6 +34,15 @@ The app's command line, where the app has one, turns each saving on or off. The 
 | `lite channel off` | Channel check only. MeshCore's own `cad` setting then applies |
 | `lite limit off` | The 10% limit only. MeshCore's own duty cycle setting then applies |
 
+The board's light flashes twice when one of the savings acts:
+
+- it learns the way to someone it had none for, or drops one
+- it sends a message a way it learnt
+- it waits for a busy channel when MeshCore would not have
+- it starts holding messages back for the 10% limit
+
+It is the same light that comes on while sending, so the two flashes come just after.
+
 Every advert the board sends carries the [banshee-v tag](../README.md#recognising-banshee-v-nodes), so others can tell it runs banshee-v. Only adverts carry it: a message names its sender by one byte, as in MeshCore. A banshee-v admin screen lists the tagged nodes it has heard. Up to version 0.5.0, a banshee-v repeater doesn't pass on adverts or logins from tagged nodes.
 
 ## The simulation
@@ -63,4 +72,6 @@ What to know before relying on that:
 - It saves less when people move: with everyone moving every 20 minutes, 17 to 20% with everything on, and 1 to 5% with only the companions. Messages are then confirmed at least as often as with MeshCore as it is.
 - Two other ideas were tried and left out. A 4-hop limit saved airtime only by losing messages, and sending chat ahead of files made no difference.
 
-MeshCore is MIT licensed: [MESHCORE-LICENSE.txt](MESHCORE-LICENSE.txt).
+## Credit
+
+banshee-v lite is by [nathanallmont](https://github.com/nathanallmont). It is built on MeshCore, by Scott Powell and the MeshCore contributors, which is MIT licensed: [MESHCORE-LICENSE.txt](MESHCORE-LICENSE.txt).

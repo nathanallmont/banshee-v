@@ -9,6 +9,8 @@
 #include "../companion_radio/MyMesh.h"
 #undef the_mesh
 
+#include "ChannelScan.h"
+#include "src/DoubleFlash.h"
 #include "src/Mark.h"
 #include "src/SmartCompanion.h"
 #include "src/Switches.h"
@@ -69,6 +71,26 @@ public:
     MyMesh::startInterface(_interface);
   }
 
+  void loop() {
+    MyMesh::loop();
+    checkLimit();
+#ifdef P_LORA_TX_LED
+    lite::DoubleFlash::Light light = _flash.next(millis(), !_radio->isInRecvMode());
+    if (light != lite::DoubleFlash::LEAVE) digitalWrite(P_LORA_TX_LED, light == lite::DoubleFlash::ON ? HIGH : LOW);
+#endif
+  }
+
+  // Some boards sleep when there is nothing to do, which would leave the light on.
+  bool hasPendingWork() const { return _flash.active() || MyMesh::hasPendingWork(); }
+
+protected:
+  void acted() override {
+#ifdef P_LORA_TX_LED
+    _flash.start(millis());
+#endif
+  }
+  bool packetArriving() const override { return radio_driver.isReceivingPacket(); }
+
 private:
   static constexpr const char* kFile = "/lite";
 
@@ -105,6 +127,7 @@ private:
   DataStore& _files;
   lite::Switches _switches;
   LiteInterface _interface;
+  lite::DoubleFlash _flash;
 };
 LiteMesh* LiteMesh::_self = NULL;
 
