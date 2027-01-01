@@ -36,7 +36,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S", "N"]
 python_version = "3.11"
 strict = true
 mypy_path = ["src", "scripts"]
-files = ["src", "tests", "scripts/release_check.py"]
+files = ["src", "tests", "scripts/release_check.py", "lite/sim/run.py"]
 
 [[tool.mypy.overrides]]
 module = ["openhop_core.*"]
