@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.6.0 (2027-01-01)
+
+Before updating from 0.5.0:
+
+- No settings change. New rules under `[alerts]`, and `service.damage_watch`, are refused by 0.5.0 and earlier: take them out before going back.
+- The file for the Wio Tracker L1 is banshee-v lite, for a companion you carry. It is not part of installing banshee-v on a computer.
+
+What changed:
+
 - Alerts and history (item 24): the home page says when a node uses up its airtime share, goes quiet or stops by itself, when the radio is lost or nearly out of airtime, when banshee-v restarts, and when the computer is hot, short of power or low on storage. Each alert shows once with its start and clear times, and the rules can be changed on the page. It also keeps 30 days of charts for each node and for the computer, and a node's tile shows its sends refused in the last hour. All of it needs the admin screen. Once you change a rule, the settings file has an `[alerts]` table, which 0.5.0 and earlier refuse: take it out before going back.
 - Fixed: a role switched off on the admin screen stays off when banshee-v, the radio or the computer restarts, and after an update. Before, any restart turned it back on.
 - Every admin screen ends with the copyright line.

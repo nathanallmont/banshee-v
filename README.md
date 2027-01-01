@@ -48,7 +48,7 @@ You need a Raspberry Pi or other computer running Debian 12 or later, Raspberry 
 3. **Download the latest [release](https://github.com/nathanallmont/banshee-v/releases)** and check it (change the version if there is a newer one):
 
    ```
-   V=0.5.0
+   V=0.6.0
    curl -LO https://github.com/nathanallmont/banshee-v/releases/download/v$V/banshee-v-$V.tar.gz
    curl -LO https://github.com/nathanallmont/banshee-v/releases/download/v$V/SHA256SUMS
    sha256sum -c --ignore-missing SHA256SUMS
@@ -122,7 +122,7 @@ A host set up by hand with `/opt/banshee-v/room-venv` is moved to `guest-venv`: 
 
 banshee-v lite puts banshee-v's radio savings inside an ordinary MeshCore companion, the board you carry and pair with your phone. It sends first messages along a path it already knows, waits for a busy channel, and keeps to 10% of the time on air. The board's own menu shows what it has saved, a switch for each saving, and the other banshee-v nodes it has heard.
 
-It runs on the Seeed Wio Tracker L1 and L1 Pro. It also builds for the Heltec V4, which has not been tried yet. For now you build it yourself: [lite](lite/README.md).
+It runs on the Seeed Wio Tracker L1 and L1 Pro. It also builds for the Heltec V4, which has not been tried yet. The file for the Wio is on the [releases page](https://github.com/nathanallmont/banshee-v/releases). How to install it: [lite](lite/README.md#install-it-on-a-wio-tracker-l1).
 
 ## Use a MeshCore radio
 
