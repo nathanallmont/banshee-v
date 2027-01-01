@@ -33,7 +33,7 @@ The app's command line, where the app has one, turns each saving on or off. The 
 | `lite channel off` | Channel check only. MeshCore's own `cad` setting then applies |
 | `lite limit off` | The 10% limit only. MeshCore's own duty cycle setting then applies |
 
-Every advert the board sends carries the [banshee-v tag](../README.md#recognising-banshee-v-nodes), so others can tell it runs banshee-v. Only adverts carry it: a message names its sender by one byte, as in MeshCore. A banshee-v repeater doesn't pass on adverts or logins from tagged nodes, so for those the board needs another repeater in range.
+Every advert the board sends carries the [banshee-v tag](../README.md#recognising-banshee-v-nodes), so others can tell it runs banshee-v. Only adverts carry it: a message names its sender by one byte, as in MeshCore. A banshee-v admin screen lists the tagged nodes it has heard. Up to version 0.5.0, a banshee-v repeater doesn't pass on adverts or logins from tagged nodes.
 
 ## The simulation
 

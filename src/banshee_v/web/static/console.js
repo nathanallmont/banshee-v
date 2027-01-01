@@ -358,6 +358,41 @@ function showChecks(c, levels) {
   form.hidden = !c.repeaters.length;
 }
 
+// Item 12: other nodes that carry the banshee-v tag. Names are their own words, only ever set as text.
+let taggedShown = "";
+function taggedText(n, levels) {
+  const parts = [];
+  if (n.kind) parts.push(n.kind);
+  if (n.hops === 0) parts.push(`direct, ${signal(n.snr, levels)}`);
+  else if (n.hops) parts.push(`${n.hops} repeater${n.hops > 1 ? "s" : ""} away`);
+  const today = new Date().toISOString().slice(0, 10);
+  parts.push(
+    n.at === null
+      ? "heard before names were kept"
+      : n.at.startsWith(today)
+        ? `heard ${n.at.slice(11, 16)}`
+        : `heard ${n.at.slice(0, 10)} ${n.at.slice(11, 16)}`,
+  );
+  return parts.join(" · ");
+}
+function showTagged(t, levels) {
+  const list = document.querySelector('[data-list="tagged"]');
+  const text = JSON.stringify([t, levels]);
+  if (!t || !list || text === taggedShown) return;
+  taggedShown = text;
+  const more = t.count > t.nodes.length ? `, the latest ${t.nodes.length} shown` : "";
+  setText(
+    document,
+    "tagged-note",
+    `${t.count} other node${t.count === 1 ? "" : "s"} heard${more}.`,
+  );
+  list.replaceChildren(
+    ...(t.nodes.length
+      ? t.nodes.map((n) => row(repeaterName(n), taggedText(n, levels)))
+      : [row("None yet", "Shows when one is heard")]),
+  );
+}
+
 // Item 26: banshee-v data received, and what was dropped, since the service started.
 const dropped = {
   unknown: "unknown kind",
@@ -939,6 +974,7 @@ function show(snapshot) {
   showActivity(snapshot);
   showStrip(snapshot);
   showChecks(snapshot.checks, snapshot.signal_levels);
+  showTagged(snapshot.tagged, snapshot.signal_levels);
   showData(snapshot.data);
   showSavings(snapshot.savings);
   showFiles(snapshot.files);

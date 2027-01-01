@@ -267,7 +267,7 @@ To read it, take an advert's appdata (after the 32-byte key, 4-byte time and 64-
 | 2: feature 2, little-endian | `0x5642` means a banshee-v node                      |
 | Rest: name                 | As usual                                              |
 
-MeshCore apps and firmware ignore the field and read the advert as before. banshee-v's own repeater does not relay adverts or anonymous requests from other marked nodes.
+MeshCore apps and firmware ignore the field and read the advert as before. The admin screen lists the other marked nodes heard, under "banshee-v nodes". banshee-v's own repeater passes their packets on like anyone else's.
 
 ## Why
 

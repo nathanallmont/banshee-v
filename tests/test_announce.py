@@ -11,8 +11,7 @@ import pytest
 
 from banshee_v import site_link
 from banshee_v.files import on_disk
-from banshee_v.link_sends import packet_of, read
-from banshee_v.send_rules import OwnPackets, repeater_rule
+from banshee_v.link_sends import read
 from banshee_v.site_link import LinkError, SiteLink
 from test_app_role import until
 from test_carry import A, B, Pair, carrying, handed_over, needs_openssl, quick, raw, settle, text
@@ -237,22 +236,6 @@ def test_ac9_a_file_changed_by_hand_is_read_with_care(tmp_path: Path) -> None:
         assert SiteLink(tmp_path / "a", software="1.0")._saved is not None
 
     carrying(tmp_path, body)
-
-
-def test_ac9_a_banshee_v_node_may_be_announced_though_its_adverts_are_not_relayed() -> None:
-    from banshee_v.build import unless_visiting
-
-    class Link:
-        def visiting(self, packet: bytes) -> bool:
-            return packet == picked
-
-    picked, other = (bytes(packet_of(4, advert(w, 1)).write_to()) for w in ("person", "hill"))
-    link: Any = Link()
-    rule = repeater_rule(OwnPackets(), is_banshee=unless_visiting(lambda _p: True, link))
-    assert rule(picked) and not rule(other)
-    assert not repeater_rule(OwnPackets(), is_banshee=unless_visiting(lambda _p: True, None))(
-        picked
-    )
 
 
 @needs_openssl
