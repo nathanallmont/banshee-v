@@ -1,4 +1,4 @@
-// What banshee-v lite's own pages look like. Made for 128 by 64 dots.
+// What banshee-v lite's own pages look like. Made for 128 by 64 dots, which MeshCore scales up on larger screens.
 #pragma once
 
 #include <helpers/ui/DisplayDriver.h>
@@ -69,13 +69,14 @@ inline void drawSettings(DisplayDriver& d, const Switches& s, int row, const cha
     int y = kTop + i * kLine;
     d.setColor(UIColor::primary_txt);
     if (i == row) {
-      d.fillRect(0, y - 1, d.width(), kLine - 1);
+      d.fillRect(0, y - 1, d.width(), kLine + (d.isEink() ? 2 : -1));  // E-paper letters reach lower.
       d.setColor(UIColor::window_bkg);
     }
     d.setCursor(2, y);
     d.print(rows[i].name);
-    d.setCursor(d.width() - 20, y);
-    d.print(rows[i].on ? "ON" : "OFF");
+    const char* state = rows[i].on ? "ON" : "OFF";
+    d.setCursor(d.width() - 2 - d.getTextWidth(state), y);
+    d.print(state);
   }
   char hint[24];
   snprintf(hint, sizeof(hint), "%s: change", press);

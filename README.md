@@ -122,7 +122,7 @@ A host set up by hand with `/opt/banshee-v/room-venv` is moved to `guest-venv`: 
 
 banshee-v lite puts banshee-v's radio savings inside an ordinary MeshCore companion, the board you carry and pair with your phone. It sends first messages along a path it already knows, waits for a busy channel, and keeps to 10% of the time on air. The board's own menu shows what it has saved, a switch for each saving, and the other banshee-v nodes it has heard.
 
-It runs on the Seeed Wio Tracker L1 and L1 Pro. It also builds for the Heltec V4, which has not been tried yet. The file for the Wio is on the [releases page](https://github.com/nathanallmont/banshee-v/releases). How to install it: [lite](lite/README.md#install-it-on-a-wio-tracker-l1).
+It runs on the Seeed Wio Tracker L1 and L1 Pro. It also builds for the Heltec V3, V4 and T114, RAK 4631, T-Echo and T1000-E, which have not been tried yet. The file for the Wio is on the [releases page](https://github.com/nathanallmont/banshee-v/releases). How to install it: [lite](lite/README.md#install-it-on-a-wio-tracker-l1).
 
 ## Use a MeshCore radio
 
