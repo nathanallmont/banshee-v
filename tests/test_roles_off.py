@@ -28,7 +28,7 @@ def settings(tmp_path: Path) -> Settings:
         "health_interval_s = 30", "health_interval_s = 0.05"
     )
     for port in ("5000", "5001"):
-        text = text.replace(f"port = {port}", f"port = {free_port()}")
+        text = text.replace(f"port = {port}\n", f"port = {free_port()}\n")
     text += ADMIN.replace(ANY, "127.0.0.1").replace("8080", str(free_port()))
     path = tmp_path / "s.toml"
     path.write_text(text + f"https_port = {free_port()}\n", encoding="utf-8")
