@@ -9,6 +9,7 @@
 #include "../companion_radio/MyMesh.h"
 #undef the_mesh
 
+#include "ChannelScan.h"
 #include "src/DoubleFlash.h"
 #include "src/Mark.h"
 #include "src/SmartCompanion.h"

@@ -29,6 +29,7 @@ BOARDS = {
 }
 VERSION = "v1.19.0-lite"
 TAGGED = "_ZN17AdvertDataBuilder8encodeToEPh"  # Every advert is built here: see src/Mark.h.
+SCAN = "_ZN15RadioLibWrapper18performChannelScanEv"  # See companion/ChannelScan.h.
 
 
 def settings(board: str) -> str:
@@ -39,6 +40,7 @@ build_flags =
   ${{{base}.build_flags}}
   -D FIRMWARE_VERSION='"{VERSION}"'
   -Wl,--wrap={TAGGED}
+  -Wl,--wrap={SCAN}
 build_src_filter = ${{{base}.build_src_filter}}
   -<../examples/companion_radio/main.cpp>
   +<../examples/lite_companion/*.cpp>
