@@ -11,9 +11,13 @@
 
 #include "ChannelScan.h"
 #include "src/DoubleFlash.h"
+#include "src/Heard.h"
 #include "src/Mark.h"
 #include "src/SmartCompanion.h"
 #include "src/Switches.h"
+#ifdef DISPLAY_CLASS
+#include "Screens.h"
+#endif
 
 // Stands between the app and MeshCore, and answers the "lite" command itself.
 class LiteInterface : public BaseSerialInterface {
@@ -74,6 +78,9 @@ public:
   void loop() {
     MyMesh::loop();
     checkLimit();
+#ifdef DISPLAY_CLASS
+    _screens.loop();
+#endif
 #ifdef P_LORA_TX_LED
     lite::DoubleFlash::Light light = _flash.next(millis(), !_radio->isInRecvMode());
     if (light != lite::DoubleFlash::LEAVE) digitalWrite(P_LORA_TX_LED, light == lite::DoubleFlash::ON ? HIGH : LOW);
@@ -91,6 +98,15 @@ protected:
   }
   bool packetArriving() const override { return radio_driver.isReceivingPacket(); }
 
+  void onAdvertRecv(mesh::Packet* p, const mesh::Identity& id, uint32_t stamp, const uint8_t* data,
+                    size_t len) override {
+    AdvertDataParser advert(data, len);
+    if (advert.isValid() && advert.hasName() && advert.getFeat2() == lite::kMark) {
+      _heard.add(id.pub_key, advert.getName(), millis(), (int)p->getSNR(), p->getPathHashCount());
+    }
+    lite::SmartCompanion<MyMesh>::onAdvertRecv(p, id, stamp, data, len);
+  }
+
 private:
   static constexpr const char* kFile = "/lite";
 
@@ -100,11 +116,26 @@ private:
     if (!lite::command(text, m._switches, m.counts.paths_learnt, m.counts.paths_dropped, reply, size)) return false;
     if (m._switches.saved() == before) return true;
     m.apply();
-    File file = m.openToWrite();
-    bool kept = file && file.write(m._switches.saved()) == 1;
-    if (file) file.close();
-    if (!kept) snprintf(reply, size, "Done, but it could not be saved for after a restart");
+    if (!m.save()) snprintf(reply, size, "Done, but it could not be saved for after a restart");
     return true;
+  }
+
+#ifdef DISPLAY_CLASS
+  // From the Settings page, in the order it lists them.
+  static void change(int saving) {
+    LiteMesh& m = *_self;
+    bool* each[lite::Menu::kRows] = {&m._switches.path, &m._switches.channel, &m._switches.limit};
+    *each[saving] = !*each[saving];
+    m.apply();
+    if (!m.save()) ui_task.showAlert("Could not save it", 1500);
+  }
+#endif
+
+  bool save() {
+    File file = openToWrite();
+    bool kept = file && file.write(_switches.saved()) == 1;
+    if (file) file.close();
+    return kept;
   }
 
   File openToWrite() {
@@ -128,6 +159,10 @@ private:
   lite::Switches _switches;
   LiteInterface _interface;
   lite::DoubleFlash _flash;
+  lite::Heard _heard;
+#ifdef DISPLAY_CLASS
+  LiteScreens _screens{counts, _switches, _heard, change};
+#endif
 };
 LiteMesh* LiteMesh::_self = NULL;
 

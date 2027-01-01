@@ -23,7 +23,10 @@ def compiler() -> list[str]:
     pytest.skip("no C++ compiler")
 
 
-@pytest.mark.parametrize("name", ["coverage", "path_trust", "switches", "double_flash"])
+NAMES = ["coverage", "path_trust", "switches", "double_flash", "menu", "heard"]
+
+
+@pytest.mark.parametrize("name", NAMES)
 def test_lite(name: str, tmp_path: Path) -> None:
     program = tmp_path / f"{name}.exe"
     source = ROOT / "tests" / f"test_lite_{name}.cpp"

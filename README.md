@@ -28,6 +28,7 @@ A hypervisor for MeshCore: run several MeshCore nodes (companions, room servers,
 | Site link    | Two banshee-v sites joined over the internet: direct messages between their nodes use no airtime, and go by radio when the link is down: [Site link](#site-link) |
 | Apps         | A program on the same computer can be its own node, with its own token: [APP-INTERFACE.md](APP-INTERFACE.md). Two to try: [MeshNameBot](https://github.com/nathanallmont/MeshNameBot) puts names to nodes, [MeshMailBot](https://github.com/nathanallmont/MeshMailBot) keeps messages for people whose node is off |
 | Compact data | Apps send positions, statuses, readings and short notes in far fewer bytes than text: [DATA-FORMAT.md](DATA-FORMAT.md) |
+| Without a computer | [banshee-v lite](#banshee-v-lite-no-computer-needed): the radio savings as firmware for a companion you carry |
 | Phone access | A companion can accept the MeshCore app from listed phone addresses on the home network, and shows the ones it refused, with an Allow button |
 
 Status: live on one home radio, a Heltec V4 on a Raspberry Pi. To run it yourself, see [Install and update](#install-and-update). The format for data between banshee-v nodes: [DATA-FORMAT.md](DATA-FORMAT.md).
@@ -116,6 +117,12 @@ banshee-v's log is `journalctl -u banshee-v`; add `-p warning` for warnings and 
 Both units are locked down with systemd's sandboxing; `systemd-analyze security banshee-v` shows the result.
 
 A host set up by hand with `/opt/banshee-v/room-venv` is moved to `guest-venv`: the settings are rewritten (the old copy kept as `banshee-v.toml.before-guest-venv`), and `room-venv` is removed by the next install once banshee-v has restarted.
+
+## banshee-v lite: no computer needed
+
+banshee-v lite puts banshee-v's radio savings inside an ordinary MeshCore companion, the board you carry and pair with your phone. It sends first messages along a path it already knows, waits for a busy channel, and keeps to 10% of the time on air. The board's own menu shows what it has saved, a switch for each saving, and the other banshee-v nodes it has heard.
+
+It runs on the Seeed Wio Tracker L1 and L1 Pro. It also builds for the Heltec V4, which has not been tried yet. For now you build it yourself: [lite](lite/README.md).
 
 ## Use a MeshCore radio
 

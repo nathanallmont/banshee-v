@@ -1,6 +1,6 @@
 # banshee-v lite
 
-banshee-v's savings for ordinary MeshCore boards, with no computer: a repeater, or a companion you carry. **The savings have only run in a simulation so far. The companion builds for the Heltec V4 and the Seeed Wio Tracker L1 but has not been on a board yet, so there is nothing to download. The repeater has no firmware yet.**
+banshee-v's savings for ordinary MeshCore boards, with no computer: a repeater, or a companion you carry. **The companion has run on a Seeed Wio Tracker L1 Pro since 1 January 2027, and also builds for the Heltec V4, which has not been tried. How much it saves has only been measured in a simulation. There is nothing to download yet, and the repeater has no firmware yet.**
 
 | Saving | In | What it does |
 | ------ | -- | ------------ |
@@ -43,6 +43,15 @@ The board's light flashes twice when one of the savings acts:
 
 It is the same light that comes on while sending, so the two flashes come just after.
 
+The board's screen starts with the banshee-v logo, and its menu has four more pages beside MeshCore's own:
+
+| Page | What it shows |
+| ---- | ------------- |
+| Savings | Since the board started: messages sent a way it learnt instead of to every repeater, paths learnt, times it waited for a busy channel when MeshCore would not have, and times the 10% limit held messages back |
+| Settings | Each saving, on or off. Left and right go through the list; Enter changes one. On a board with one button, press to go on and hold to change |
+| banshee-v nodes | The last four banshee-v nodes whose adverts it heard: the signal, or the number of hops, and how long ago |
+| About | Who made it, lite's own version, and the MeshCore version it is built on |
+
 Every advert the board sends carries the [banshee-v tag](../README.md#recognising-banshee-v-nodes), so others can tell it runs banshee-v. Only adverts carry it: a message names its sender by one byte, as in MeshCore. A banshee-v admin screen lists the tagged nodes it has heard. Up to version 0.5.0, a banshee-v repeater doesn't pass on adverts or logins from tagged nodes.
 
 ## The simulation
@@ -67,7 +76,7 @@ python lite/sim/run.py     # about four minutes
 
 What to know before relying on that:
 
-- It is a model. Real radio is messier, and this has not been tried on the air.
+- It is a model. Real radio is messier, and the saving has not been measured on the air.
 - Known path needs adverts. When only 3 in 10 people sent one, the saving with everything on fell to about 24%.
 - It saves less when people move: with everyone moving every 20 minutes, 17 to 20% with everything on, and 1 to 5% with only the companions. Messages are then confirmed at least as often as with MeshCore as it is.
 - Two other ideas were tried and left out. A 4-hop limit saved airtime only by losing messages, and sending chat ahead of files made no difference.

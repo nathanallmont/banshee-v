@@ -22,6 +22,9 @@ struct Counts {
   uint32_t repeats_skipped = 0;
   uint32_t paths_learnt = 0;
   uint32_t paths_dropped = 0;
+  uint32_t floods_avoided = 0;  // Messages sent a way we learnt, not to every repeater.
+  uint32_t busy_waits = 0;      // Times we waited for a busy channel when MeshCore would have sent.
+  uint32_t limit_holds = 0;     // Times the 10% limit started holding packets back.
 };
 
 // The first byte of the sender's key, for packets that say who sent them.
