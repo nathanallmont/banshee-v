@@ -51,11 +51,11 @@ private:
 class LiteMesh : public lite::SmartCompanion<MyMesh> {
 public:
   LiteMesh(mesh::Radio& radio, mesh::RNG& rng, mesh::RTCClock& rtc, SimpleMeshTables& tables, DataStore& store)
-      : lite::SmartCompanion<MyMesh>(lite::Settings(), radio, rng, rtc, tables, store) { _self = this; }
+      : lite::SmartCompanion<MyMesh>(lite::Settings(), radio, rng, rtc, tables, store), _files(store) { _self = this; }
 
   void begin() {
     MyMesh::begin();
-    File file = SPIFFS.open(kFile, "r");
+    File file = _files.openRead(kFile);
     if (file) {
       int saved = file.read();
       if (saved >= 0) _switches.load((uint8_t)saved);
@@ -78,11 +78,21 @@ private:
     if (!lite::command(text, m._switches, m.counts.paths_learnt, m.counts.paths_dropped, reply, size)) return false;
     if (m._switches.saved() == before) return true;
     m.apply();
-    File file = SPIFFS.open(kFile, "w");
+    File file = m.openToWrite();
     bool kept = file && file.write(m._switches.saved()) == 1;
     if (file) file.close();
     if (!kept) snprintf(reply, size, "Done, but it could not be saved for after a restart");
     return true;
+  }
+
+  File openToWrite() {
+    FILESYSTEM* fs = _files.getPrimaryFS();
+#ifdef NRF52_PLATFORM
+    fs->remove(kFile);  // Opening to write adds to the end on this chip.
+    return fs->open(kFile, FILE_O_WRITE);
+#else
+    return fs->open(kFile, "w");
+#endif
   }
 
   void apply() {
@@ -92,6 +102,7 @@ private:
   }
 
   static LiteMesh* _self;
+  DataStore& _files;
   lite::Switches _switches;
   LiteInterface _interface;
 };

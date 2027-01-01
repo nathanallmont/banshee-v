@@ -9,7 +9,7 @@
 - An email when the radio is off: with a link in `radio-ok-link.txt`, banshee-v tells a watching service once a minute that the radio is OK, so the service can email you when it stops, even if the computer or its internet is down. Off until you add the link; the README has the steps.
 - The admin screen lists the other nodes heard that run banshee-v, under "banshee-v nodes": name, kind, how far away and when. Names are kept after a restart, in `marked-nodes-seen.json` beside the marked nodes file.
 - Changed: the repeater passes on adverts and logins from other banshee-v nodes, as it does for everyone. Before, it left them alone, so a banshee-v node out of reach of other repeaters could not be found.
-- banshee-v lite, first step: the savings as layers over MeshCore's own code, for a repeater or companion with no computer, and a simulated mesh that compares them with MeshCore as it is. The companion drops a known path when it fails, or when it has moved away from where the path starts. The companion also builds as firmware for the Heltec V4, with the banshee-v tag in its adverts and a switch for each saving; not yet tried on a board: [lite](lite/README.md).
+- banshee-v lite, first step: the savings as layers over MeshCore's own code, for a repeater or companion with no computer, and a simulated mesh that compares them with MeshCore as it is. The companion drops a known path when it fails, or when it has moved away from where the path starts. The companion also builds as firmware for the Heltec V4 and the Wio Tracker L1, with the banshee-v tag in its adverts and a switch for each saving; not yet tried on a board: [lite](lite/README.md).
 
 ## 0.5.0 (2026-12-30)
 

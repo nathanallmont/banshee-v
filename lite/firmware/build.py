@@ -3,7 +3,7 @@
     pip install platformio
     python lite/firmware/build.py
 
-The first run downloads MeshCore's source and about 2 GB of build tools into build/lite. Set
+The first run downloads MeshCore's source and the board's build tools into build/lite. Set
 PLATFORMIO_CORE_DIR to keep the tools somewhere else. Nothing is sent to a board.
 """
 
@@ -19,13 +19,20 @@ LITE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(LITE / "sim"))
 import run  # noqa: E402
 
-BOARDS = {"heltec-v4": "heltec_v4", "heltec-v4-tft": "heltec_v4_tft"}
+# What to ask the build tool for, and each file it makes with the name we give it.
+ESP32 = ("mergebin", {"firmware.bin": "update.bin", "firmware-merged.bin": "first-install.bin"})
+NRF52 = ("create_uf2", {"firmware.uf2": "install.uf2"})
+BOARDS = {
+    "heltec-v4": ("heltec_v4", ESP32),
+    "heltec-v4-tft": ("heltec_v4_tft", ESP32),
+    "wio-tracker-l1": ("WioTrackerL1", NRF52),
+}
 VERSION = "v1.19.0-lite"
 TAGGED = "_ZN17AdvertDataBuilder8encodeToEPh"  # Every advert is built here: see src/Mark.h.
 
 
 def settings(board: str) -> str:
-    base = f"env:{BOARDS[board]}_companion_radio_ble"
+    base = f"env:{BOARDS[board][0]}_companion_radio_ble"
     return f"""[env:lite_companion]
 extends = {base}
 build_flags =
@@ -53,14 +60,15 @@ def main() -> None:
 
     env = {"PLATFORMIO_CORE_DIR": str(run.BUILD / "tools"), **os.environ}
     env["PLATFORMIO_SETTING_ENABLE_TELEMETRY"] = "no"
-    command = [sys.executable, "-m", "platformio", "run", "-e", "lite_companion", "-t", "mergebin"]
+    target, files = BOARDS[args.board][1]
+    command = [sys.executable, "-m", "platformio", "run", "-e", "lite_companion", "-t", target]
     subprocess.run(command, cwd=source, env=env, check=True)  # noqa: S603
 
     built = source / ".pio" / "build" / "lite_companion"
     out = run.BUILD / "firmware"
     out.mkdir(parents=True, exist_ok=True)
-    for made, name in (("firmware.bin", "update"), ("firmware-merged.bin", "first-install")):
-        file = out / f"banshee-v-lite-companion-{args.board}-{name}.bin"
+    for made, name in files.items():
+        file = out / f"banshee-v-lite-companion-{args.board}-{name}"
         shutil.copyfile(built / made, file)
         print(f"{file} ({file.stat().st_size / 1e6:.1f} MB)")
 
