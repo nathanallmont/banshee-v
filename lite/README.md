@@ -1,6 +1,6 @@
 # banshee-v lite
 
-banshee-v's savings for ordinary MeshCore boards, with no computer: a repeater, or a companion you carry. **The savings have only run in a simulation so far. The companion builds for the Heltec V4 but has not been on a board yet, so there is nothing to download. The repeater has no firmware yet.**
+banshee-v's savings for ordinary MeshCore boards, with no computer: a repeater, or a companion you carry. **The savings have only run in a simulation so far. The companion builds for the Heltec V4 and the Seeed Wio Tracker L1 but has not been on a board yet, so there is nothing to download. The repeater has no firmware yet.**
 
 | Saving | In | What it does |
 | ------ | -- | ------------ |
@@ -14,14 +14,15 @@ They are layers over MeshCore's own classes ([src](src)). MeshCore itself is not
 
 ## The companion firmware
 
-MeshCore's own companion for the Heltec V4, with the savings and the banshee-v tag on top. It is made to work with the MeshCore app over Bluetooth, as usual. The PIN is random and shown on the board's screen.
+MeshCore's own companion for the Heltec V4 or the Wio Tracker L1 (and L1 Pro), with the savings and the banshee-v tag on top. It is made to work with the MeshCore app over Bluetooth, as usual. The PIN is random and shown on the board's screen.
 
 ```
 pip install platformio
-python lite/firmware/build.py
+python lite/firmware/build.py                         # Heltec V4
+python lite/firmware/build.py --board wio-tracker-l1  # Wio Tracker L1 or L1 Pro
 ```
 
-The first run downloads about 2 GB of build tools. It makes two files in `build/lite/firmware`: one for the first install, and one to update a board that already runs MeshCore. It sends nothing to a board.
+The first run downloads the build tools: about 2 GB for the Heltec, and a download of about 400 MB for the Wio. The files go in `build/lite/firmware`. The Heltec gets two: one for the first install, and one to update a board that already runs MeshCore. The Wio gets one `.uf2` file. Nothing is sent to a board.
 
 The app's command line, where the app has one, turns each saving on or off. The choice is kept after a restart.
 
