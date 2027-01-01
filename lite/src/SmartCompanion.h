@@ -19,6 +19,19 @@ public:
   Counts counts;
 
 protected:
+  // One of our savings has just changed what MeshCore would have done.
+  virtual void acted() {}
+  // True when MeshCore would have waited too, as a packet is arriving.
+  virtual bool packetArriving() const { return false; }
+
+  // Call after each loop: notices when the airtime limit starts holding a packet back.
+  void checkLimit() {
+    bool held = smart.airtime_factor > Base::getAirtimeBudgetFactor() && this->_mgr->getOutboundCount(now()) > 0 &&
+                this->getRemainingTxBudget() < this->_radio->getEstAirtimeFor(MAX_TRANS_UNIT) / 2;
+    if (held && !_limited) acted();
+    _limited = held;
+  }
+
   // Having moved, forget every way that starts at a repeater we no longer hear.
   bool filterRecvFloodPacket(mesh::Packet* p) override {
     if (smart.known_path && p->getPathHashCount() > 0) {
@@ -64,6 +77,7 @@ protected:
 
   void onContactPathUpdated(const ContactInfo& c) override {
     _trust.worked(idOf(c), now());
+    own(c.id.pub_key[0], false);  // MeshCore found this way itself.
     Base::onContactPathUpdated(c);
   }
 
@@ -77,6 +91,7 @@ protected:
     if (p->getPayloadType() == PAYLOAD_TYPE_TXT_MSG && p->payload_len > 0) {
       _sent_direct = p->isRouteDirect();
       _sent_to = p->payload[0];
+      if (_sent_direct && owned(_sent_to)) acted();
     }
     Base::logTx(p, len);
   }
@@ -103,6 +118,16 @@ protected:
     return smart.airtime_factor > own ? smart.airtime_factor : own;
   }
 
+  // MeshCore asks this each time it finds the channel busy.
+  uint32_t getCADFailRetryDelay() const override {
+    if (smart.check_channel && !Base::getCADEnabled() && !packetArriving()) {
+      if (!_waited || now() - _waited_at > 1000) const_cast<SmartCompanion*>(this)->acted();
+      _waited = true;
+      _waited_at = now();
+    }
+    return Base::getCADFailRetryDelay();
+  }
+
 private:
   uint32_t now() const { return this->_ms->getMillis(); }
 
@@ -116,6 +141,8 @@ private:
     if (c.out_path_len == OUT_PATH_UNKNOWN) return;
     c.out_path_len = OUT_PATH_UNKNOWN;
     counts.paths_dropped++;
+    own(c.id.pub_key[0], false);
+    acted();
   }
 
   // The way something came, turned round.
@@ -123,14 +150,30 @@ private:
     if (!mesh::Packet::isValidPathLen(path_len)) return;
     uint8_t size = (path_len >> 6) + 1, hops = path_len & 63;
     for (int i = 0; i < hops; i++) memcpy(&c.out_path[i * size], &path[(hops - 1 - i) * size], size);
+    bool had_none = c.out_path_len == OUT_PATH_UNKNOWN;
     c.out_path_len = path_len;
     counts.paths_learnt++;
+    if (had_none) {
+      own(c.id.pub_key[0], true);
+      acted();
+    }
   }
+
+  // People whose way is known only because of us, by the first byte of their key, as in a packet.
+  void own(uint8_t id, bool ours) {
+    if (ours) _ours[id >> 3] |= 1 << (id & 7);
+    else _ours[id >> 3] &= ~(1 << (id & 7));
+  }
+  bool owned(uint8_t id) const { return _ours[id >> 3] & (1 << (id & 7)); }
 
   PathTrust _trust;
   Nearby _nearby;
   bool _sent_direct = false;
   uint8_t _sent_to = 0;
+  uint8_t _ours[32] = {};
+  bool _limited = false;
+  mutable bool _waited = false;
+  mutable uint32_t _waited_at = 0;
 };
 
 }  // namespace lite
