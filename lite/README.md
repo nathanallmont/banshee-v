@@ -1,6 +1,6 @@
 # banshee-v lite
 
-banshee-v's savings for ordinary MeshCore boards, with no computer: a repeater, or a companion you carry. **The companion has run on a Seeed Wio Tracker L1 Pro since 1 January 2027, and also builds for the Heltec V4, which has not been tried. How much it saves has only been measured in a simulation. There is nothing to download yet, and the repeater has no firmware yet.**
+banshee-v's savings for ordinary MeshCore boards, with no computer: a repeater, or a companion you carry. **The companion has run on a Seeed Wio Tracker L1 Pro since 1 January 2027, and also builds for the Heltec V4, which has not been tried. How much it saves has only been measured in a simulation. The repeater has no firmware yet.**
 
 | Saving | In | What it does |
 | ------ | -- | ------------ |
@@ -11,6 +11,18 @@ banshee-v's savings for ordinary MeshCore boards, with no computer: a repeater, 
 It also keeps each node to 10% of the time on air; MeshCore's own default is 50%.
 
 They are layers over MeshCore's own classes ([src](src)). MeshCore itself is not changed.
+
+## Install it on a Wio Tracker L1
+
+This replaces the software on the board. It should keep the board's name, contacts, channels and settings, but save a copy of them in the MeshCore app first. Attach the antenna before you power the board.
+
+1. Download `banshee-v-lite-companion-wio-tracker-l1-install.uf2` from the [releases page](https://github.com/nathanallmont/banshee-v/releases).
+2. Plug the board into a computer with a USB cable that carries data.
+3. Press the reset button twice, quickly. After up to 15 seconds a drive called `TRACKER L1` appears.
+4. Copy the file onto that drive. The board restarts by itself, and the drive goes away; a warning that it was removed is normal.
+5. The screen shows the banshee-v logo. Connect from the MeshCore app as before.
+
+To go back, do the same with MeshCore's own file for the board.
 
 ## The companion firmware
 
