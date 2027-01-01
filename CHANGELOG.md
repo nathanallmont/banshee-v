@@ -7,6 +7,7 @@
 - Every admin screen ends with the copyright line.
 - Damage watch: with `service.damage_watch` set, banshee-v counts the packets that arrive damaged, and how often only damaged ones arrive. It only listens, keeps counts only, and is off by default. It needs a radio with openHop's modem software. 0.5.0 and earlier refuse the setting: take it out before going back.
 - An email when the radio is off: with a link in `radio-ok-link.txt`, banshee-v tells a watching service once a minute that the radio is OK, so the service can email you when it stops, even if the computer or its internet is down. Off until you add the link; the README has the steps.
+- banshee-v lite, first step: the savings as layers over MeshCore's own code, for a repeater or companion with no computer, and a simulated mesh that compares them with MeshCore as it is. Simulation only, no firmware yet: [lite](lite/README.md).
 
 ## 0.5.0 (2026-12-30)
 
