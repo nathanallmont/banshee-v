@@ -23,8 +23,13 @@ import run  # noqa: E402
 ESP32 = ("mergebin", {"firmware.bin": "update.bin", "firmware-merged.bin": "first-install.bin"})
 NRF52 = ("create_uf2", {"firmware.uf2": "install.uf2"})
 BOARDS = {
+    "heltec-t114": ("Heltec_t114", NRF52),
+    "heltec-v3": ("Heltec_v3", ESP32),
     "heltec-v4": ("heltec_v4", ESP32),
     "heltec-v4-tft": ("heltec_v4_tft", ESP32),
+    "rak4631": ("RAK_4631", NRF52),
+    "t-echo": ("LilyGo_T-Echo", NRF52),
+    "t1000-e": ("t1000e", NRF52),
     "wio-tracker-l1": ("WioTrackerL1", NRF52),
 }
 VERSION = "v1.19.0-lite"

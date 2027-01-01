@@ -1,6 +1,6 @@
 # banshee-v lite
 
-banshee-v's savings for ordinary MeshCore boards, with no computer: a repeater, or a companion you carry. **The companion has run on a Seeed Wio Tracker L1 Pro since 1 January 2027, and also builds for the Heltec V4, which has not been tried. How much it saves has only been measured in a simulation. The repeater has no firmware yet.**
+banshee-v's savings for ordinary MeshCore boards, with no computer: a repeater, or a companion you carry. **The companion has run on a Seeed Wio Tracker L1 Pro since 1 January 2027, and also builds for six more boards, none of them tried yet. How much it saves has only been measured in a simulation. The repeater has no firmware yet.**
 
 | Saving | In | What it does |
 | ------ | -- | ------------ |
@@ -26,15 +26,24 @@ To go back, do the same with MeshCore's own file for the board.
 
 ## The companion firmware
 
-MeshCore's own companion for the Heltec V4 or the Wio Tracker L1 (and L1 Pro), with the savings and the banshee-v tag on top. It is made to work with the MeshCore app over Bluetooth, as usual. The PIN is random and shown on the board's screen.
+MeshCore's own companion for the boards below, with the savings and the banshee-v tag on top. It is made to work with the MeshCore app over Bluetooth, as usual. The PIN is random and shown on the board's screen; with no screen it is 123456, as in MeshCore.
 
 ```
 pip install platformio
-python lite/firmware/build.py                         # Heltec V4
-python lite/firmware/build.py --board wio-tracker-l1  # Wio Tracker L1 or L1 Pro
+python lite/firmware/build.py --board heltec-v4
 ```
 
-The first run downloads the build tools: about 2 GB for the Heltec, and a download of about 400 MB for the Wio. The files go in `build/lite/firmware`. The Heltec gets two: one for the first install, and one to update a board that already runs MeshCore. The Wio gets one `.uf2` file. Nothing is sent to a board.
+| Board | `--board` | Tried on one |
+| ----- | --------- | ------------ |
+| Seeed Wio Tracker L1 and L1 Pro | `wio-tracker-l1` | Yes, an L1 Pro |
+| Heltec V4 | `heltec-v4` | No |
+| Heltec V3 | `heltec-v3` | No |
+| Heltec T114, with its screen | `heltec-t114` | No |
+| RAK 4631 | `rak4631` | No |
+| LilyGo T-Echo | `t-echo` | No |
+| Seeed T1000-E | `t1000-e` | No |
+
+The first run downloads the build tools: about 2 GB for the Heltec V3 and V4, and a download of about 400 MB for the others. The files go in `build/lite/firmware`. The Heltec V3 and V4 get two: one for the first install, and one to update a board that already runs MeshCore. The others get one `.uf2` file. Nothing is sent to a board.
 
 The app's command line, where the app has one, turns each saving on or off. The choice is kept after a restart.
 
@@ -53,16 +62,16 @@ The board's light flashes twice when one of the savings acts:
 - it waits for a busy channel when MeshCore would not have
 - it starts holding messages back for the 10% limit
 
-It is the same light that comes on while sending, so the two flashes come just after.
+It is the light that comes on while sending, so the two flashes come just after. The RAK 4631, T-Echo and T1000-E have no such light, so their green one flashes. Each light has one colour, which the firmware cannot change: look for the two flashes, not a colour.
 
-The board's screen starts with the banshee-v logo, and its menu has four more pages beside MeshCore's own:
+The board's screen starts with the banshee-v logo, and its menu has four more pages beside MeshCore's own. A board with no screen, such as the T1000-E, keeps MeshCore's buttons as they are:
 
 | Page | What it shows |
 | ---- | ------------- |
 | Savings | Since the board started: messages sent a way it learnt instead of to every repeater, paths learnt, times it waited for a busy channel when MeshCore would not have, and times the 10% limit held messages back |
 | Settings | Each saving, on or off. Left and right go through the list; Enter changes one. On a board with one button, press to go on and hold to change |
 | banshee-v nodes | The last four banshee-v nodes whose adverts it heard: the signal, or the number of hops, and how long ago |
-| About | Who made it, lite's own version, and the MeshCore version it is built on |
+| About | Who made it, banshee-v lite's own version, and the MeshCore version it is built on |
 
 Every advert the board sends carries the [banshee-v tag](../README.md#recognising-banshee-v-nodes), so others can tell it runs banshee-v. Only adverts carry it: a message names its sender by one byte, as in MeshCore. A banshee-v admin screen lists the tagged nodes it has heard. Up to version 0.5.0, a banshee-v repeater doesn't pass on adverts or logins from tagged nodes.
 

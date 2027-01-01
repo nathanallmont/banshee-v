@@ -15,8 +15,22 @@
 #include "src/Mark.h"
 #include "src/SmartCompanion.h"
 #include "src/Switches.h"
-#ifdef DISPLAY_CLASS
+// Our pages go into MeshCore's newer menu, the one that has icons.h. Boards with no screen may have the older one.
+#if defined(DISPLAY_CLASS) && __has_include(<icons.h>)
+#define LITE_PAGES
 #include "Screens.h"
+#endif
+
+// The light to flash: the one MeshCore turns on while it sends, or the board's green one.
+#if defined(P_LORA_TX_LED)
+#define LITE_LIGHT P_LORA_TX_LED
+#elif defined(LED_GREEN)
+#define LITE_LIGHT LED_GREEN
+#endif
+#ifdef LED_STATE_ON  // On some boards LOW lights it.
+#define LITE_LIT LED_STATE_ON
+#else
+#define LITE_LIT HIGH
 #endif
 
 // Stands between the app and MeshCore, and answers the "lite" command itself.
@@ -78,12 +92,12 @@ public:
   void loop() {
     MyMesh::loop();
     checkLimit();
-#ifdef DISPLAY_CLASS
+#ifdef LITE_PAGES
     _screens.loop();
 #endif
-#ifdef P_LORA_TX_LED
+#ifdef LITE_LIGHT
     lite::DoubleFlash::Light light = _flash.next(millis(), !_radio->isInRecvMode());
-    if (light != lite::DoubleFlash::LEAVE) digitalWrite(P_LORA_TX_LED, light == lite::DoubleFlash::ON ? HIGH : LOW);
+    if (light != lite::DoubleFlash::LEAVE) digitalWrite(LITE_LIGHT, light == lite::DoubleFlash::ON ? LITE_LIT : !LITE_LIT);
 #endif
   }
 
@@ -92,7 +106,7 @@ public:
 
 protected:
   void acted() override {
-#ifdef P_LORA_TX_LED
+#ifdef LITE_LIGHT
     _flash.start(millis());
 #endif
   }
@@ -120,7 +134,7 @@ private:
     return true;
   }
 
-#ifdef DISPLAY_CLASS
+#ifdef LITE_PAGES
   // From the Settings page, in the order it lists them.
   static void change(int saving) {
     LiteMesh& m = *_self;
@@ -160,7 +174,7 @@ private:
   LiteInterface _interface;
   lite::DoubleFlash _flash;
   lite::Heard _heard;
-#ifdef DISPLAY_CLASS
+#ifdef LITE_PAGES
   LiteScreens _screens{counts, _switches, _heard, change};
 #endif
 };

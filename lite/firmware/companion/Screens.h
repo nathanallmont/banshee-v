@@ -69,7 +69,7 @@ public:
   // Call before each UITask loop: MeshCore goes back to its own screens by itself.
   void loop() {
     UIScreen*& curr = ui_task.*reach(ReachCurr());
-    if (curr == NULL) return;
+    if (curr == NULL || !ui_task.hasDisplay()) return;  // With no screen, a press must not change a setting unseen.
     if (curr == theirHome()) curr = &_home;
     else if (curr == ui_task.*reach(ReachSplash())) curr = &_start;
     else return;
@@ -109,7 +109,7 @@ private:
         case lite::Menu::NODES: lite::drawNodes(d, _heard, millis()); break;
         default: lite::drawAbout(d, _meshcore); break;
       }
-      wait = 5000;
+      wait = d.isEink() ? 30000 : 5000;  // E-paper blinks each time it is drawn.
     }
     lite::drawDots(d, _menu);
     return wait;
