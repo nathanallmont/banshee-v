@@ -1,4 +1,4 @@
-"""banshee-v lite: the C++ that decides when a repeater may stay quiet."""
+"""banshee-v lite: the C++ that decides when to stay quiet, and how far to trust a known path."""
 
 import shutil
 import subprocess
@@ -20,9 +20,10 @@ def compiler() -> list[str]:
     pytest.skip("no C++ compiler")
 
 
-def test_coverage(tmp_path: Path) -> None:
-    program = tmp_path / "coverage.exe"
-    source = ROOT / "tests" / "test_lite_coverage.cpp"
+@pytest.mark.parametrize("name", ["coverage", "path_trust"])
+def test_lite(name: str, tmp_path: Path) -> None:
+    program = tmp_path / f"{name}.exe"
+    source = ROOT / "tests" / f"test_lite_{name}.cpp"
     flags = ["-std=c++17", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "lite" / "src")]
     build = [*compiler(), *flags, str(source), "-o", str(program)]
     subprocess.run(build, check=True)  # noqa: S603

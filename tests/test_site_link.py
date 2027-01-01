@@ -24,7 +24,7 @@ from banshee_v import known_paths, link_sends, site_link
 from banshee_v.app_role import AppHost, AppRole
 from banshee_v.budget import AirtimeBudget
 from banshee_v.classes import CHAT
-from banshee_v.files import on_disk
+from banshee_v.files import in_background, on_disk
 from banshee_v.link_sends import packet_of
 from banshee_v.roles import CompanionRole, RoleManager
 from banshee_v.site_link import LinkError, SiteLink, make_code, read_code
@@ -190,7 +190,8 @@ def run(
 
 
 def lacks(path: Path, text: str) -> bool:
-    return text not in path.read_text("utf-8")
+    # Read between saves: Windows refuses to replace a file that is open.
+    return text not in in_background(path.read_text, "utf-8").result()
 
 
 def said(site: Site, what: str, text: str) -> bool:

@@ -270,7 +270,7 @@ struct StockCompanion : BaseChatMesh, Node {
     w.pathed = c->out_path_len != OUT_PATH_UNKNOWN;
     uint32_t wait = 0;
     sendMessage(*c, w.stamp, w.tries++, w.text.c_str(), w.ack, wait);
-    w.until = g_now + wait;
+    w.until = g_now + wait + 250;  // The phone hears about it a moment later.
     if (w.text[0] == 'm') results.tries++;
   }
   void tick() override {
