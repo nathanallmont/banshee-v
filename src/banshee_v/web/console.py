@@ -11,6 +11,7 @@ from banshee_v.connections import Connections
 from banshee_v.data_link import FILE_PART, DataLink
 from banshee_v.file_codec import MAX_FILE_BYTES, PIECE_ROOM, FileError
 from banshee_v.file_share import FileShare
+from banshee_v.marker import MARKED_NODES
 from banshee_v.repeater_checks import CheckRefusedError, RepeaterChecks, signal_levels
 from banshee_v.reports import Reports
 from banshee_v.roles_off import RolesOff
@@ -302,6 +303,7 @@ class Console:
             "relays": self._relays(),
             "savings": self._savings(),
             "checks": self.checks.snapshot(),
+            "tagged": MARKED_NODES.snapshot(self.data.own_keys(), self._contact_name),
             "signal_levels": signal_levels(settings.lora.spreading_factor),
             "data": {**self.data.snapshot(), "reports": self.reports()},
             "files": self._files(),

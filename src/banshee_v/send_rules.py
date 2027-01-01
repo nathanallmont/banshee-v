@@ -181,20 +181,14 @@ class HeardPackets:
 
 
 def repeater_rule(
-    own: OwnPackets,
-    *,
-    clock: Callable[[], float] = time.monotonic,
-    is_banshee: Callable[[bytes], bool] = lambda packet: False,
+    own: OwnPackets, *, clock: Callable[[], float] = time.monotonic
 ) -> Callable[[bytes], bool]:
-    """Relay other nodes' packets once each; never banshee-v's own, nor another banshee-v node's.
-
-    is_banshee is the hook for the discreet advert marker; until that exists it matches nothing.
-    """
+    """Relay other nodes' packets once each; never banshee-v's own."""
     relayed = _Recent(clock)
 
     def allowed(packet: bytes) -> bool:
         key = packet_hash(packet)
-        if key is None or key in relayed or own.is_ours(packet) or is_banshee(packet):
+        if key is None or key in relayed or own.is_ours(packet):
             return False
         relayed.add(key)
         return True

@@ -77,13 +77,6 @@ def test_an_unreadable_packet_is_refused() -> None:
     assert not own.is_ours(b"\xff")
 
 
-def test_another_banshee_v_node_is_never_relayed() -> None:
-    clock = Clock()
-    own = OwnPackets(clock=clock)
-    allowed = repeater_rule(own, clock=clock, is_banshee=lambda packet: True)
-    assert not allowed(relayed(advert(STRANGER, "stranger")))
-
-
 def test_the_record_stays_small() -> None:
     clock, own, _ = setup()
     for n in range(50):

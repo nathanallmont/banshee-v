@@ -40,6 +40,7 @@ ICONS = {
     "data": '<path d="M4 8h13M13.5 4.5 17 8l-3.5 3.5M20 16H7M10.5 12.5 7 16l3.5 3.5"/>',
     "link": '<path d="M9.5 14.5l5-5M8 11l-2.5 2.5a3.5 3.5 0 0 0 5 5L13 16"/>'
     '<path d="M16 13l2.5-2.5a3.5 3.5 0 0 0-5-5L11 8"/>',
+    "tag": '<path d="M4 4h8l8 8-8 8-8-8z"/><circle cx="8.5" cy="8.5" r="1.2"/>',
     "files": '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M12 17v-6M9.5 13.5 12 11l2.5 2.5"/>',
     "alerts": '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21h4M12 3v2"/>',
     "history": '<path d="M4 4v16h16"/><path d="m7.5 15 3.5-4.5 3 2.5 4.5-6"/>',
@@ -277,6 +278,23 @@ def _checks(csrf: str) -> str:
         '<span class="fold-title">Nearby repeaters</span>'
         '<span class="fold-note">who is in range, and how well</span></button>'
         + _panel("checks", "Nearby repeaters", inner)
+    )
+
+
+def _tagged() -> str:
+    """Item 12 AC6: other nodes that carry the banshee-v tag; filled in by console.js, as text."""
+    inner = (
+        '<p class="hint" data-f="tagged-note">&nbsp;</p>'
+        '<dl class="facts named" data-list="tagged"></dl>'
+        '<p class="hint">Only adverts carry the tag, so a node shows here once its advert has been '
+        "heard. Times are UTC.</p>"
+    )
+    return (
+        '<button type="button" class="fold" data-opens="tagged" aria-expanded="false">'
+        f'<span class="fold-icon">{icon("tag")}</span>'
+        '<span class="fold-title">banshee-v nodes</span>'
+        '<span class="fold-note">others heard that run banshee-v</span></button>'
+        + _panel("tagged", "banshee-v nodes", inner)
     )
 
 
@@ -580,6 +598,7 @@ def console_body(
         + f'<section class="section">{_savings()}</section>'
         + (f'<section class="section">{_host()}</section>' if alerts else "")
         + f'<section class="section">{_checks(csrf)}</section>'
+        + f'<section class="section">{_tagged()}</section>'
         + (f'<section class="section">{_data(snapshot, csrf)}</section>' if editable else "")
         + (f'<section class="section">{_files(snapshot, csrf)}</section>' if editable else "")
         + (
