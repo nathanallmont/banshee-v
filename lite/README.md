@@ -1,6 +1,6 @@
 # banshee-v lite
 
-banshee-v's savings for ordinary MeshCore boards, with no computer: a repeater, or a companion you carry. **It has only run in a simulation so far. There is no firmware to install yet.**
+banshee-v's savings for ordinary MeshCore boards, with no computer: a repeater, or a companion you carry. **The savings have only run in a simulation so far. The companion builds for the Heltec V4 but has not been on a board yet, so there is nothing to download. The repeater has no firmware yet.**
 
 | Saving | In | What it does |
 | ------ | -- | ------------ |
@@ -11,6 +11,29 @@ banshee-v's savings for ordinary MeshCore boards, with no computer: a repeater, 
 It also keeps each node to 10% of the time on air; MeshCore's own default is 50%.
 
 They are layers over MeshCore's own classes ([src](src)). MeshCore itself is not changed.
+
+## The companion firmware
+
+MeshCore's own companion for the Heltec V4, with the savings and the banshee-v tag on top. It is made to work with the MeshCore app over Bluetooth, as usual. The PIN is random and shown on the board's screen.
+
+```
+pip install platformio
+python lite/firmware/build.py
+```
+
+The first run downloads about 2 GB of build tools. It makes two files in `build/lite/firmware`: one for the first install, and one to update a board that already runs MeshCore. It sends nothing to a board.
+
+The app's command line, where the app has one, turns each saving on or off. The choice is kept after a restart.
+
+| Command | What it does |
+| ------- | ------------ |
+| `lite` | Shows what is on, and how many paths were learnt and dropped |
+| `lite off`, `lite on` | All savings off or on |
+| `lite path off` | Known path only |
+| `lite channel off` | Channel check only. MeshCore's own `cad` setting then applies |
+| `lite limit off` | The 10% limit only. MeshCore's own duty cycle setting then applies |
+
+Every advert the board sends carries the [banshee-v tag](../README.md#recognising-banshee-v-nodes), so others can tell it runs banshee-v. Only adverts carry it: a message names its sender by one byte, as in MeshCore. A banshee-v repeater doesn't pass on adverts or logins from tagged nodes, so for those the board needs another repeater in range.
 
 ## The simulation
 
