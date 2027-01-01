@@ -11,6 +11,8 @@ struct Settings {
   bool quiet_when_covered = true;  // Don't repeat what our neighbours already have.
   bool check_channel = true;       // Listen for any transmission, not only one being received.
   bool known_path = true;          // Companion: try the way an advert came before flooding.
+  uint32_t fresh_path_ms = 15UL * 60 * 1000;  // A way that worked this recently gets a second try.
+  uint16_t left_behind = 60;       // Packets heard from others before a silent repeater is out of range.
   float airtime_factor = 9.0f;     // 9 is 10% of the time, MeshCore's own default of 1 is 50%.
   uint8_t copies = 2;              // Copies that must be heard before staying quiet.
   float wait_factor = 2.0f;        // A repeater others could stand in for waits this much longer.
