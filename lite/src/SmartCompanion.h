@@ -29,7 +29,7 @@ protected:
         if (found.out_path_len == OUT_PATH_UNKNOWN || (found.out_path_len & 63) == 0) continue;
         if (!_nearby.leftBehind(found.out_path[0])) continue;
         ContactInfo* c = this->lookupContactByPubKey(found.id.pub_key, PUB_KEY_SIZE);
-        if (c != NULL) c->out_path_len = OUT_PATH_UNKNOWN;
+        if (c != NULL) drop(*c);
       }
     }
     return Base::filterRecvFloodPacket(p);
@@ -49,10 +49,17 @@ protected:
       if (p->isRouteFlood()) {
         learn(*c, p->path_len, p->path);
       } else if (again) {
-        c->out_path_len = OUT_PATH_UNKNOWN;  // Our answer got lost, so send the next to everyone.
+        drop(*c);  // Our answer got lost, so send the next to everyone.
       }
     }
     Base::onMessageRecv(from, p, stamp, text);
+  }
+
+  // A command gets an answer, not a confirmation, so the answer is what shows that the way works.
+  void onCommandDataRecv(const ContactInfo& from, mesh::Packet* p, uint32_t stamp, const char* text) override {
+    if (from.out_path_len != OUT_PATH_UNKNOWN) _trust.worked(idOf(from), now());
+    if (from.id.pub_key[0] == _sent_to) _sent_direct = false;
+    Base::onCommandDataRecv(from, p, stamp, text);
   }
 
   void onContactPathUpdated(const ContactInfo& c) override {
@@ -83,7 +90,7 @@ protected:
         if (found.id.pub_key[0] != _sent_to || found.out_path_len == OUT_PATH_UNKNOWN) continue;
         if (!_trust.failed(idOf(found), now())) continue;
         ContactInfo* c = this->lookupContactByPubKey(found.id.pub_key, PUB_KEY_SIZE);
-        if (c != NULL) c->out_path_len = OUT_PATH_UNKNOWN;
+        if (c != NULL) drop(*c);
       }
     }
     _sent_direct = false;
@@ -92,7 +99,8 @@ protected:
 
   bool getCADEnabled() const override { return smart.check_channel || Base::getCADEnabled(); }
   float getAirtimeBudgetFactor() const override {
-    return smart.airtime_factor > 0 ? smart.airtime_factor : Base::getAirtimeBudgetFactor();
+    float own = Base::getAirtimeBudgetFactor();  // A stricter limit set by the user stands.
+    return smart.airtime_factor > own ? smart.airtime_factor : own;
   }
 
 private:
@@ -104,13 +112,19 @@ private:
     return id;
   }
 
+  void drop(ContactInfo& c) {
+    if (c.out_path_len == OUT_PATH_UNKNOWN) return;
+    c.out_path_len = OUT_PATH_UNKNOWN;
+    counts.paths_dropped++;
+  }
+
   // The way something came, turned round.
   void learn(ContactInfo& c, uint8_t path_len, const uint8_t* path) {
     if (!mesh::Packet::isValidPathLen(path_len)) return;
     uint8_t size = (path_len >> 6) + 1, hops = path_len & 63;
     for (int i = 0; i < hops; i++) memcpy(&c.out_path[i * size], &path[(hops - 1 - i) * size], size);
     c.out_path_len = path_len;
-    counts.known_paths_used++;
+    counts.paths_learnt++;
   }
 
   PathTrust _trust;

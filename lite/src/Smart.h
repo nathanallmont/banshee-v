@@ -20,7 +20,8 @@ struct Settings {
 
 struct Counts {
   uint32_t repeats_skipped = 0;
-  uint32_t known_paths_used = 0;
+  uint32_t paths_learnt = 0;
+  uint32_t paths_dropped = 0;
 };
 
 // The first byte of the sender's key, for packets that say who sent them.
