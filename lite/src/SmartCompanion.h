@@ -28,7 +28,10 @@ protected:
   void checkLimit() {
     bool held = smart.airtime_factor > Base::getAirtimeBudgetFactor() && this->_mgr->getOutboundCount(now()) > 0 &&
                 this->getRemainingTxBudget() < this->_radio->getEstAirtimeFor(MAX_TRANS_UNIT) / 2;
-    if (held && !_limited) acted();
+    if (held && !_limited) {
+      counts.limit_holds++;
+      acted();
+    }
     _limited = held;
   }
 
@@ -91,7 +94,10 @@ protected:
     if (p->getPayloadType() == PAYLOAD_TYPE_TXT_MSG && p->payload_len > 0) {
       _sent_direct = p->isRouteDirect();
       _sent_to = p->payload[0];
-      if (_sent_direct && owned(_sent_to)) acted();
+      if (_sent_direct && owned(_sent_to)) {
+        counts.floods_avoided++;
+        acted();
+      }
     }
     Base::logTx(p, len);
   }
@@ -121,7 +127,11 @@ protected:
   // MeshCore asks this each time it finds the channel busy.
   uint32_t getCADFailRetryDelay() const override {
     if (smart.check_channel && !Base::getCADEnabled() && !packetArriving()) {
-      if (!_waited || now() - _waited_at > 1000) const_cast<SmartCompanion*>(this)->acted();
+      if (!_waited || now() - _waited_at > 1000) {
+        SmartCompanion* self = const_cast<SmartCompanion*>(this);
+        self->counts.busy_waits++;
+        self->acted();
+      }
       _waited = true;
       _waited_at = now();
     }
