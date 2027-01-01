@@ -158,6 +158,7 @@ def test_ac9_not_while_the_areas_are_not_joined_and_the_choice_is_kept(tmp_path:
         await until(lambda: len(pair.at_a.heard) == 1)
         pair.a.share(False)
         pair.a.share(True)
+        await pair.a.kept()
         assert ME in SiteLink(tmp_path / "a", software="1.0")._picked()
 
     carrying(tmp_path, body)

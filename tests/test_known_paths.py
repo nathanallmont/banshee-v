@@ -138,7 +138,7 @@ def test_ac2_a_repeater_whose_advert_ours_passed_on_is_not_ours(
     text = text.replace('bind = "192.0.2.1"\n', "")
     settings = load_settings(write(tmp_path, text))
     theirs = advert(REPEATER, "hill")
-    hop = bytes(REPEATER.get_public_key()).hex()[:2]
+    hop = bytes(REPEATER.get_public_key()).hex()[:4]  # One byte can match our new random keys.
 
     async def main() -> None:
         stop = asyncio.Event()
