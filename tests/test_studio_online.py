@@ -6,6 +6,8 @@ import ast
 import asyncio
 import hashlib
 import json
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -134,3 +136,19 @@ def test_every_file_is_in_the_checksums(tmp_path: Path) -> None:
     assert f"studio.js?v={version}" in (to / "body.html").read_text("utf-8")
     (work / "engine.zip").write_bytes(b"changed")
     assert online.write(work, to, page=False) != version
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_each_question_goes_to_the_engine_once_and_gets_its_own_answer() -> None:
+    script = Path(__file__).with_name("studio_online.mjs")
+    done = subprocess.run(  # noqa: S603
+        [str(shutil.which("node")), str(script)],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert json.loads(done.stdout) == {
+        "asked": ["check", "names", "file"],
+        "answers": [["check", "check"], ["names", "names"], ["file", "file"]],
+    }

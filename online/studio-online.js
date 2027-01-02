@@ -15,13 +15,15 @@ window.botStudioOnline = (() => {
   let state = "loading";
   let slow = false;
   let slowly;
-  let waiting = []; // Asked, not answered yet; the first is with the engine once it is ready.
+  let waiting = []; // Asked, not answered yet.
+  let asked = false; // The first of them is with the engine, which takes one at a time.
   let late;
   const NOT_LOADED = "Try it could not load. Your blocks are safe: check your connection.";
 
   function turn(to) {
     state = to;
     slow = false;
+    asked = false;
     clearTimeout(slowly);
     clearTimeout(late);
     if (state === "loading")
@@ -49,6 +51,7 @@ window.botStudioOnline = (() => {
       if (data.state) turn(data.state);
       else {
         clearTimeout(late);
+        asked = false;
         waiting.shift().done(JSON.parse(data.text));
       }
       next();
@@ -56,7 +59,8 @@ window.botStudioOnline = (() => {
   }
 
   function next() {
-    if (state !== "ready" || !waiting.length) return;
+    if (asked || state !== "ready" || !waiting.length) return;
+    asked = true;
     const { what, text } = waiting[0];
     late = setTimeout(() => {
       waiting.shift().done({ ok: false, message: "That took too long, so it was stopped." });
@@ -74,7 +78,7 @@ window.botStudioOnline = (() => {
     const wait = what === "try" && state !== "ready" ? bubble("ran note", "Getting ready…") : null;
     const answer = await new Promise((done) => {
       waiting.push({ what, text: JSON.stringify(body), done });
-      if (waiting.length === 1) next();
+      next();
     });
     wait?.remove();
     if (answer.ok && (what === "try" || what === "file")) tell(what === "try" ? "try" : "save");
