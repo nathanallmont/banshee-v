@@ -210,6 +210,8 @@ async def run_service(
     )
     console.roles_off = RolesOff(settings.roles_off_file)
     apps.link = console.link
+    if console.bots is not None:  # Item 41.
+        apps.channel_key, apps.contact = console.bots.own.channel_key, console.bots.own.contact
     apps.data, apps.figures = console.data, console.snapshot
     apps.mesh_map = routes.report if routes is not None else None
     if routes is not None:  # Item 31.

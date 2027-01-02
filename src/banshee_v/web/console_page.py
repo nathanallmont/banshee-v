@@ -8,6 +8,7 @@ from typing import Any
 
 from banshee_v.alerts import AlertRules
 from banshee_v.channel_keys import MAX_NAME
+from banshee_v.settings import MAX_BOTS
 from banshee_v.site_link import PORT
 from banshee_v.web.forms import choice, field, form, hidden
 from banshee_v.web.manage_pages import (
@@ -584,6 +585,15 @@ def console_body(
             '<span class="device-name">Add role</span>'
             f'<span class="device-sub">{ADD_KINDS if has_guest else "companion or app"}'
             "</span></button>"
+        )
+        bots = sum(role["kind"] == "bot" for role in roles)
+        tiles += (
+            '<a class="device add" href="/studio">'
+            f'<span class="device-icon">{icon("bot")}</span>'
+            '<span class="device-name">New bot</span>'
+            '<span class="device-sub">drag blocks together in Bot Studio</span></a>'
+            if bots < MAX_BOTS
+            else ""
         )
         panels += _panel("add", "Add role", add_role_form(csrf, version, has_guest, free_ports))
     radio = _panel("radio", "Radio", radio_editor(snapshot, csrf, version)) if editable else ""

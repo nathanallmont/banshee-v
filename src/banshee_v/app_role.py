@@ -66,6 +66,9 @@ class AppHost:
         self.link: Link | None = None  # Item 22.
         # Item 41: the bots running here, by key, and the name each goes by.
         self.bots: dict[bytes, Callable[[], str]] = {}
+        # The channels and contacts the operator's companions have, which a bot may use.
+        self.channel_key: Callable[[str], bytes | None] = lambda _: None
+        self.contact: Callable[[str], dict[str, Any] | None] = lambda _: None
 
 
 @dataclass

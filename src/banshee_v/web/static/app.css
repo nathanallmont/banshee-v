@@ -1336,3 +1336,27 @@ footer {
     padding: 0 14px 20px;
   }
 }
+
+/* Item 41: the ways into Bot Studio. */
+a.device {
+  color: inherit;
+  text-decoration: none;
+}
+.open-studio {
+  display: block;
+  width: max-content;
+  margin-bottom: 16px;
+  padding: 13px 18px;
+  border: 1px solid var(--hi-accent);
+  border-radius: 6px;
+  background: var(--hi-accent-deep);
+  color: var(--hi-on-accent);
+  font:
+    400 16px/1 "Bebas Neue",
+    sans-serif;
+  letter-spacing: 0.12em;
+  text-decoration: none;
+}
+.open-studio:hover {
+  background: var(--hi-accent);
+}

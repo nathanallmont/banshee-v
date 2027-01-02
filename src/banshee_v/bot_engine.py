@@ -13,8 +13,8 @@ from bisect import insort
 from collections import OrderedDict, defaultdict, deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Any, Protocol
+from datetime import datetime, timedelta
+from typing import Any, NamedTuple, Protocol
 
 from banshee_v.bot_blocks import Block, Design, room
 from banshee_v.classes import BULK, CHAT, Class
@@ -82,11 +82,20 @@ class Step:
 
     where: str
     what: str
+    text: str = ""  # A message that went, and the person or channel it went to.
+    to: str = ""
+
+
+class Did(NamedTuple):
+    what: str
+    text: str = ""
+    to: str = ""
 
 
 @dataclass
 class Ran:
     rule: int
+    part: str
     steps: list[Step] = field(default_factory=list)
 
 
@@ -100,17 +109,18 @@ class Memory:
         self.on_change: Callable[[], None] = lambda: None
 
     @classmethod
-    def load(cls, data: Any, design: Design) -> Memory:
+    def load(cls, data: Any, *designs: Design) -> Memory:
         """What was kept, less what no block uses any more; ValueError if it is damaged."""
         memory = cls()
+        used = {k: {n for d in designs for n in d.named(k)} for k in ("list", "counter")}
         try:
             lists, counters, heard = data["lists"], data["counters"], data["heard"]
-            for name in design.named("list") & lists.keys():
+            for name in used["list"] & lists.keys():
                 people = [(key, who) for key, who in lists[name]]
                 if not all(isinstance(part, str) for entry in people for part in entry):
                     raise TypeError
                 memory.lists[name] = people[:MAX_LISTED]
-            for name in design.named("counter") & counters.keys():
+            for name in used["counter"] & counters.keys():
                 memory.counters[name] = int(counters[name])
             memory.heard = {str(key): str(day) for key, day in heard.items()}
         except (AttributeError, KeyError, TypeError, ValueError):
@@ -217,6 +227,11 @@ class Engine:
             run.cancel()
         await asyncio.gather(*runs, return_exceptions=True)
 
+    def swap(self, design: Design) -> None:
+        """AC11: new blocks from the next message on; what is under way ends with the old ones."""
+        self.design = design
+        self._fired.clear()
+
     def _done(self, task: asyncio.Task[Any]) -> None:
         self._runs.discard(task)
         if not task.cancelled() and (err := task.exception()) is not None:
@@ -233,14 +248,16 @@ class Engine:
         if len(self._runs) >= MAX_RUNNING:
             self._note("dropped")
             return
-        run = asyncio.create_task(self._play(rule, part, heard))
+        run = asyncio.create_task(self._play(self.design.rules[rule], rule, part, heard))
         self._runs.add(run)
         run.add_done_callback(self._done)
 
     async def handle(self, heard: Heard) -> Ran | None:
         """As hear, but waits for it to finish and says what ran."""
         found = self._pick(heard)
-        return None if found is None else await self._play(*found, heard)
+        return (
+            None if found is None else await self._play(self.design.rules[found[0]], *found, heard)
+        )
 
     # Time.
 
@@ -250,9 +267,23 @@ class Engine:
                 self._start(rule, part, heard)
             await asyncio.sleep(TICK_S)
 
-    async def tick(self) -> None:
-        for rule, part, heard in self._due():
-            await self._play(rule, part, heard)
+    async def tick(self) -> list[Ran]:
+        rules = self.design.rules
+        return [await self._play(rules[n], n, part, heard) for n, part, heard in self._due()]
+
+    def next_due(self) -> float | None:
+        """When a timed rule next comes round, for Try it to jump to."""
+        now, found = self._world.wall(), list[float]()
+        for when in (rule["when"] for rule in self.design.rules):
+            if when["block"] == "every":
+                found.append((now // 60 // when["minutes"] + 1) * when["minutes"] * 60)
+            elif when["block"] == "time":
+                hour, minute = map(int, when["at"].split(":"))
+                today = self._world.local(now).replace(hour=hour, minute=minute, second=0)
+                days = [today + timedelta(days=n) for n in range(9)]
+                fits = (d for d in days if not when["days"] or d.weekday() in when["days"])
+                found.extend([at for d in fits if (at := d.timestamp()) // 60 > now // 60][:1])
+        return min(found, default=None)
 
     def _due(self) -> list[tuple[int, str, Heard]]:
         """The timed rules whose moment has come since the last look; never one long gone."""
@@ -331,33 +362,33 @@ class Engine:
 
     # What it does.
 
-    async def _play(self, number: int, part: str, heard: Heard) -> Ran:
-        rule, ran = self.design.rules[number], Ran(number)
+    async def _play(self, rule: Block, number: int, part: str, heard: Heard) -> Ran:
+        ran = Ran(number, part)
         self._note("runs")
         self._last_ran = self._world.wall()
         answered: set[str] = set()  # Several messages to one person are one answer.
         for n, block in enumerate(rule[part]):
-            what = await self._do(block, rule, heard, answered)
-            ran.steps.append(Step(f"rules.{number}.{part}.{n}", what))
+            did = await self._do(block, rule, heard, answered)
+            ran.steps.append(Step(f"rules.{number}.{part}.{n}", *did))
         return ran
 
-    async def _do(self, block: Block, rule: Block, heard: Heard, answered: set[str]) -> str:
+    async def _do(self, block: Block, rule: Block, heard: Heard, answered: set[str]) -> Did:
         kind, memory = block["block"], self.memory
         if kind == "wait":
             await self._world.sleep(block["seconds"])
-            return f"waited {block['seconds']} s"
+            return Did(f"waited {block['seconds']} s")
         if kind == "add":
-            return memory.add(block["list"], heard)
+            return Did(memory.add(block["list"], heard))
         if kind == "remove":
-            return memory.remove(block["list"], heard)
+            return Did(memory.remove(block["list"], heard))
         if kind == "empty":
-            return memory.empty(block["list"])
+            return Did(memory.empty(block["list"]))
         if kind == "count":
-            return memory.count(block["counter"], block["by"])
+            return Did(memory.count(block["counter"], block["by"]))
         space = room(block, rule["when"], self._world.node_name)
         text = self._fill(block["text"], _rest(rule, heard), heard, space)
         if not text.strip():
-            return "nothing to say"
+            return Did("nothing to say")
         # Only an answer to something said goes ahead of Bulk.
         klass: Class = CHAT if heard.kind in ("message", "channel") else BULK
         channel = block["channel"] if kind == "post" else heard.channel if kind == "reply" else ""
@@ -366,40 +397,40 @@ class Engine:
         to = block["who"] if kind == "send" else heard.key
         return await self._message(to, text, klass, answered)
 
-    async def _post(self, channel: str, text: str, klass: Class) -> str:
+    async def _post(self, channel: str, text: str, klass: Class) -> Did:
         if not self._world.has_channel(channel):
-            return "no such channel"
+            return Did("no such channel")
         most = PUBLIC_HOUR if self._world.is_public(channel) else CHANNEL_HOUR
         posted = self._last_hour(self._posted, channel)
         if len(posted) >= most:
             self._note("limited")
-            return f"not sent: {most} an hour to one channel"
+            return Did(f"not sent: {most} an hour to one channel")
         at = self._world.mono()
         posted.append(at)
-        what, went = await self._deliver(text, None, channel, klass)
+        did = await self._deliver(text, None, channel, klass)
         if at in posted:
             posted.remove(at)
-        if went:
+        if did.text:
             insort(posted, self._world.mono())  # The hour counts from when it went.
-        return what
+        return did
 
-    async def _message(self, to: str, text: str, klass: Class, answered: set[str]) -> str:
+    async def _message(self, to: str, text: str, klass: Class, answered: set[str]) -> Did:
         past, turn = self._last_hour(self._answered, to), 0.0
         if first := to not in answered:
             now = self._world.mono()
             if len(past) >= PERSON_HOUR:
                 self._note("limited")
-                return f"not sent: {PERSON_HOUR} answers an hour to one person"
+                return Did(f"not sent: {PERSON_HOUR} answers an hour to one person")
             turn = max(now, past[-1] + PERSON_GAP_S) if past else now
             past.append(turn)  # Its place is kept, so those behind it wait their turn too.
             answered.add(to)
             if turn > now:
                 await self._world.sleep(turn - now)
-        what, went = await self._deliver(text, to, None, klass)
-        if first and went and turn in past:
+        did = await self._deliver(text, to, None, klass)
+        if first and did.text and turn in past:
             past.remove(turn)
             insort(past, self._world.mono())
-        return what
+        return did
 
     def _last_hour(self, kept: defaultdict[str, deque[float]], who: str) -> deque[float]:
         since = self._world.mono() - HOUR_S
@@ -410,19 +441,17 @@ class Engine:
             times.popleft()
         return times
 
-    async def _deliver(
-        self, text: str, to: str | None, channel: str | None, klass: Class
-    ) -> tuple[str, bool]:
+    async def _deliver(self, text: str, to: str | None, channel: str | None, klass: Class) -> Did:
         for left in reversed(range(TRIES)):
             answer = await self._world.send(text, to=to, channel=channel, klass=klass)
             if answer.ok:
                 self._note("sent")
-                return f"sent: {text}", True
+                return Did("sent", text, channel or to or "")
             if not left or answer.wait_s is None or answer.wait_s > RETRY_S:
                 break
             await self._world.sleep(max(1.0, answer.wait_s))
         self._note("refused")
-        return f"not sent: {answer.reason}", False
+        return Did(f"not sent: {answer.reason}")
 
     # Words.
 

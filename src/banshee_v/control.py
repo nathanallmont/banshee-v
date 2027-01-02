@@ -284,7 +284,8 @@ class Control:
             if name not in before:
                 await manager.replace(name, roles[name], start=True)
                 touched.append(name)
-            elif spec != before[name] or name == renamed:
+            elif replace(spec, share=before[name].share) != before[name] or name == renamed:
+                # A share is the budget's alone, set above: no restart for it (item 41 AC6).
                 rename = spec.node_name != before[name].node_name or name == renamed
                 await self._swap(manager, spec, roles[name], rename)
                 touched.append(name)

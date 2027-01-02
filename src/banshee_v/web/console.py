@@ -6,6 +6,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, Protocol
 
+from banshee_v.bots import Bots
 from banshee_v.classes import NAMES, Class
 from banshee_v.connections import Connections
 from banshee_v.data_link import FILE_PART, DataLink
@@ -90,6 +91,7 @@ class Console:
         self._listen_stats = listen_stats
         self._floods_avoided = floods_avoided
         self.control = control
+        self.bots = Bots(control, self.act) if control is not None else None
         # Item 26: kept, like the checks, across radio restarts.
         self.data = data or DataLink.for_settings(lambda: self.settings)
         self._reports = Reports()
