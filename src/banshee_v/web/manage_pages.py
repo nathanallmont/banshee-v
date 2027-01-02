@@ -51,7 +51,7 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
             required="",
         )
     )
-    if role["kind"] in ("guest", "app"):
+    if role["kind"] in ("guest", "app", "bot"):
         hours = role["advert_interval_hours"]
         main += field(
             "advert_interval_hours",
@@ -96,7 +96,7 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
                 f"{base}/passwords", hidden(csrf, None) + _passwords(scope, False), "Save passwords"
             )
         )
-    if role["kind"] in ("companion", "guest", "app"):
+    if role["kind"] in ("companion", "guest", "app", "bot"):
         where = role["location"] or ["", ""]
         # A guest's location is in the settings file, so its forms carry the file's version.
         kept = version if role["kind"] == "guest" else None

@@ -11,7 +11,7 @@ import contextlib
 import logging
 import time
 from collections import OrderedDict, deque
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import AsyncIterator, Callable, Iterable, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -64,6 +64,8 @@ class AppHost:
         self.paths: KnownPaths | None = None  # Item 31.
         self.packed: PackedPeers | None = None  # Item 28.
         self.link: Link | None = None  # Item 22.
+        # Item 41: the bots running here, by key, and the name each goes by.
+        self.bots: dict[bytes, Callable[[], str]] = {}
 
 
 @dataclass
@@ -168,6 +170,7 @@ class AppRole(CompanionRole):
     """One app's node on the mesh, and what its server may ask of it."""
 
     check_rank = 3  # The last choice to send the operator's own repeater checks.
+    takes_data = True
 
     def __init__(
         self,
@@ -229,8 +232,6 @@ class AppRole(CompanionRole):
     async def run(self, radio: VirtualRadio) -> None:
         from openhop_core.protocol.identity import LocalIdentity
 
-        from banshee_v.app_server import serve
-
         self.name = radio.role
         self._last_sent.clear()
         self._awaited.clear()
@@ -254,7 +255,7 @@ class AppRole(CompanionRole):
         await companion.start()
         tasks = [asyncio.create_task(companion.keep_saved())]
         leaves: list[Callable[[], None]] = []
-        if self.host.data is not None:
+        if self.host.data is not None and self.takes_data:
             self._files = FileShare(
                 self.host.data, allowed=lambda: self._data_channels, on_change=self._on_file
             )
@@ -262,12 +263,11 @@ class AppRole(CompanionRole):
             for listener in (self._on_data, self._files.heard):
                 leaves.append(self.host.data.on_message(listener, self.name.__eq__))
         try:
-            async with serve(self, self._port) as address:
+            async with self._door() as address:
                 self._companion, self._radio, self.listening = companion, radio, address
-                log.info("app %s may connect on %s:%d", self.name, *address)
                 tasks.append(asyncio.create_task(self._keep_adverting(companion)))
                 try:
-                    await asyncio.Event().wait()
+                    await self._work()
                 finally:
                     self.listening = None
                     if self._stream is not None:
@@ -281,6 +281,19 @@ class AppRole(CompanionRole):
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             await companion.stop()
+
+    @contextlib.asynccontextmanager
+    async def _door(self) -> AsyncIterator[tuple[str, int] | None]:
+        """Where its program connects."""
+        from banshee_v.app_server import serve
+
+        async with serve(self, self._port) as address:
+            log.info("app %s may connect on %s:%d", self.name, *address)
+            yield address
+
+    async def _work(self) -> None:
+        """What it does while it is on the air, until cancelled: its program does the rest."""
+        await asyncio.Event().wait()
 
     async def advert(self, flood: bool) -> TxResult | None:
         result = await super().advert(flood)

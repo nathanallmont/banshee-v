@@ -37,6 +37,8 @@ ICONS = {
     '<path d="M8 8a5.5 5.5 0 0 1 8 0M5.5 5.5a9 9 0 0 1 13 0"/><circle cx="12" cy="11" r="1.2"/>',
     "app": '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/>'
     '<path d="m8 9.5 3 2.5-3 2.5M13 15h3.5"/>',
+    "bot": '<rect x="4.5" y="8" width="15" height="11" rx="3"/><path d="M12 8V4.5M9 16h6"/>'
+    '<circle cx="9" cy="12.5" r="1"/><circle cx="15" cy="12.5" r="1"/>',
     "data": '<path d="M4 8h13M13.5 4.5 17 8l-3.5 3.5M20 16H7M10.5 12.5 7 16l3.5 3.5"/>',
     "link": '<path d="M9.5 14.5l5-5M8 11l-2.5 2.5a3.5 3.5 0 0 0 5 5L13 16"/>'
     '<path d="M16 13l2.5-2.5a3.5 3.5 0 0 0-5-5L11 8"/>',
@@ -96,7 +98,7 @@ def _switch(name: str, running: bool, csrf: str) -> str:
 def _role_tile(role: dict[str, Any], csrf: str) -> str:
     name = str(role["name"])
     running = role["state"] == "running"
-    kind = str(role["kind"]) if role["kind"] in ("companion", "app") else "room"
+    kind = str(role["kind"]) if role["kind"] in ("companion", "app", "bot") else "room"
     if role.get("send_rule") == "repeater":
         kind = "repeater"
     return (
@@ -167,8 +169,12 @@ def _role_panel(
         '<dl class="facts">'
         + _app_address(role, host)
         + '<div><dt>State</dt><dd data-f="state">-</dd></div>'
-        '<div><dt>TCP port</dt><dd data-f="port">-</dd></div>'
-        '<div><dt>Heard</dt><dd data-f="packets_in">-</dd></div>'
+        + (
+            ""
+            if role["kind"] == "bot"  # Nothing connects to it.
+            else '<div><dt>TCP port</dt><dd data-f="port">-</dd></div>'
+        )
+        + '<div><dt>Heard</dt><dd data-f="packets_in">-</dd></div>'
         '<div><dt>Sent</dt><dd data-f="packets_out">-</dd></div>'
         '<div><dt>Airtime s</dt><dd data-f="airtime_s">-</dd></div>'
         '<div><dt>Share</dt><dd data-f="share">-</dd></div>'
@@ -186,6 +192,13 @@ def _role_panel(
             '<div class="half"><dt>Last active</dt><dd data-f="app-active">-</dd></div>'
             '<div class="wide"><dt>Messages waiting for it</dt><dd data-f="app-held">-</dd></div>'
             if role["kind"] == "app"
+            else ""
+        )
+        + (
+            '<div><dt>Last ran</dt><dd data-f="bot-ran">-</dd></div>'  # Where the port would be.
+            '<div class="wide"><dt>Today</dt><dd data-f="bot-today">-</dd></div>'
+            '<div class="wide"><dt>Needs attention</dt><dd data-f="bot-problem">-</dd></div>'
+            if role["kind"] == "bot"
             else ""
         )
         + '<div class="wide"><dt>Sends refused, last hour</dt>'

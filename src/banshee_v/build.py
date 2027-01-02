@@ -9,6 +9,7 @@ from typing import Any
 from banshee_v import guest_config, isolation, room_passwords
 from banshee_v.advert import send_built_advert
 from banshee_v.app_role import AppHost, AppRole
+from banshee_v.bot_role import BotRole
 from banshee_v.guest import GuestRole
 from banshee_v.keys import (
     RESERVED_FIRST_BYTES,
@@ -59,6 +60,10 @@ def build_roles(settings: Settings, host: AppHost | None = None) -> dict[str, Ro
             app = _app(settings, spec, taken, host or AppHost())
             roles[spec.name] = app
             keys[spec.name] = app.public_key()
+        elif spec.kind == "bot":
+            bot = _bot(settings, spec, taken, host or AppHost())
+            roles[spec.name] = bot
+            keys[spec.name] = bot.public_key()
         else:
             made = _guest(settings, spec, taken, host.link if host is not None else None)
             roles[spec.name], keys[spec.name], keys[f"{spec.name} (host)"] = made
@@ -137,6 +142,22 @@ def _app(settings: Settings, spec: RoleSettings, taken: set[int], host: AppHost)
         token=load_or_create_token(spec.token_file),
         advert_interval_hours=spec.advert_interval_hours or 0,
         data_channels=spec.data_channels,
+        host=host,
+        path_hash_mode=path_hash_mode(settings),
+    )
+
+
+def _bot(settings: Settings, spec: RoleSettings, taken: set[int], host: AppHost) -> BotRole:
+    """Its file is read when it starts, so a damaged one stops only that bot (item 41 AC9)."""
+    if spec.bot_file is None:
+        raise ValueError(f"bot {spec.name} needs a bot_file")
+    return BotRole(
+        seed=_seed(spec.key_file, taken),
+        node_name=spec.node_name,
+        state_file=_state_file(spec),
+        bot_file=spec.bot_file,
+        radio_config=radio_config(settings),
+        advert_interval_hours=spec.advert_interval_hours or 0,
         host=host,
         path_hash_mode=path_hash_mode(settings),
     )

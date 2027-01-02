@@ -19,7 +19,8 @@ from banshee_v.network import home_network
 from banshee_v.presets import CUSTOM, LEGACY_REGIONS, MAX_TX_POWER_DBM, PRESETS, check_custom
 from banshee_v.send_rules import DEFAULT_MAX_HOPS, MAX_HOPS
 
-ROLE_KINDS = frozenset({"companion", "guest", "app"})
+ROLE_KINDS = frozenset({"companion", "guest", "app", "bot"})
+MAX_BOTS = 10  # Item 41.
 SEND_RULES = frozenset({"room_server", "repeater"})
 # Item 17 AC5: the part of a repeater's share one source node may use, by default (AC6).
 SOURCE_PART = 0.25
@@ -74,7 +75,9 @@ class RoleSettings:
     send_rule: str = ""
     # Apps only (item 27): the private data channels it may use.
     data_channels: tuple[str, ...] = ()
-    # Guests and apps: the flood advert interval, 0 (off) or 3 to 168 hours.
+    # Bots only (item 41): the blocks it is made of, with its lists and counters.
+    bot_file: Path | None = None
+    # Guests, apps and bots: the flood advert interval, 0 (off) or 3 to 168 hours.
     advert_interval_hours: int | None = None
     # Repeaters only (item 18 AC6): a flood is relayed only while it has come fewer hops than this.
     max_hops: int | None = None
@@ -258,7 +261,9 @@ def check_settings(data: Mapping[str, Any], base: Path) -> Settings:
         raise ValueError("settings: at least one [[roles]] entry is needed")
     roles = tuple(_role(entry, i, base) for i, entry in enumerate(raw_roles))
     _unique([r.name for r in roles], "role name")
-    _unique([str(r.port) for r in roles], "port")
+    _unique([str(r.port) for r in roles if r.kind != "bot"], "port")
+    if sum(r.kind == "bot" for r in roles) > MAX_BOTS:
+        raise ValueError(f"at most {MAX_BOTS} bots")
     settings = Settings(
         lora=lora,
         total_fraction=float(_get(airtime, "total_fraction", (int, float), "airtime")),
@@ -384,6 +389,9 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
             common | {"node_name", "state_file", "token_file", "advert_interval_hours"},
             {"data_channels"},
         )
+    elif kind == "bot":  # Nothing connects to it, so it has no port.
+        kept = {"node_name", "state_file", "bot_file", "advert_interval_hours"}
+        _table(entry, where, (common - {"port"}) | kept)
     else:
         _table(
             entry,
@@ -397,7 +405,7 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
         name = check_role_name(_get(entry, "name", str, where))
     except ValueError as err:
         raise ValueError(f"{where}.name: {err}") from None
-    port = _in_range(entry, "port", (1024, 65_535), where)
+    port = 0 if kind == "bot" else _in_range(entry, "port", (1024, 65_535), where)
     node_name = ""
     if "node_name" in entry:
         try:
@@ -419,6 +427,13 @@ def _role(entry: Any, index: int, base: Path) -> RoleSettings:
             bind=bind,
             allow=_allow(entry, bind, where),
             state_file=_path(_get(entry, "state_file", str, where), base),
+        )
+    if kind == "bot":
+        return replace(
+            role,
+            state_file=_path(_get(entry, "state_file", str, where), base),
+            bot_file=_path(_get(entry, "bot_file", str, where), base),
+            advert_interval_hours=_advert_interval(entry, where),
         )
     if kind == "app":
         names = _get(entry, "data_channels", list, where) if "data_channels" in entry else []
