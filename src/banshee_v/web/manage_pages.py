@@ -152,6 +152,10 @@ def role_editor(role: dict[str, Any], csrf: str, version: str | None) -> str:
         parts.append(form(f"{base}/phone", phone, "Save phone access"))
     if role["kind"] == "app":
         parts.append(_token_forms(name, csrf))
+    if role["kind"] == "bot":
+        parts.insert(
+            0, f'<a class="open-studio" href="/studio?bot={escape(name)}">Open in Bot Studio</a>'
+        )
     parts.append(identity_forms(role, csrf))
     gone = hidden(csrf, version)
     parts.append(

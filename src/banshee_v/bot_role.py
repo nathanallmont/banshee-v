@@ -5,10 +5,14 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import hashlib
 import json
 import logging
+import os
+import threading
 import time
 from collections.abc import AsyncIterator, Mapping
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -33,8 +37,25 @@ TIME_KEPT = Path("/run/systemd/timesync")
 EARLIEST = 1_767_225_600  # 2026: a clock before it was never set.
 
 
-def read_bot(path: Path) -> tuple[Design, Memory]:
-    """A bot's blocks, and its lists and counters; BotError if the file is not one of ours."""
+# The studio saves the blocks while the running bot saves its lists: one at a time.
+_SAVING = threading.Lock()
+
+
+class StaleError(ValueError):
+    """The bot was changed in another window."""
+
+
+@dataclass(frozen=True)
+class Stored:
+    """A bot's file as the studio sees it."""
+
+    design: Design | None
+    previous: Design | None
+    version: str  # Of the blocks alone: the lists and counters change as it runs.
+    problem: str = ""
+
+
+def _read(path: Path) -> dict[str, Any]:
     try:
         if path.stat().st_size > MAX_FILE_BYTES:
             raise BotError("the bot's file is too big")
@@ -47,9 +68,16 @@ def read_bot(path: Path) -> tuple[Design, Memory]:
         raise BotError("the bot's file is damaged") from None
     if not isinstance(data, dict) or data.get("version") != VERSION:
         raise BotError("the bot's file is from another version of banshee-v")
+    return data
+
+
+def read_bot(path: Path) -> tuple[Design, Memory]:
+    """A bot's blocks, and its lists and counters; BotError if the file is not one of ours."""
+    data = _read(path)
     design = parse(data.get("design"))
+    older = [parse(data["previous"])] if data.get("previous") else []
     try:
-        return design, Memory.load(data.get("memory"), design)
+        return design, Memory.load(data.get("memory"), design, *older)
     except ValueError as err:
         raise BotError(str(err)) from None
 
@@ -62,8 +90,38 @@ def write_bot(path: Path, design: Design) -> None:
 
 def save_memory(path: Path, memory: Mapping[str, Any]) -> None:
     """Only the lists and counters: the blocks in the file may be newer than those running."""
-    data = json.loads(path.read_text(encoding="utf-8"))
-    write_atomic(path, json.dumps({**data, "memory": memory}, ensure_ascii=False))
+    with _SAVING:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        write_atomic(path, json.dumps({**data, "memory": memory}, ensure_ascii=False))
+
+
+def stored(path: Path) -> Stored:
+    """A bot's blocks for the studio; a file that cannot be read is said to be so."""
+    try:
+        data = _read(path)
+        design = parse(data.get("design"))
+        previous = parse(data["previous"]) if data.get("previous") else None
+    except BotError as err:
+        raw = path.read_bytes() if path.exists() else b""
+        return Stored(None, None, hashlib.sha256(raw).hexdigest()[:16], str(err))
+    text = json.dumps(design.data, sort_keys=True)
+    return Stored(design, previous, hashlib.sha256(text.encode()).hexdigest()[:16])
+
+
+def save_design(path: Path, design: Design, version: str) -> None:
+    """AC11: the new blocks, with those before kept to put back; StaleError if not the newest."""
+    with _SAVING:
+        now = stored(path)
+        if now.version != version:
+            raise StaleError("this bot was changed in another window; reload to see it")
+        if now.design is None:  # Kept beside it, as it may be from a newer banshee-v.
+            if path.exists():
+                os.replace(path, path.with_suffix(".unread"))
+            write_bot(path, design)
+            return
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data |= {"design": design.data, "previous": now.design.data}
+        write_atomic(path, json.dumps(data, ensure_ascii=False))
 
 
 def clock_set(now: float) -> bool:
@@ -157,6 +215,10 @@ class BotRole(AppRole):
     def activity(self) -> dict[str, Any] | None:  # type: ignore[override]
         return None  # No program connects to it; bot_status has its figures.
 
+    def on_air(self) -> bool:
+        """Running, with its blocks in use."""
+        return self._engine is not None and self._companion is not None
+
     def bot_status(self) -> dict[str, Any]:
         counts = self._engine.status() if self._engine is not None else {"last_ran": None}
         return {**counts, "problem": self._problem}
@@ -187,7 +249,7 @@ class BotRole(AppRole):
         engine, key = self._engine, self.public_key()
         if engine is None:
             return
-        self._keep_channels(engine.design.named("channel"))
+        self._make_ready(engine.design)
         self.host.bots[key] = self.shown_name
         saving = asyncio.create_task(self._keep_saved(engine))
         try:
@@ -216,21 +278,48 @@ class BotRole(AppRole):
             self._dirty.set()
             log.error("bot %s's lists and counters could not be saved: %s", self.name, err)
 
-    # Channels.
+    def swap(self, design: Design) -> None:
+        """AC11: blocks changed in the studio, without going off the air."""
+        if self._engine is not None and self._companion is not None:
+            self._make_ready(design)
+            self._engine.swap(design)
+
+    # Channels and contacts.
+
+    def _make_ready(self, design: Design) -> None:
+        """Join the channels, and know the people, its blocks use."""
+        self._keep_channels(design.named("channel"))
+        known = {contact["key"] for contact in self.contacts()}
+        for key in {b["who"] for _, b in design.blocks() if b["block"] == "send"} - known:
+            if (contact := self.host.contact(key)) is not None:
+                self._meet(key, str(contact["name"]))
+
+    def _meet(self, key: str, name: str) -> None:
+        from openhop_core.companion.constants import ADV_TYPE_CHAT
+        from openhop_core.companion.models import Contact
+
+        companion = self._running()
+        companion.contacts.add(Contact(bytes.fromhex(key), name=name, adv_type=ADV_TYPE_CHAT))
+        companion.mark_changed()
 
     def _keep_channels(self, used: set[str]) -> None:
-        """Join the open channels its blocks use and leave those they no longer do.
+        """Join the channels its blocks use, and leave the open ones they no longer do.
 
-        A private one is joined with its key by the operator, and is left alone here.
+        A private one's key comes from the companion that has it.
         """
         from banshee_v.app_server import hashtag_key
 
         for name in self.channels():
-            if _open(name) and name not in used:
+            if is_open(name) and name not in used:
                 self.leave(name)
         for name in sorted(used - set(self.channels())):
-            if _open(name):
-                key = _public_key() if name == "Public" else bytes.fromhex(hashtag_key(name))
+            if name == "Public":
+                key: bytes | None = _public_key()
+            elif is_open(name):
+                key = bytes.fromhex(hashtag_key(name))
+            else:
+                key = self.host.channel_key(name)
+            if key is not None:
                 with contextlib.suppress(AppRefusedError):  # Full: shown as missing.
                     self.join(name, key)
 
@@ -280,7 +369,8 @@ def _hops(event: Any) -> int | None:
     return None if length is None or length in (0xFF, -1) else int(length) & 0x3F
 
 
-def _open(name: str) -> bool:
+def is_open(name: str) -> bool:
+    """Anyone can join it by its name alone."""
     return name.startswith("#") or name == "Public"
 
 

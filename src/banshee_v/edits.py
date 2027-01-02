@@ -7,7 +7,7 @@ decides whether a value is allowed, so the file and the screen share one set of 
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -257,8 +257,21 @@ def add_role(
     return edit
 
 
-def add_bot(settings: Settings, name: str, node_name: str, share: float) -> Edit:
-    """Item 41: a new bot; its file of blocks is written before this, its key when it is built."""
+MIN_SHARE = 0.001  # The least a node is left with when a bot takes some of its share.
+
+
+def share_short(shares: Iterable[float], share: float, total: float) -> float:
+    """How much of a new share is not free."""
+    return max(0.0, round(sum(shares) + share - total, 6))
+
+
+def add_bot(
+    settings: Settings, name: str, node_name: str, share: float, take_from: str = ""
+) -> Edit:
+    """Item 41: a new bot; its file of blocks is written before this, its key when it is built.
+
+    AC6: with too little airtime free, the rest comes from the node named, and no other.
+    """
     check_role_name(name)
     keys, state = _folders(settings)
     entry: dict[str, Any] = {
@@ -273,6 +286,15 @@ def add_bot(settings: Settings, name: str, node_name: str, share: float) -> Edit
     }
 
     def edit(raw: Raw) -> None:
+        total = raw["airtime"]["total_fraction"]
+        short = share_short((role["share"] for role in raw["roles"]), share, total)
+        if short:
+            if not take_from:
+                raise ValueError("there is not enough free airtime; choose a node to take it from")
+            giver = role_entry(raw, take_from)
+            if giver["share"] - short < MIN_SHARE:
+                raise ValueError(f"{take_from} has too little airtime to give")
+            giver["share"] = round(giver["share"] - short, 6)
         raw["roles"].append(dict(entry))
 
     return edit

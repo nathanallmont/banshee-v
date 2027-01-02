@@ -26,6 +26,7 @@ A hypervisor for MeshCore: run several MeshCore nodes (companions, room servers,
 | Alerts and history | The home page says when something is wrong (a share used up, a silent node, a lost radio, a hot or underpowered computer) and keeps 30 days of charts per node and for the computer: [Alerts and history](#alerts-and-history) |
 | Files         | Small files and shrunken photos between banshee-v systems, sent only when someone asks for them                  |
 | Site link    | Two banshee-v sites joined over the internet: direct messages between their nodes use no airtime, and go by radio when the link is down: [Site link](#site-link) |
+| Bot Studio   | Make a bot by dragging blocks together, with no code: try it in a pretend chat, then put it live as its own node |
 | Apps         | A program on the same computer can be its own node, with its own token: [APP-INTERFACE.md](APP-INTERFACE.md). Two to try: [MeshNameBot](https://github.com/nathanallmont/MeshNameBot) puts names to nodes, [MeshMailBot](https://github.com/nathanallmont/MeshMailBot) keeps messages for people whose node is off |
 | Compact data | Apps send positions, statuses, readings and short notes in far fewer bytes than text: [DATA-FORMAT.md](DATA-FORMAT.md) |
 | Without a computer | [banshee-v lite](#banshee-v-lite-no-computer-needed): the radio savings as firmware for a companion you carry |

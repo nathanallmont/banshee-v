@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Groundwork for Bot Studio (item 41): banshee-v can run a bot made of blocks as its own node, inside fixed limits. There is no screen to make one yet. 0.6.0 and earlier refuse a `bot` role in the settings file.
+- Bot Studio (item 41): make a MeshCore bot by dragging blocks together on the admin screen, with no code. Start from a template, try it in a pretend chat where nothing goes on the air, then put it live as its own node. Changes take effect without restarting anything, and each bot has fixed limits on what it can send. 0.6.0 and earlier refuse a `bot` role in the settings file: remove your bots before going back.
+- Changing only a role's airtime share no longer restarts that role.
 - banshee-v lite also builds for the Heltec V3, Heltec T114, RAK 4631, T-Echo and T1000-E. None has been tried on a board yet; the files are in beta at [high-charity.online/banshee-v-lite](https://high-charity.online/banshee-v-lite).
 
 ## 0.6.0 (2027-01-01)

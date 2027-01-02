@@ -74,6 +74,9 @@ async def edit_role(request: web.Request, control: Control, form: Form) -> str:
     typed = form.get("node_name")
     if typed == form.get("node_name_shown"):
         typed = None  # Left as it was, so a name given in the MeshCore app since then stays.
+    bots = request.app[CONSOLE].bots
+    if typed and bots is not None:
+        await asyncio.to_thread(bots.check_rename, name, typed)
     edit = edits.edit_role(
         name,
         node_name=typed,

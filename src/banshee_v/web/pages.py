@@ -47,7 +47,10 @@ def asset(name: str) -> str:
     return escape(f"/static/{name}?v={digest}")
 
 
-def layout(title: str, body: str, *, wide: bool = False, script: str | None = None) -> str:
+def layout(
+    title: str, body: str, *, wide: bool = False, script: str | None = None, style: str = ""
+) -> str:
+    more = f'<link rel="stylesheet" href="{asset(style)}">' if style else ""
     tail = f'<script src="{asset(script)}" defer></script>' if script else ""
     return (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
@@ -58,7 +61,7 @@ def layout(title: str, body: str, *, wide: bool = False, script: str | None = No
         '<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">'
         f'<link rel="stylesheet" href="{asset("harbour-ink.css")}">'
         f'<link rel="stylesheet" href="{asset("app.css")}">'
-        f'{tail}</head><body><main class="{"wide" if wide else "narrow"}">'
+        f'{more}{tail}</head><body><main class="{"wide" if wide else "narrow"}">'
         f"{body}</main><footer>© 2026 banshee-v</footer></body></html>"
     )
 
@@ -110,9 +113,13 @@ def sign_in_page(csrf: str, error: str | None = None) -> str:
     return layout("Sign in", brand() + block("Sign in", form, raised=True))
 
 
-def top_bar(csrf: str) -> str:
+def top_bar(csrf: str, *, home: bool = False) -> str:
+    """With home, the brand leads back to the home page."""
+    mark = header_brand()
+    if home:
+        mark = f'<a class="home" href="/" aria-label="banshee-v home">{mark}</a>'
     return (
-        f'<header class="top">{header_brand()}'
+        f'<header class="top">{mark}'
         '<form method="post" action="/sign-out">'
         f'<input type="hidden" name="csrf" value="{escape(csrf)}">'
         '<button type="submit" class="quiet">Sign out</button></form></header>'
