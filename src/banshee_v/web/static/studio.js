@@ -50,6 +50,7 @@ let target = 0; // The rule a tapped block goes into.
 let undo = [];
 let chat = "";
 let dirty = false;
+let noticing = 0; // The timer of a message being shown.
 
 // Small helpers.
 
@@ -163,7 +164,9 @@ function buttons() {
   $("go").disabled = !ready || (live && !dirty) || (!BOT && page.full);
   $("save").hidden = !BOT || page.running;
   $("save").disabled = !dirty;
+  $("to-file").disabled = !rules.length;
   $("back").hidden = !page.previous || dirty;
+  if (noticing) return; // What is being said stays up long enough to read.
   const todo = $("todo");
   todo.replaceChildren();
   if (!BOT && page.full) {
@@ -1116,6 +1119,12 @@ function drawStarts() {
         el("strong", {}, "Empty page"),
         el("span", {}, "Build it your way"),
       ),
+      el(
+        "button",
+        { type: "button", class: "card", onclick: () => $("file").click() },
+        el("strong", {}, "Open a file"),
+        el("span", {}, "A bot you saved, or one someone shared"),
+      ),
     ),
   );
 }
@@ -1123,6 +1132,42 @@ function toggleStarts(open) {
   $("starts").hidden = !open;
   $("templates").setAttribute("aria-expanded", String(open));
 }
+
+// A bot as a file, to keep or to share. banshee-v writes and checks it, never the page.
+
+const MAX_FILE_BYTES = 256 * 1024;
+
+$("to-file").addEventListener("click", async () => {
+  const answer = await ask("file", { design: design(), node_name: botName() }).catch(noAnswer);
+  if (!answer.ok) return notice(answer.message, false);
+  const url = URL.createObjectURL(new Blob([answer.text], { type: "application/json" }));
+  const link = el("a", { href: url, download: answer.file });
+  studio.append(link); // Some browsers only follow a link that is on the page.
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  notice("Saved to a file, without your people or private channels.", true);
+});
+
+$("file").addEventListener("change", async () => {
+  const [file] = $("file").files;
+  if (!file) return;
+  const big = file.size > MAX_FILE_BYTES;
+  const text = big ? "" : await file.text().catch(() => "");
+  $("file").value = ""; // So the same file can be opened again.
+  if (big) return notice("That file is too big to be a bot.", false);
+  const answer = await ask("open", { text }).catch(noAnswer);
+  if (!answer.ok) return notice(answer.message, false);
+  change(() => {
+    rules = answer.design.rules;
+    target = 0;
+  });
+  if (!BOT && answer.name) $("bot-name").value = answer.name;
+  changed();
+  toggleStarts(false);
+  show("build");
+  notice("Opened. Look it over before it goes live.", true);
+});
 
 // Going live, and saving.
 
@@ -1239,7 +1284,6 @@ async function store(what, more = {}) {
   notice(answer.message, answer.ok);
 }
 
-let noticing;
 function notice(text, good) {
   const todo = $("todo");
   clearTimeout(noticing);
@@ -1247,6 +1291,7 @@ function notice(text, good) {
   todo.classList.toggle("bad", !good);
   noticing = setTimeout(
     () => {
+      noticing = 0;
       todo.classList.remove("bad");
       buttons();
     },

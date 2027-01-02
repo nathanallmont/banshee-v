@@ -20,11 +20,13 @@ from banshee_v.bot_blocks import (
     MAX_TEXT_BYTES,
     Design,
     Problem,
+    is_open,
     parse,
     problems,
 )
 from banshee_v.bot_engine import Answer, Engine, Heard, Memory, Ran
-from banshee_v.bot_role import Stored, is_open, save_design, stored, write_bot
+from banshee_v.bot_file import from_file, to_file
+from banshee_v.bot_role import Stored, save_design, stored, write_bot
 from banshee_v.bot_templates import TEMPLATES
 from banshee_v.classes import Class
 from banshee_v.companion_state import read_state
@@ -283,6 +285,16 @@ class Bots:
 
     def check(self, data: Any, node_name: str, name: str = "") -> list[dict[str, str]]:
         return [vars(p) for p in self.problems(parse(data), node_name, name)]
+
+    def to_file(self, data: Any, node_name: str) -> tuple[str, str]:
+        """AC12: what to call the file, and what is in it."""
+        words = re.findall(r"[a-z0-9]+", node_name.lower())
+        return f"{'-'.join(words) or 'my-bot'}.json", to_file(parse(data), node_name.strip())
+
+    def open_file(self, text: str) -> dict[str, Any]:
+        """AC12: a bot to look at on the screen; it is no node until Go live is pressed."""
+        design, name = from_file(text)
+        return {"design": design.data, "name": name}
 
     def _ready(self, design: Design, node_name: str, name: str = "") -> None:
         if found := self.problems(design, node_name, name):

@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from banshee_v.app_role import AppHost, AppRefusedError, AppRole, Event
-from banshee_v.bot_blocks import BotError, Design, parse, problems
+from banshee_v.bot_blocks import BotError, Design, is_open, parse, problems
 from banshee_v.bot_engine import Answer, Engine, Heard, Memory
 from banshee_v.classes import Class
 from banshee_v.files import on_disk, write_atomic
@@ -367,11 +367,6 @@ def _hops(event: Any) -> int | None:
     """How many repeaters passed it on; MeshCore marks a message sent along a set path 0xFF."""
     length = event.path_len
     return None if length is None or length in (0xFF, -1) else int(length) & 0x3F
-
-
-def is_open(name: str) -> bool:
-    """Anyone can join it by its name alone."""
-    return name.startswith("#") or name == "Public"
 
 
 def _public_key() -> bytes:

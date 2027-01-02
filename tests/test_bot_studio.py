@@ -270,6 +270,31 @@ def test_a_private_channel_and_a_contact_come_from_the_operators_companion(
     run(tmp_path, monkeypatch, body)
 
 
+def test_ac12_a_bot_is_saved_to_a_file_and_opened_without_going_live(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def body(s: Studio) -> None:
+        made = design(rule(do=[REPLY, POST, SEND]))
+        status, saved = await s.ask("file", design=made, node_name="My Bot 🤖")
+        assert (status, saved["file"]) == (200, "my-bot.json")
+        assert SAM not in saved["text"] and "Work" not in saved["text"]
+        roles = [role.name for role in s.control.settings.roles]
+        status, opened = await s.ask("open", text=saved["text"])
+        assert (status, opened["name"]) == (200, "My Bot 🤖")
+        assert opened["design"]["rules"][0]["do"][0] == REPLY
+        assert [role.name for role in s.control.settings.roles] == roles
+        assert not list(tmp_path.rglob("*.bot.json"))  # Only Go live makes it a node.
+        assert (await s.live(opened["design"]))[0] == 400
+        status, said = await s.ask("open", text="<html>")
+        assert status == 400 and "not a bot" in said["message"]
+        assert (await s.ask("open", text=5))[0] == 400
+        assert (await s.ask("file", design={"bot": 1}, node_name="x"))[0] == 400
+        unnamed = (await s.ask("file", design=design(), node_name=""))[1]
+        assert unnamed["file"] == "my-bot.json"
+
+    run(tmp_path, monkeypatch, body)
+
+
 def test_a_damaged_bot_can_be_started_afresh(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

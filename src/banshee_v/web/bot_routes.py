@@ -83,6 +83,15 @@ async def check(bots: Bots, body: Body) -> Body:
     return {"problems": found}
 
 
+async def to_file(bots: Bots, body: Body) -> Body:
+    file, text = bots.to_file(body.get("design"), _said(body, "node_name"))
+    return {"file": file, "text": text}
+
+
+async def open_file(bots: Bots, body: Body) -> Body:
+    return bots.open_file(_said(body, "text"))
+
+
 async def try_it(bots: Bots, body: Body) -> Body:
     event = body.get("event")
     if not isinstance(event, dict):
@@ -121,6 +130,8 @@ def routes(app: web.Application) -> None:
     app.router.add_get("/studio/data", data)
     for path, ask in (
         ("check", check),
+        ("file", to_file),
+        ("open", open_file),
         ("try", try_it),
         ("live", live),
         ("save", save),
