@@ -1,106 +1,82 @@
+[![banshee-v lite: more messages through, less noise on the mesh](banner.png)](https://high-charity.online/banshee-v-lite)
+
 # banshee-v lite
 
-banshee-v's savings for ordinary MeshCore boards, with no computer: a repeater, or a companion you carry. **The companion has run on a Seeed Wio Tracker L1 Pro since 1 January 2027, and also builds for six more boards, none of them tried yet. How much it saves has only been measured in a simulation. The repeater has no firmware yet.**
+**More messages through. Less noise on the mesh.**
 
-| Saving | In | What it does |
-| ------ | -- | ------------ |
-| Quiet repeater | Repeater | Doesn't repeat a message once every node it hears directly has sent it, or is heard by another repeater that has. If it isn't sure, it repeats |
-| Channel check | Both | Listens for any transmission before sending, not only one it is already receiving |
-| Known path | Companion | Uses the way someone's advert arrived to send them a first message, instead of sending it to every repeater. It forgets a way that fails, or that starts at a repeater it no longer hears |
+Free firmware for the MeshCore radio you carry. It learns when to send, and the best way to get there. Same board, same app, no computer needed once it's on.
 
-It also keeps each node to 10% of the time on air; MeshCore's own default is 50%.
+### [Install it from your browser →](https://high-charity.online/banshee-v-lite)
 
-They are layers over MeshCore's own classes ([src](src)). MeshCore itself is not changed.
+## What it does for you
 
-## Install it on a Wio Tracker L1
+| | |
+| --- | --- |
+| **Knows the way** | MeshCore sends a first message through every repeater it can reach. banshee-v lite learns the way from each contact's advert, and sends it straight there |
+| **Listens first** | It checks for anyone else sending before it does, so your message isn't lost under someone else's |
+| **Leaves room** | Your radio keeps to 10% of the time on air, where MeshCore allows 50% |
 
-This replaces the software on the board. It should keep the board's name, contacts, channels and settings, but save a copy of them in the MeshCore app first. Attach the antenna before you power the board.
+With everyone's companion on banshee-v lite, a simulated town mesh used **34% less time on air**, and about **4 more of every 100 messages arrived**. [How that was measured, and its limits](sim/README.md)
+
+## See it working
+
+**Two quick flashes of the board's light** mean banshee-v lite just helped. On a board with a screen, its own pages show the rest:
+
+| Page | What you see |
+| --- | --- |
+| **Savings** | Floods avoided, paths learnt, waits for a busy channel, and messages held back by the 10% limit |
+| **Settings** | Each saving, yours to turn on or off |
+| **banshee-v nodes** | Who else near you runs banshee-v, how well you hear them, and how long ago |
+| **About** | Your version, and the MeshCore version it is built on |
+
+## Supported boards
+
+| Board | Status |
+| --- | --- |
+| Seeed Wio Tracker L1 and L1 Pro | **Ready** |
+| Heltec V3 | Beta |
+| Heltec V4 | Beta |
+| Heltec T114, with its screen | Beta |
+| RAK 4631 | Beta |
+| LilyGo T-Echo | Beta |
+| Seeed T1000-E | Beta |
+
+Beta boards are built and checked, but not yet tried on a real one. [Be the first, and tell us how it went](https://github.com/nathanallmont/banshee-v/issues).
+
+## Install
+
+Save a copy of your contacts and channels in the MeshCore app first. They should stay on the board, but be safe. Fit the antenna before the board has power.
+
+**From your browser.** Open [high-charity.online/banshee-v-lite](https://high-charity.online/banshee-v-lite) in Chrome or Edge on a computer, plug in a Wio Tracker L1 and press Connect.
+
+**By hand, on a Wio Tracker L1:**
 
 1. Download `banshee-v-lite-companion-wio-tracker-l1-install.uf2` from the [releases page](https://github.com/nathanallmont/banshee-v/releases).
-2. Plug the board into a computer with a USB cable that carries data.
-3. Press the reset button twice, quickly. After up to 15 seconds a drive called `TRACKER L1` appears.
-4. Copy the file onto that drive. The board restarts by itself, and the drive goes away; a warning that it was removed is normal.
-5. The screen shows the banshee-v logo. Connect from the MeshCore app as before.
+2. Plug the board in with a USB cable that carries data, and press its reset button twice, quickly. A drive called `TRACKER L1` appears within 15 seconds.
+3. Copy the file onto that drive. The board restarts by itself; a warning that the drive was removed is normal.
+4. The screen shows the banshee-v logo. Connect from the MeshCore app as before.
 
-To go back, do the same with MeshCore's own file for the board.
+**Beta boards:** the files and steps are on [the same page](https://high-charity.online/banshee-v-lite#download).
 
-## The companion firmware
+**Change your mind any time.** Put MeshCore's own file on the board the same way.
 
-MeshCore's own companion for the boards below, with the savings and the banshee-v tag on top. It is made to work with the MeshCore app over Bluetooth, as usual. The PIN is random and shown on the board's screen; with no screen it is 123456, as in MeshCore.
+## Questions
 
-```
-pip install platformio
-python lite/firmware/build.py --board heltec-v4
-```
+**Do I need a different app?** No. It works with the MeshCore app over Bluetooth, as usual. The PIN is shown on the board's screen; on a board with no screen it is 123456, as in MeshCore.
 
-| Board | `--board` | Tried on one |
-| ----- | --------- | ------------ |
-| Seeed Wio Tracker L1 and L1 Pro | `wio-tracker-l1` | Yes, an L1 Pro |
-| Heltec V4 | `heltec-v4` | No |
-| Heltec V3 | `heltec-v3` | No |
-| Heltec T114, with its screen | `heltec-t114` | No |
-| RAK 4631 | `rak4631` | No |
-| LilyGo T-Echo | `t-echo` | No |
-| Seeed T1000-E | `t1000-e` | No |
+**Do other people need it too?** No. It works with every MeshCore radio. The more people who run it, the quieter the mesh gets.
 
-The first run downloads the build tools: about 2 GB for the Heltec V3 and V4, and a download of about 400 MB for the others. The files go in `build/lite/firmware`. The Heltec V3 and V4 get two: one for the first install, and one to update a board that already runs MeshCore. The others get one `.uf2` file. Nothing is sent to a board.
+**Can others tell I'm running it?** Yes. The adverts your board sends carry the [banshee-v tag](../README.md#recognising-banshee-v-nodes). Messages don't.
 
-The app's command line, where the app has one, turns each saving on or off. The choice is kept after a restart.
+**I have a Raspberry Pi. Is there more?** Yes: [banshee-v](https://high-charity.online/banshee-v) runs a companion, room server, repeater and bots on one radio.
 
-| Command | What it does |
-| ------- | ------------ |
-| `lite` | Shows what is on, and how many paths were learnt and dropped |
-| `lite off`, `lite on` | All savings off or on |
-| `lite path off` | Known path only |
-| `lite channel off` | Channel check only. MeshCore's own `cad` setting then applies |
-| `lite limit off` | The 10% limit only. MeshCore's own duty cycle setting then applies |
+## For developers
 
-The board's light flashes twice when one of the savings acts:
-
-- it learns the way to someone it had none for, or drops one
-- it sends a message a way it learnt
-- it waits for a busy channel when MeshCore would not have
-- it starts holding messages back for the 10% limit
-
-It is the light that comes on while sending, so the two flashes come just after. The RAK 4631, T-Echo and T1000-E have no such light, so their green one flashes. Each light has one colour, which the firmware cannot change: look for the two flashes, not a colour.
-
-The board's screen starts with the banshee-v logo, and its menu has four more pages beside MeshCore's own. A board with no screen, such as the T1000-E, keeps MeshCore's buttons as they are:
-
-| Page | What it shows |
-| ---- | ------------- |
-| Savings | Since the board started: messages sent a way it learnt instead of to every repeater, paths learnt, times it waited for a busy channel when MeshCore would not have, and times the 10% limit held messages back |
-| Settings | Each saving, on or off. Left and right go through the list; Enter changes one. On a board with one button, press to go on and hold to change |
-| banshee-v nodes | The last four banshee-v nodes whose adverts it heard: the signal, or the number of hops, and how long ago |
-| About | Who made it, banshee-v lite's own version, and the MeshCore version it is built on |
-
-Every advert the board sends carries the [banshee-v tag](../README.md#recognising-banshee-v-nodes), so others can tell it runs banshee-v. Only adverts carry it: a message names its sender by one byte, as in MeshCore. A banshee-v admin screen lists the tagged nodes it has heard. Up to version 0.5.0, a banshee-v repeater doesn't pass on adverts or logins from tagged nodes.
-
-## The simulation
-
-[sim/sim.cpp](sim/sim.cpp) runs MeshCore's own routing, queueing and companion code for every node. Only the radio, the clock and the people are made up. MeshCore's repeater program needs a board to build, so its settings and its rules for repeating are copied into the simulation.
-
-```
-pip install ziglang        # a C++ compiler, if you have none
-python lite/sim/run.py     # about four minutes
-```
-
-30 random layouts of each kind, an hour and a half each, 60 messages an hour, half to a channel and half to one person. A quarter of the people only listen. The layouts are not the ones used to tune it. Change is against MeshCore as it is.
-
-| Layout | Nodes | Airtime | Messages delivered (points) |
-| ------ | ----- | ------- | --------------------------- |
-| Town, 12 repeaters | Repeaters only | -23% | +3.7 |
-| | Companions only | -34% | +3.8 |
-| | A quarter of both | -14% | +1.5 |
-| | All | -44% | +6.2 |
-| Chain of 8 repeaters | All | -27% | +3.6 |
-| Town with 4 far places | All | -38% | +3.5 |
-
-What to know before relying on that:
-
-- It is a model. Real radio is messier, and the saving has not been measured on the air.
-- Known path needs adverts. When only 3 in 10 people sent one, the saving with everything on fell to about 24%.
-- It saves less when people move: with everyone moving every 20 minutes, 17 to 20% with everything on, and 1 to 5% with only the companions. Messages are then confirmed at least as often as with MeshCore as it is.
-- Two other ideas were tried and left out. A 4-hop limit saved airtime only by losing messages, and sending chat ahead of files made no difference.
+| | |
+| --- | --- |
+| [Build the firmware](firmware/README.md) | Every board, the app's commands, and exactly when the light flashes |
+| [The simulation](sim/README.md) | The method, all the results, and what to know before relying on them |
+| [The code](src) | Layers over MeshCore's own classes. MeshCore itself is not changed |
 
 ## Credit
 
