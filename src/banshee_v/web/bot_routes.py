@@ -9,6 +9,7 @@ from typing import Any
 
 from aiohttp import web
 
+from banshee_v.bot_blocks import sentence
 from banshee_v.bot_role import StaleError
 from banshee_v.bots import Bots
 from banshee_v.settings_file import SettingsConflictError, SettingsDamagedError
@@ -49,11 +50,6 @@ def _said(body: Body, field: str) -> str:
     return value
 
 
-def _sentence(err: Exception) -> str:
-    text = str(err).rstrip(".") or "that did not work"
-    return f"{text[0].upper()}{text[1:]}."
-
-
 def asking(ask: Ask) -> Callable[[web.Request], Awaitable[web.StreamResponse]]:
     """Every refusal is a plain message, and changes nothing."""
 
@@ -67,9 +63,9 @@ def asking(ask: Ask) -> Callable[[web.Request], Awaitable[web.StreamResponse]]:
         except KeyError:
             raise web.HTTPNotFound() from None
         except (StaleError, SettingsConflictError, SettingsDamagedError) as err:
-            message, status = _sentence(err), 409
+            message, status = sentence(err), 409
         except (ValueError, RecursionError) as err:
-            message = _sentence(err)
+            message = sentence(err)
         except OSError as err:
             log.error("bot save failed: %s", err)
             message, status = f"Not saved: the disk refused the write ({err.strerror}).", 507

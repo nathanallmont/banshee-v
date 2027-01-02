@@ -1,0 +1,50 @@
+/* Bot Studio with no banshee-v behind it: what only that page shows. */
+.missing.later {
+  background: #0b141a99;
+  color: var(--hi-text);
+  font-weight: 500;
+}
+.launch .steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.launch .steps li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid #ffffff14;
+  border-radius: 14px;
+  background: #ffffff08;
+  counter-increment: step;
+}
+.launch .steps strong {
+  font:
+    400 21px/1 "Bebas Neue",
+    sans-serif;
+  letter-spacing: 0.05em;
+  color: var(--do);
+}
+.launch .steps strong::before {
+  content: counter(step) ". ";
+}
+.launch .steps p {
+  margin: 6px 0 0;
+}
+.launch .steps a {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+@media (max-width: 760px) {
+  .launch .steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
