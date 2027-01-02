@@ -191,6 +191,12 @@ class Console:
             return None
         return {**activity, "last_active": _clock_time(activity["last_active"])}
 
+    def _bot(self, name: str) -> dict[str, Any] | None:
+        """Item 41: a bot's counts for today, and why it stopped; None for other roles."""
+        role = getattr(self._manager, "role", lambda _: None)(name)
+        status: dict[str, Any] | None = getattr(role, "bot_status", lambda: None)()
+        return status and {**status, "last_ran": _clock_time(status["last_ran"])}
+
     def _path_hash(self, name: str) -> int | None:
         role = getattr(self._manager, "role", lambda _: None)(name)
         size: int | None = getattr(role, "path_hash_size", lambda: None)()
@@ -268,6 +274,7 @@ class Console:
                     "client": self._client(role.name),
                     "connections": self._connections(role.name),
                     "app": self._app(role.name),
+                    "bot": self._bot(role.name),
                     "data_channels": list(role.data_channels),
                     "path_hash_bytes": self._path_hash(role.name),
                     "echoes": self.echoes.snapshot(role.name) if self.echoes else None,

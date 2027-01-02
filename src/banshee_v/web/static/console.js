@@ -115,6 +115,18 @@ function showRole(el, role, limit) {
     setText(el, key, fmt[key] ? fmt[key](role) : String(role[key]));
   }
   // Item 27 AC8: an app's connection, last activity and the messages kept for it.
+  if (role.bot) {
+    const bot = role.bot;
+    const notes = [];
+    if (bot.problem) notes.push(bot.problem);
+    for (const name of bot.missing_channels || []) notes.push(`not on the channel ${name}`);
+    if (bot.limited_today) notes.push(`${bot.limited_today} held back by the limits today`);
+    if (bot.refused_today) notes.push(`${bot.refused_today} refused by the radio today`);
+    if (bot.dropped_today) notes.push(`${bot.dropped_today} dropped, too many at once`);
+    setText(el, "bot-ran", bot.last_ran || "not yet");
+    setText(el, "bot-today", `ran ${bot.runs_today || 0} · sent ${bot.sent_today || 0}`);
+    setText(el, "bot-problem", notes.join(" · ") || "nothing");
+  }
   if (role.app) {
     setText(el, "app-state", role.app.connected ? "connected" : "not connected");
     setText(el, "app-active", role.app.last_active || "not yet");

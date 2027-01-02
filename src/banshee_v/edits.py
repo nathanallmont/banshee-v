@@ -200,7 +200,8 @@ def _guest_files(settings: Settings, kind: str, name: str) -> tuple[list[str], P
 def files_kept(settings: Settings, name: str) -> bool:
     """Whether a role removed earlier left its key or state under this name."""
     keys, state = _folders(settings)
-    return (keys / f"{name}.key").exists() or (state / f"{name}.json").exists()
+    files = (keys / f"{name}.key", state / f"{name}.json", state / f"{name}.bot.json")
+    return any(file.exists() for file in files)
 
 
 def role_name_for(settings: Settings, node_name: str, kind: str, *, unused: bool = False) -> str:
@@ -254,6 +255,31 @@ def add_role(
         raw["roles"].append(dict(entry))
 
     return edit
+
+
+def add_bot(settings: Settings, name: str, node_name: str, share: float) -> Edit:
+    """Item 41: a new bot; its file of blocks is written before this, its key when it is built."""
+    check_role_name(name)
+    keys, state = _folders(settings)
+    entry: dict[str, Any] = {
+        "name": name,
+        "kind": "bot",
+        "share": share,
+        "node_name": node_name,
+        "key_file": str(keys / f"{name}.key"),
+        "state_file": str(state / f"{name}.json"),
+        "bot_file": str(bot_file(settings, name)),
+        "advert_interval_hours": ADVERT_HOURS,
+    }
+
+    def edit(raw: Raw) -> None:
+        raw["roles"].append(dict(entry))
+
+    return edit
+
+
+def bot_file(settings: Settings, name: str) -> Path:
+    return _folders(settings)[1] / f"{name}.bot.json"
 
 
 def _config_file(model: Path | None, name: str) -> Path:

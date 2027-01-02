@@ -99,3 +99,43 @@ def test_item_27_a_new_app_never_shares_a_first_byte(
 def test_item_27_a_wrong_app_entry_stops_the_start(tmp_path: Path, old: str, new: str) -> None:
     with pytest.raises(ValueError, match="roles"):
         load_settings(write(tmp_path, GOOD + APP.replace(old, new)))
+
+
+BOT = """
+[[roles]]
+name = "greeter{n}"
+kind = "bot"
+share = 0.0001
+key_file = "keys/greeter{n}.key"
+state_file = "state/greeter{n}.json"
+bot_file = "state/greeter{n}.bot.json"
+node_name = "Greeter"
+advert_interval_hours = 12
+"""
+
+
+def test_item_41_bots_need_no_port_and_keep_their_own_keys(tmp_path: Path) -> None:
+    ten = "".join(BOT.format(n=n) for n in range(10))
+    settings = load_settings(write(tmp_path, GOOD + ten))
+    roles = build_roles(settings)  # Their files are missing, which stops only them.
+    assert len(roles) == 12
+    assert len({role.public_key()[0] for role in roles.values()}) == 12  # type: ignore[attr-defined]
+    with pytest.raises(ValueError, match="at most 10 bots"):
+        load_settings(write(tmp_path, GOOD + ten + BOT.format(n=10)))
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("share = 0.0001", "share = 0.0001\nport = 5020"),
+        ('bot_file = "state/greeter0.bot.json"\n', ""),
+        ('state_file = "state/greeter0.json"\n', ""),
+        ("hours = 12", "hours = 2"),
+        ("share = 0.0001", 'share = 0.0001\ntoken_file = "x"'),
+    ],
+)
+def test_item_41_a_wrong_bot_entry_stops_the_start(tmp_path: Path, old: str, new: str) -> None:
+    text = BOT.format(n=0)
+    assert old in text
+    with pytest.raises(ValueError, match="roles"):
+        load_settings(write(tmp_path, GOOD + text.replace(old, new)))

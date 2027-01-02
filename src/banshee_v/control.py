@@ -140,7 +140,7 @@ class Control:
         """Each companion not already at this size, changed in place if running, else its file."""
         mode, changed = size - 1, list[str]()
         for spec in settings.roles:
-            if spec.kind not in ("companion", "app") or spec.state_file is None:
+            if spec.kind not in ("companion", "app", "bot") or spec.state_file is None:
                 continue
             role = self._manager.role(spec.name) if self._manager is not None else None
             now = getattr(role, "path_hash_size", lambda: None)()
@@ -294,7 +294,7 @@ class Control:
         self, manager: RoleManager, new: RoleSettings, role: Role, rename: bool
     ) -> None:
         running = manager.running(new.name)
-        if new.kind in ("companion", "app") and rename and new.state_file:
+        if new.kind in ("companion", "app", "bot") and rename and new.state_file:
             # A companion's saved name wins over the settings file, so rename it there too.
             await manager.stop(new.name)
             await asyncio.to_thread(set_prefs, new.state_file, {"node_name": new.node_name})

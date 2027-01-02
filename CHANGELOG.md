@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Groundwork for Bot Studio (item 41): banshee-v can run a bot made of blocks as its own node, inside fixed limits. There is no screen to make one yet. 0.6.0 and earlier refuse a `bot` role in the settings file.
 - banshee-v lite also builds for the Heltec V3, Heltec T114, RAK 4631, T-Echo and T1000-E. None has been tried on a board yet; the files are in beta at [high-charity.online/banshee-v-lite](https://high-charity.online/banshee-v-lite).
 
 ## 0.6.0 (2027-01-01)

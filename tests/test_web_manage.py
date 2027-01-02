@@ -10,11 +10,15 @@ from typing import Any
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
+from banshee_v import edits
+from banshee_v.bot_blocks import parse
+from banshee_v.bot_role import write_bot
 from banshee_v.settings import load_settings
 from banshee_v.web.app import build_app
 from banshee_v.web.auth import AdminStore, Lockout, Sessions
 from banshee_v.web.console import Console
 from banshee_v.web.keys import SESSIONS as SESSIONS_KEY
+from test_bot_blocks import design, rule
 from test_control import started
 from test_settings_keys import GOOD, GUEST, write
 from test_web_console import PASSWORD
@@ -384,5 +388,27 @@ def test_only_removing_or_replacing_something_asks_first(tmp_path: Path) -> None
         asks = set(re.findall(r'data-confirm="(\w+)', home))
         assert "Remove" in asks
         assert asks <= {"Remove", "Make", "Give"}
+
+    run(tmp_path, body)
+
+
+def test_item_41_a_bot_is_added_without_a_restart_and_shown(tmp_path: Path) -> None:
+    async def body(client: Any, form: dict[str, str], control: Any) -> None:
+        file = edits.bot_file(control.settings, "greeter")
+        write_bot(file, parse(design(rule())))
+        add = edits.add_bot(control.settings, "greeter", "Greeter", 0.005)
+        said = await control.change(control.version(), add)
+        assert "greeter" in said and not control.restart.is_set()
+        spec = load_settings(control.file.path).roles[-1]
+        assert (spec.kind, spec.port, spec.bot_file) == ("bot", 0, file)
+        home = await (await client.get("/")).text()
+        assert 'data-f="bot-problem"' in home and 'action="/roles/greeter/location"' in home
+        tile = home.split('data-role="greeter"', 1)[1]
+        assert "TCP port" not in tile.split('data-role="', 1)[0]
+        csrf = {"csrf": form["csrf"], "password": PASSWORD}
+        assert (await client.post("/roles/greeter/token", data=csrf)).status == 404
+        edit = {**form, "version": control.version(), "node_name": "Hello"}
+        status, _ = await post(client, "/roles/greeter/edit", edit)
+        assert status == 200 and load_settings(control.file.path).roles[-1].node_name == "Hello"
 
     run(tmp_path, body)
