@@ -81,6 +81,11 @@ def _fills(block: Block) -> list[dict[str, Any]]:
     return [part for part in text if isinstance(part, dict)] if isinstance(text, list) else []
 
 
+def is_open(name: str) -> bool:
+    """A channel anyone can join by its name alone."""
+    return name.startswith("#") or name == "Public"
+
+
 # What one field of a block may hold.
 
 
@@ -94,7 +99,7 @@ def _whole(low: int, high: int) -> Check:
     return check
 
 
-def _name(value: Any, where: str) -> None:
+def check_name(value: Any, where: str) -> None:
     """A list's, counter's, channel's or person's name; blank is still to be filled in."""
     if (
         not isinstance(value, str)
@@ -157,31 +162,31 @@ def _text(value: Any, where: str) -> None:
         if not isinstance(part, dict) or part.get("fill") not in FILLS:
             raise BotError(f"{where} has an unknown fill-in")
         kind = str(part["fill"])
-        _fields(part, where, {kind: _name} if kind in ("list", "counter") else {}, "fill")
+        _fields(part, where, {kind: check_name} if kind in ("list", "counter") else {}, "fill")
     _typed("".join(part for part in value if isinstance(part, str)), where)
 
 
 WHENS: dict[str, dict[str, Check]] = {
     "message": {},
-    "channel": {"channel": _name, "word": _typed},
+    "channel": {"channel": check_name, "word": _typed},
     "time": {"at": _clock, "days": _days},
     "every": {"minutes": _whole(MIN_EVERY, 1440)},
     "heard": {},
 }
 IFS: dict[str, dict[str, Check]] = {
     "text": {"how": _one_of("contains", "starts", "is"), "text": _typed},
-    "from": {"who": _key, "name": _name},
+    "from": {"who": _key, "name": check_name},
     "hours": {"from": _clock, "to": _clock, "days": _days},
-    "listed": {"list": _name, "has": _yes_no},
+    "listed": {"list": check_name, "has": _yes_no},
 }
 DOS: dict[str, dict[str, Check]] = {
     "reply": {"text": _text},
-    "post": {"channel": _name, "text": _text},
-    "send": {"who": _key, "name": _name, "text": _text},
-    "add": {"list": _name},
-    "remove": {"list": _name},
-    "empty": {"list": _name},
-    "count": {"counter": _name, "by": _whole(-1000, 1000)},
+    "post": {"channel": check_name, "text": _text},
+    "send": {"who": _key, "name": check_name, "text": _text},
+    "add": {"list": check_name},
+    "remove": {"list": check_name},
+    "empty": {"list": check_name},
+    "count": {"counter": check_name, "by": _whole(-1000, 1000)},
     "wait": {"seconds": _whole(1, 600)},
 }
 

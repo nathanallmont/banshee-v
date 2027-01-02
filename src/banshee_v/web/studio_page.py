@@ -14,6 +14,9 @@ def studio_body(csrf: str) -> str:
         '</label></div><div class="tools">'
         '<button type="button" class="pill" id="undo" disabled>Undo</button>'
         '<button type="button" class="pill" id="templates" aria-expanded="false">Templates</button>'
+        '<button type="button" class="pill" id="to-file">Save to file</button>'
+        '<input type="file" id="file" accept=".json,application/json" aria-label="Open a bot file" '
+        "hidden>"
         '<button type="button" class="pill" id="back" hidden>Put back last version</button>'
         '<button type="button" class="pill" id="save" hidden>Save</button>'
         '<button type="button" class="pill go" id="go" disabled>Go live</button></div></div>'
