@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -22,6 +23,10 @@ def _without_private(data: Mapping[str, Any]) -> Design:
         if "channel" in block and not is_open(block["channel"]):
             block["channel"] = ""
     return design
+
+
+def file_name(name: str) -> str:
+    return f"{'-'.join(re.findall(r'[a-z0-9]+', name.lower())) or 'my-bot'}.json"
 
 
 def to_file(design: Design, name: str) -> str:

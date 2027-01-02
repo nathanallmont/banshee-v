@@ -40,6 +40,12 @@ class BotError(ValueError):
     """Not a bot banshee-v can run; the message says why."""
 
 
+def sentence(err: Exception) -> str:
+    """A refusal as the studio shows it."""
+    text = str(err).rstrip(".") or "that did not work"
+    return f"{text[0].upper()}{text[1:]}."
+
+
 @dataclass(frozen=True)
 class Problem:
     """A block that cannot go live yet: where it is, and what to do about it."""

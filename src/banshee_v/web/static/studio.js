@@ -4,7 +4,8 @@
 
 const $ = (id) => document.getElementById(id);
 const studio = $("studio");
-const BOT = new URLSearchParams(location.search).get("bot") || "";
+const ONLINE = window.botStudioOnline; // Only on a page with no banshee-v behind it (online/).
+const BOT = (!ONLINE && new URLSearchParams(location.search).get("bot")) || "";
 const DRAFT = `bot-draft:${BOT}`;
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MAX_UNDO = 50;
@@ -50,6 +51,7 @@ let target = 0; // The rule a tapped block goes into.
 let undo = [];
 let chat = "";
 let dirty = false;
+let unkept = false; // The browser refused to keep the draft.
 let noticing = 0; // The timer of a message being shown.
 
 // Small helpers.
@@ -73,6 +75,7 @@ const botName = () => $("bot-name").value.trim();
 const say = (text) => ($("said").textContent = text);
 
 async function ask(what, body) {
+  if (ONLINE) return ONLINE.ask(what, body);
   const answer = await fetch(`/studio/${what}`, {
     method: "POST",
     headers: { "X-CSRF": studio.dataset.csrf, "Content-Type": "application/json" },
@@ -124,17 +127,26 @@ function keepDraft() {
         DRAFT,
         JSON.stringify({ version: page.version, name: botName(), rules }),
       );
+    unkept = false;
   } catch {
     // No room, or not allowed: the page still works, but a reload starts again.
+    if (!unkept && rules.length)
+      notice("This browser will not keep your bot. Save it to a file before you leave.", false);
+    unkept = true;
   }
 }
+// One draft is kept for each bot, so two windows on the same one would undo each other.
+window.addEventListener("storage", ({ key, newValue }) => {
+  if (key === DRAFT && newValue && rules.length)
+    notice("This bot is open in another window too, and the last change wins. Save this one to a file.", false);
+});
 
 let checked = 0;
 async function check() {
   const mine = ++checked;
   const body = { design: design(), node_name: botName(), name: BOT };
   const answer = await ask("check", body).catch(noAnswer);
-  if (mine !== checked) return; // A newer check is on its way.
+  if (mine !== checked || answer.unready) return; // A newer check is on its way.
   problems = answer.ok ? answer.problems : [{ where: "rules", says: answer.message }];
   if (!botName()) problems.push({ where: "name", says: "Give your bot a name." });
   mark();
@@ -145,11 +157,11 @@ async function check() {
 function mark() {
   for (const old of document.querySelectorAll(".missing")) old.remove();
   for (const block of document.querySelectorAll(".bad")) block.classList.remove("bad");
-  for (const { where, says } of problems) {
+  for (const { where, says, later } of problems) {
     const at = document.querySelector(`[data-at="${CSS.escape(where)}"]`);
     if (!at) continue;
-    at.classList.add("bad");
-    at.append(el("p", { class: "missing" }, says));
+    if (!later) at.classList.add("bad");
+    at.append(el("p", { class: later ? "missing later" : "missing" }, says));
   }
   $("bot-name").classList.toggle(
     "blank",
@@ -158,10 +170,11 @@ function mark() {
 }
 
 function buttons() {
-  const ready = problems.length === 0;
+  const missing = problems.filter((problem) => !problem.later);
+  const ready = missing.length === 0;
   const live = BOT && page.running;
-  $("go").textContent = live ? "Save changes" : "Go live";
-  $("go").disabled = !ready || (live && !dirty) || (!BOT && page.full);
+  $("go").textContent = ONLINE ? "Run it" : live ? "Save changes" : "Go live";
+  $("go").disabled = ONLINE ? !rules.length : !ready || (live && !dirty) || (!BOT && page.full);
   $("save").hidden = !BOT || page.running;
   $("save").disabled = !dirty;
   $("to-file").disabled = !rules.length;
@@ -169,21 +182,22 @@ function buttons() {
   if (noticing) return; // What is being said stays up long enough to read.
   const todo = $("todo");
   todo.replaceChildren();
+  if (ONLINE?.status(todo)) return;
   if (!BOT && page.full) {
     todo.append("You have 10 bots, the most there can be. Remove one to make another.");
-  } else if (problems.length) {
-    const count = problems.length;
+  } else if (missing.length) {
+    const count = missing.length;
     todo.append(
       el(
         "button",
-        { type: "button", class: "link", onclick: () => jump(problems[0]) },
+        { type: "button", class: "link", onclick: () => jump(missing[0]) },
         `${count} ${count === 1 ? "thing" : "things"} to fill in`,
       ),
     );
   } else if (BOT) {
     todo.append(page.running ? "On the air" : "Switched off");
     if (dirty) todo.append(" · not saved yet");
-  } else todo.append("Ready to go live");
+  } else todo.append(ONLINE ? "Ready to run" : "Ready to go live");
 }
 
 function jump(problem) {
@@ -241,8 +255,8 @@ function textBox(block, key, label, more = {}) {
     "aria-label": label,
     placeholder: label,
     autocomplete: "off",
-    maxlength: 32,
-    ...more,
+    maxlength: more.maxlength ?? 32,
+    list: more.list,
   });
   const spare = more.list ? 6 : 3; // The arrow that offers known names takes room.
   const fit = () =>
@@ -250,7 +264,8 @@ function textBox(block, key, label, more = {}) {
   fit();
   // A list's or channel's name is kept without spaces round it, as banshee-v asks.
   return typing(field, () => {
-    block[key] = more.keep ? field.value : field.value.trim();
+    if (more.set) more.set(field.value);
+    else block[key] = more.keep ? field.value : field.value.trim();
     fit();
   });
 }
@@ -313,6 +328,7 @@ function days(block) {
 }
 
 function person(block) {
+  if (ONLINE) return ONLINE.person(block);
   const known = new Map(page.people.map((p) => [p.key, p.name]));
   if (block.who && !known.has(block.who)) known.set(block.who, block.name || block.who.slice(0, 8));
   const options = [["", "choose who"], ...known].map(([key, name]) => [key, name]);
@@ -1421,7 +1437,8 @@ $("undo").addEventListener("click", () => {
 });
 $("templates").addEventListener("click", () => toggleStarts($("starts").hidden));
 $("go").addEventListener("click", () => {
-  if (!BOT) drawLaunch();
+  if (ONLINE) ONLINE.launch();
+  else if (!BOT) drawLaunch();
   else store("save", { start: !page.running });
 });
 $("save").addEventListener("click", () => store("save", { start: false }));
@@ -1433,17 +1450,20 @@ $("bot-name").addEventListener("input", () => {
 
 // Starting up.
 
-async function load() {
+async function aboutBot() {
+  if (ONLINE) return ONLINE.page;
   const answer = await fetch(`/studio/data?bot=${encodeURIComponent(BOT)}`);
-  if (answer.redirected) return location.reload();
-  if (!answer.ok) {
-    studio.replaceChildren(
-      el("h1", {}, "That bot is gone"),
-      el("p", {}, el("a", { href: "/" }, "Back to the home page")),
-    );
-    return;
-  }
-  page = await answer.json();
+  if (answer.redirected) return void location.reload();
+  if (answer.ok) return answer.json();
+  studio.replaceChildren(
+    el("h1", {}, "That bot is gone"),
+    el("p", {}, el("a", { href: "/" }, "Back to the home page")),
+  );
+}
+
+async function load() {
+  page = await aboutBot();
+  if (!page) return;
   rules = copy(page.design?.rules ?? []);
   target = 0;
   $("bot-name").value = page.node_name;
