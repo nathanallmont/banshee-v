@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- banshee-v lite also builds for the Heltec V3, Heltec T114, RAK 4631, T-Echo and T1000-E. None has been tried on a board yet, so there are no files for them to download.
+- banshee-v lite also builds for the Heltec V3, Heltec T114, RAK 4631, T-Echo and T1000-E. None has been tried on a board yet; the files are in beta at [high-charity.online/banshee-v-lite](https://high-charity.online/banshee-v-lite).
 
 ## 0.6.0 (2027-01-01)
 
